@@ -96,7 +96,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: online-public-diagnostics
+          name: online-public-diagnostics-${{ github.run_attempt }}
           path: |
             out/server-test.log
             out/server-test-error.log

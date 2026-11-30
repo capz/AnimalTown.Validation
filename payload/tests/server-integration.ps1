@@ -11,6 +11,7 @@ $container='animaltown-integration-'+[Guid]::NewGuid().ToString('N').Substring(0
 $api='http://127.0.0.1:5189'
 $process=$null
 $tunnelContainer=''
+$publicTunnelOwner=[Guid]::NewGuid().ToString('N')
 $oldTestConnection=$env:ANIMALTOWN_TEST_CONNECTION
 $ownsDatabase=!$DatabaseConnection
 function Request([string]$Method,[string]$Path,$Body,$Token) {
@@ -25,6 +26,28 @@ function UploadSave([string]$Path,[byte[]]$Bytes,[string]$Token,[string]$Method=
     return @{Status=[int]$response.StatusCode;Body=if($response.Content){$response.Content|ConvertFrom-Json}else{$null}}
 }
 function Assert($Condition,[string]$Message){if(!$Condition){throw $Message}}
+function Stop-PublicTestTunnel([string]$Name,[string]$Owner){
+    $PSNativeCommandUseErrorActionPreference=$false
+    if($Name -cnotmatch '^animaltown-public-[a-f0-9]{32}$' -or $Owner -cnotmatch '^[a-f0-9]{32}$'){throw 'Invalid public test tunnel ownership'}
+    $label=(& docker inspect --format '{{index .Config.Labels "org.animaltown.validation-tunnel"}}' $Name 2>&1)-join "`n"
+    if($LASTEXITCODE -or $label -cne $Owner){
+        Write-Host 'Public test tunnel cleanup could not verify its ownership; no container was removed.'
+        return $false
+    }
+    try{
+        $state=((& docker inspect --format '{{json .State}}' $Name 2>&1)-join "`n")
+        if($state.Length -gt 1024){$state=$state.Substring(0,1024)}
+        $logs=((& docker logs --tail 40 $Name 2>&1)-join "`n")
+        if($logs.Length -gt 16384){$logs=$logs.Substring($logs.Length-16384)}
+        $diagnostics="Public test tunnel state: $state`n$logs`n"
+        [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),$diagnostics)
+        Write-Host $diagnostics
+    }finally{
+        & docker rm --force $Name 2>&1|Out-Null
+        if($LASTEXITCODE){throw 'The owned public test tunnel could not be removed'}
+    }
+    return $true
+}
 function RestartBackend([string]$Failure){
     Stop-Process -Id $script:process.Id;$script:process.WaitForExit()
     $savedConnection=$env:ConnectionStrings__Game
@@ -508,16 +531,18 @@ try {
         RestartBackend 'Public-route fixture server did not become ready'
         $ready=$false
         for($tunnelAttempt=1;$tunnelAttempt -le 2 -and !$ready;$tunnelAttempt++){
-            $tunnelContainer='animaltown-public-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
-            docker run --rm -d --name $tunnelContainer --network host cloudflare/cloudflared@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6 tunnel --no-autoupdate --protocol http2 --url $api|Out-Null
+            $tunnelContainer='animaltown-public-'+[Guid]::NewGuid().ToString('N')
+            docker run -d --name $tunnelContainer --label "org.animaltown.validation-tunnel=$publicTunnelOwner" --network host cloudflare/cloudflared@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6 tunnel --no-autoupdate --protocol http2 --url $api|Out-Null
             if($LASTEXITCODE){throw 'Public test tunnel did not start'}
             $origin=$null;$registered=$false
             $registrationDeadline=[DateTime]::UtcNow.AddSeconds(60)
             while([DateTime]::UtcNow -lt $registrationDeadline){
-                $logs=(& docker logs $tunnelContainer 2>&1)-join "`n"
+                $logs=(& docker logs --tail 200 $tunnelContainer 2>&1)-join "`n"
                 $found=[regex]::Match($logs,'https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com')
                 if($found.Success){$origin=$found.Value}
                 $registered=$logs.Contains('Registered tunnel connection')
+                $running=((& docker inspect --format '{{.State.Running}}' $tunnelContainer 2>&1)-join "`n")
+                if($LASTEXITCODE -or $running -cne 'true'){break}
                 if($origin -and $registered){break}
                 Start-Sleep -Milliseconds 500
             }
@@ -525,8 +550,8 @@ try {
             # bound to it. The URL is printed before registration; querying DNS
             # then can cache NXDOMAIN before Cloudflare publishes its route.
             # Never change an endpoint after public clients start.
-            $lastStatus=0;$lastFailure='The tunnel did not register a connection.'
-            if($origin -and $registered){
+            $lastStatus=0;$lastFailure=if($running -cne 'true'){'The tunnel exited before public qualification.'}else{'The tunnel did not register a connection.'}
+            if($origin -and $registered -and $running -ceq 'true'){
                 Start-Sleep -Seconds 2
                 $lastFailure='';$publicDeadline=[DateTime]::UtcNow.AddSeconds(90)
                 while([DateTime]::UtcNow -lt $publicDeadline){
@@ -537,10 +562,8 @@ try {
             }
             if(!$ready){
                 Write-Host "Public origin attempt ${tunnelAttempt}: registered=$registered HTTP $lastStatus; $lastFailure"
-                $logs=(& docker logs $tunnelContainer 2>&1)-join "`n"
-                [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),$logs+"`n")
-                Write-Host (($logs -split "`n"|Select-Object -Last 40)-join "`n")
-                docker stop $tunnelContainer 2>&1|Out-Null;$tunnelContainer=''
+                if(!(Stop-PublicTestTunnel $tunnelContainer $publicTunnelOwner)){throw 'The failed public test tunnel could not be cleaned up safely'}
+                $tunnelContainer=''
             }
         }
         Assert $ready 'Public test origin did not become ready'
@@ -560,8 +583,8 @@ finally {
     $env:ANIMALTOWN_TEST_CONNECTION=$oldTestConnection
     if($process -and !$process.HasExited){Stop-Process -Id $process.Id}
     if($tunnelContainer){
-        [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),((& docker logs $tunnelContainer 2>&1)-join "`n"))
-        docker stop $tunnelContainer 2>&1|Out-Null
+        if(!(Stop-PublicTestTunnel $tunnelContainer $publicTunnelOwner)){throw 'The public test tunnel could not be cleaned up safely'}
+        $tunnelContainer=''
     }
     if($ownsDatabase){docker stop $container 2>&1 | Out-Null}
 }
