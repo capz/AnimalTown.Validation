@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
+    <Compile Include="../../game/AnimalTown.GameCube/CardSaveStorage.cs" Link="CardSaveStorage.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/VillagerCardFiles.cs" Link="VillagerCardFiles.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/CardSettingsStorage.cs" Link="CardSettingsStorage.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/CardSaveError.cs" Link="CardSaveError.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/TownCardRecords.cs" Link="TownCardRecords.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/CardArchive.cs" Link="CardArchive.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/NativeCardBlocks.cs" Link="NativeCardBlocks.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/SaveCards.cs" Link="SaveCards.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/TownSession.cs" Link="TownSession.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/OnlineDeviceLink.cs" Link="OnlineDeviceLink.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/OnlineTravelCard.cs" Link="OnlineTravelCard.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/UserOptionsStorage.cs" Link="UserOptionsStorage.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/DevConfigStorage.cs" Link="DevConfigStorage.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/VideoOptions.cs" Link="VideoOptions.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/TownDataStorage.cs" Link="TownDataStorage.cs" />
+    <Compile Include="../../vendor/card-store-sdk/src/DolphinDotNet.Core/Dolphin/Storage/CardRecordStore.cs" Link="Sdk/CardRecordStore.cs" />
+  </ItemGroup>
+</Project>

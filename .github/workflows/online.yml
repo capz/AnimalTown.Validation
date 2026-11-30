@@ -1,0 +1,121 @@
+name: Online qualification
+on:
+  workflow_call:
+    inputs:
+      source-sha:
+        required: true
+        type: string
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  selection:
+    runs-on: ubuntu-24.04
+    outputs:
+      online: ${{ steps.plan.outputs.online }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Restore pinned validation
+        shell: pwsh
+        run: ./tools/restore-validation.ps1
+      - name: Select required online checks
+        id: plan
+        shell: pwsh
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          $base=''
+          if($env:GITHUB_EVENT_NAME -eq 'pull_request'){
+            $base=(& git merge-base HEAD $env:PR_BASE).Trim()
+            if($LASTEXITCODE){throw 'Cannot determine the candidate comparison base'}
+          }
+          ./tools/select-validation.ps1 -BaseRef $base -SkipPolicyChecks -ForceRelease:($env:GITHUB_EVENT_NAME -ne 'pull_request') -Full:($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch')
+          $plan=Get-Content out/validation-plan.json -Raw|ConvertFrom-Json
+          $required=$plan.backend -or 'online-play' -in $plan.emulator
+          Add-Content $env:GITHUB_OUTPUT ('online='+$required.ToString().ToLowerInvariant())
+  shutdown-diagnostics:
+    needs: selection
+    if: needs.selection.outputs.online == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+          persist-credentials: false
+      - name: Restore pinned validation
+        shell: pwsh
+        run: ./tools/restore-validation.ps1
+      - name: Build matching Dolphin shutdown diagnostics
+        run: docker build -t animaltown-dolphin-shutdown-check -f build/Dockerfile.dolphin build
+      - name: Preserve normal exits and fatal signals through the debugger
+        run: |
+          docker run --rm --init --cap-add=SYS_PTRACE --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$PWD,dst=/work" -w /work \
+            animaltown-dolphin-shutdown-check python3 tests/dolphin-shutdown.py
+  public-route:
+    needs: selection
+    if: needs.selection.outputs.online == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source-sha }}
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+      - name: Restore pinned validation
+        shell: pwsh
+        run: ./tools/restore-validation.ps1
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Verify the console DNS resolver route
+        run: |
+          python3 tests/dolphin-network.py
+          python3 docs/performance/check_guest_clock.py
+          python3 tools/dolphin_network.py --probe www.cloudflare.com
+      - name: Real linked clients through the public route
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANIMALTOWN_VERSION_BUILD_KIND: branch
+          ANIMALTOWN_VERSION_MAIN_REF: refs/remotes/origin/main
+        run: |
+          ./tools/write-version.ps1 -Refresh
+          ./tests/server-integration.ps1 -PublicTunnel
+      - name: Keep bounded service diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: online-public-diagnostics
+          path: |
+            out/server-test.log
+            out/server-test-error.log
+            out/online-tunnel-test.log
+          retention-days: 3
+  result:
+    name: Online qualification result
+    if: always()
+    needs: [selection, shutdown-diagnostics, public-route]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require every selected suite to succeed
+        shell: pwsh
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          $jobs=$env:RESULTS|ConvertFrom-Json
+          if($jobs.selection.result -cne 'success'){throw 'Online selection failed or was cancelled'}
+          $expected=if($jobs.selection.outputs.online -ceq 'true'){'success'}else{'skipped'}
+          foreach($name in @('shutdown-diagnostics','public-route')){
+            if($jobs.$name.result -cne $expected){throw "Required online check failed, was cancelled or did not run: $name"}
+          }

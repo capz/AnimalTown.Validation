@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
+    <Compile Include="../../game/AnimalTown.GameCube/LowPolyTrees.cs" Link="LowPolyTrees.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/DroppedItemRenderer.cs" Link="DroppedItemRenderer.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/RainRenderer.cs" Link="RainRenderer.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/SnowEdgeRenderer.cs" Link="SnowEdgeRenderer.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/SnowEdgeRenderer.Geometry.cs" Link="SnowEdgeRenderer.Geometry.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/TerrainIndexBuffer.cs" Link="TerrainIndexBuffer.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/TerrainMeshCache.cs" Link="TerrainMeshCache.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
+    <PackageReference Include="Capz.Hypercube.GameCube" Version="[0.1.0-preview.55.1]" />
+    <Compile Include="../../game/AnimalTown.GameCube/WaterMaterial.cs" Link="WaterMaterial.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/WaterTextureAssets.cs" Link="WaterTextureAssets.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/GeometryStaging.cs" Link="GeometryStaging.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/SnowEdgeRenderer.Geometry.cs" Link="SnowEdgeRenderer.Geometry.cs" />
+  <Compile Include="../../game/AnimalTown.GameCube/TerrainIndexBuffer.cs" Link="TerrainIndexBuffer.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/VillagerAttentionRenderer.cs" Link="VillagerAttentionRenderer.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/DroppedItemRenderer.cs" Link="DroppedItemRenderer.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/LowPolyTrees.cs" Link="LowPolyTrees.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/FallLeafWake.cs" Link="FallLeafWake.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/FallLeafAtlas.cs" Link="FallLeafAtlas.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/JobSceneRenderer.cs" Link="JobSceneRenderer.cs" />
+  </ItemGroup>
+</Project>

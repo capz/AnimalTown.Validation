@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/UiQuadOrder.cs" Link="UiQuadOrder.cs" /><Compile Include="../../game/AnimalTown.GameCube/UiShapePlan.cs" Link="UiShapePlan.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/UiShapes.cs" Link="UiShapes.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/SplashTiming.cs" Link="SplashTiming.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/MenuNavigation.cs" Link="MenuNavigation.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/WrappedText.cs" Link="WrappedText.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TownGame.MailUi.cs" Link="TownGame.MailUi.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TownGame.TextEntry.cs" Link="TownGame.TextEntry.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/DialogueVoice.cs" Link="DialogueVoice.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainArchive.cs" Link="TerrainArchive.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainRenderer.Streaming.cs" Link="TerrainRenderer.Streaming.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainArchive.Warm.cs" Link="TerrainArchive.Warm.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/ModelResidency.cs" Link="ModelResidency.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/VillagerModelLod.cs" Link="VillagerModelLod.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../game/AnimalTown.GameCube/TownGame.Simulation.cs" Link="TownGame.Simulation.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/VillagerVisualSwap.cs" Link="VillagerVisualSwap.cs" />
+    <Compile Include="../../vendor/card-store-sdk/src/DolphinDotNet.GameCube/Dolphin/Input/ControllerState.cs" Link="Input/ControllerState.cs" />
+    <Compile Include="../../vendor/card-store-sdk/src/DolphinDotNet.GameCube/Dolphin/Input/ControllerButton.cs" Link="Input/ControllerButton.cs" />
+    <Compile Include="../../vendor/card-store-sdk/src/DolphinDotNet.GameCube/Dolphin/Input/ButtonState.cs" Link="Input/ButtonState.cs" />
+    <Compile Include="../../vendor/card-store-sdk/src/DolphinDotNet.GameCube/Dolphin/Input/StickState.cs" Link="Input/StickState.cs" />
+  </ItemGroup>
+  <ItemGroup><None Update="Fixtures/*.bin" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <ItemGroup><Compile Include="../JobMaximumFixture.cs" Link="JobMaximumFixture.cs" /></ItemGroup>
+</Project>

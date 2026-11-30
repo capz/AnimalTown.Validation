@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" /></ItemGroup>
+  <ItemGroup><PackageReference Include="DolphinDotNet.GameCube" Version="[0.1.0-preview.379.1]" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TownCardRecords.cs" Link="TownCardRecords.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../JobMaximumFixture.cs" Link="JobMaximumFixture.cs" /></ItemGroup>
+</Project>

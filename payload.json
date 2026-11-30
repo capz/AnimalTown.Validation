@@ -1,0 +1,967 @@
+{
+  "schema": 1,
+  "sourceRepository": "capz/AnimalTown",
+  "sourceCommit": "00c9da5cb121e2bbff1f7dfbc6e3566762573be3",
+  "files": [
+    {
+      "path": "build/Dockerfile.dolphin",
+      "sha256": "6aae167c7a0a29aed9e3464e62713df584aae92eb472818a587c16e43ac652c4"
+    },
+    {
+      "path": "docs/performance/avi_guest_clock.py",
+      "sha256": "67f38e91b9253ebd898e93525e1618d734a95bb1b09a6c143dfecd0e201cd68a"
+    },
+    {
+      "path": "docs/performance/check_guest_clock.py",
+      "sha256": "d3b1d726017ab37dc8b9aba42c69c465304db642f4cecae2c4605ecd9741ed65"
+    },
+    {
+      "path": "tests/AnimalTown.CardChecks/AnimalTown.CardChecks.csproj",
+      "sha256": "44144a47b0cafbe8f63096d7850a5111b3d91d05f89c0c7a5ad7405855fa4a5f"
+    },
+    {
+      "path": "tests/AnimalTown.CardChecks/CardFixture.cs",
+      "sha256": "bad51b5b73519357a25327a655d86b26ab047b6ec2f8d17f8e4a1cd0afa31be0"
+    },
+    {
+      "path": "tests/AnimalTown.CardChecks/CardSelectionChecks.cs",
+      "sha256": "5920e52879a7d2d558106964f37f570a734c614d89ea2b7b167b75390b8f08be"
+    },
+    {
+      "path": "tests/AnimalTown.CardChecks/EdgeSmoothingStorageChecks.cs",
+      "sha256": "a227a44d824eb6565c408c1cab1ef5d88b837926524f8a3d241dc822eb7a4c92"
+    },
+    {
+      "path": "tests/AnimalTown.CardChecks/OnlineRecoveryChecks.cs",
+      "sha256": "07e64c84009849ee39b568746e03ddfdb50c0dc2ff6dcb8272c33f49246378c5"
+    },
+    {
+      "path": "tests/AnimalTown.CardChecks/packages.lock.json",
+      "sha256": "e00a43b7b5b5fc9afbee600c5b9a8b4b76ba3375388437d905292455a04e7c02"
+    },
+    {
+      "path": "tests/AnimalTown.CardChecks/Program.cs",
+      "sha256": "87ae6d507cfe3e54fcacf0b65fbfdc3110f7f50abad397973c5239368604fa1d"
+    },
+    {
+      "path": "tests/AnimalTown.CardChecks/VideoOptionsChecks.cs",
+      "sha256": "597b32063b16d541cb654313d9927dba734763dd03c9d80e64cfac642fdfc0ce"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/AnimalTown.Checks.csproj",
+      "sha256": "7023b7f1ebde61cbe458435ab5981a450da25c7323ae1b8a991005750c80845e"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/BuildingChecks.cs",
+      "sha256": "f8f52af0fee70ce42a42d8935194eeb4c55027c1b79669d38d5bfbedbbbf65d9"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/BuildingEntryChecks.cs",
+      "sha256": "90d9d5c161ef285bf300b294feccfa872232d8941980ea32906a7c68d05c2f32"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/BuildingKobanChecks.cs",
+      "sha256": "7d56709d0111fe28d475642c9b47b0e8fbef4a333db415723d992096482f9857"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/CheckpointExportChecks.cs",
+      "sha256": "407bec3356c8c601b63f14afa2920938283f164f51dc70cf3f58689a2e85ac52"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/CliffShadowChecks.cs",
+      "sha256": "4b5f2f963d6dbeba06282a8f12a5cb4a35bc97eceb61c4b7306c581ca741638b"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/CloudShadowChecks.cs",
+      "sha256": "a8f8b0a8177f84dfdc49ad9d99c063c1c9cc8fb89bbe17dc80cb32ec08782a7b"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/ContentChecks.cs",
+      "sha256": "fc08195de0cb85183bae054e0d1640051a3ecc41d381a48aabe57464620e9545"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/DebugWeatherChecks.cs",
+      "sha256": "1d6879f05ca316bee8ae6afe9e04ab6c537d5c9a0af0173df449e467b52c04dc"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/DevConfigChecks.cs",
+      "sha256": "a3e8703c4f3620084eb1a91d23217d108a99c4eddddefde50dcb2e68ac603bb2"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/DialogueVoiceChecks.cs",
+      "sha256": "f2573e471966b38ff1f5a344ce743b021cff1def1cf3eaa8d82f6dc665c76f35"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/Fixtures/jobs-pr136-v14-catalog2.bin",
+      "sha256": "28f7707602f4fc98008bb7afbf1100d1e2cf5bb4f01a48194c02795497ddc0e5"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/Fixtures/pre-koban-main-split-v10.bin",
+      "sha256": "3d27fb54519efd79c77da2dc7c2766f988353f8a410230cc0b347710888ec8b5"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/Fixtures/pre-koban-main-v15.bin",
+      "sha256": "87a93b3bdd28a36c57e4a9a82dec6b0b353f47087e836dd81787f0843b0c3217"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/Fixtures/README.md",
+      "sha256": "f5f261c1b441063659583fbc40a5bb1bfa22905142e13754c104eff0d6bafce4"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/Fixtures/snow-main-split-v10-catalog1.bin",
+      "sha256": "a075d7aaaff998f52b4592203f1d67d5a74e7f4db09c68843c057babf0200eaa"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/Fixtures/snow-main-v14-catalog1.bin",
+      "sha256": "7802ae2429edfccff92c920b5fcace3b7517fc1e965d337e7f435e04d7c2518e"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/Fixtures/town-20x20-outskirts-v3.bin",
+      "sha256": "738b0053bf995c1f7f0adc920bdccfdc169948a4383b2742640a9698db41ca61"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/Fixtures/town-20x20-v3.bin",
+      "sha256": "b609dc189355443e266b7026ad225758e6b48f09885f6f40a574723113363756"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/Fixtures/town-paths-v9.bin",
+      "sha256": "23608f2a37d64627ec47bc6b836cb3f7610370daf7a2a748dcd867a1559028d3"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/Fixtures/town-shop-v9.bin",
+      "sha256": "922e80444c1a3e713d8c1d6b4dc0319659bd6398163cbf09cf36f6ced626deeb"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/GodModeChecks.cs",
+      "sha256": "5cb90f8b65bfd372d89a5c3a0341a8c0cbb617866ae823dd0acd87dec3c36c1e"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/GroundShadowChecks.cs",
+      "sha256": "3d599ab2158ccbe44fee494241ada925b4eab9f8de5411a76ba67107b16ce77a"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/HelipadFlightChecks.cs",
+      "sha256": "d1fd660f121c795e2d7da828b4d49abbb623985d49395425094877dc3191b761"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/HomePlotChecks.cs",
+      "sha256": "1e57c0153be2eff0163b8ccbe0e2b953c82b4800b1bd6c3bc9731d4f539d8cf0"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/IncrementalSaveChecks.cs",
+      "sha256": "a3c1a3873b4c3daefa8f93d6d0ba46b9ef2a48bba95d769ba8e6d27747ec554f"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/JobFixture.cs",
+      "sha256": "b45178ec84248a0ac3889c0e956c7840fd4982bdd308011169dd09cde19703e8"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/JobLetterChecks.cs",
+      "sha256": "7547a99437da41a1ab1d795d06a9eb8b470298fe6ade47ebf25836a87ddb7103"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/JobMailboxCapacityChecks.cs",
+      "sha256": "48f613bf712f5eb75ca01155967d1e6d18a5638732f10acbdda684ac04519687"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/JobMailChecks.cs",
+      "sha256": "2fbbca84274d45eb66a3ecb7496349017760cf20022eabdd4917ef6d25101ada"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/JobRecoveryChecks.cs",
+      "sha256": "51d62b2bd219f28e7c521feb8b91e7480d033602fbf5a13f12451b5f8a55162d"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/JobTextBodyChecks.cs",
+      "sha256": "45766304255175b456183b91897fab84d22804c7777195f5e7fad6ebb9de6e80"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/JobTravelChecks.cs",
+      "sha256": "a765db4ef1152437a7195e416ea2f9ddfb900c15b938dd21b7f20ce70f3cfab3"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/JobWorldChecks.cs",
+      "sha256": "97b5869ba10ff33b4a513bcb0702e759c691674101edf2352fe8e55f13186df5"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/MailUiChecks.cs",
+      "sha256": "e7f411d827af88e0b87d5bdbef4b11058dacd62f569565f82980ba8bf093f09d"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/MenuNavigationChecks.cs",
+      "sha256": "8203f92695052afa355725dea35222491687ce627851eb8ba804b07663bc179d"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/ModelResidencyChecks.cs",
+      "sha256": "41db71ca4d79d29c13f63416ffa3ceb23d5d303c74e127b5635ca0a265fc94a9"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/ModelResidencyDemandChecks.cs",
+      "sha256": "fd4401946a41ab1ac0e7087c8696e8b68b6e60e2a15b5d8de782a57e415c1ec1"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/OfflineJobChecks.cs",
+      "sha256": "346604f5ddf872235e91ab5bc3b3824ee8e6c1716cefdd381359cc643f6d3eb0"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/OnboardingChecks.cs",
+      "sha256": "1eeeb59cb4cd4483c33bb6e70609b3cd1086896dd7105e1bf79ec58173bab38c"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/OnlineCredentialChecks.cs",
+      "sha256": "254a3a52a2f67dc3e3c3edeae6ff00a16265a5e1cdcec86892aaf2b60829c83f"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/OnlinePosePumpChecks.cs",
+      "sha256": "a02287c7e34c16c152cf35ce84f1852d23360242d0b2a8caa076ae859a492800"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/OnlineWireChecks.cs",
+      "sha256": "ad9cb098e5dbb65b4cac12ab6ee0dcb7ed7231d9a39b8d9035e504d39a76c33d"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/packages.lock.json",
+      "sha256": "e00a43b7b5b5fc9afbee600c5b9a8b4b76ba3375388437d905292455a04e7c02"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/PathChecks.cs",
+      "sha256": "985a06bba69865f0a996075b3d2bf5d415b6a2bec67ee74381acd1b0e20a9ef3"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/PathFixture.cs",
+      "sha256": "be6124d42147fd8f58d050ab493049ea1a2f23473271a086d3d97e837e7549c5"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/PlayerMovementChecks.cs",
+      "sha256": "3f3faa640223fbf9eed9550cc2f1ae562235bd5bb5cd6670864e009a99265fef"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/PocketMenuChecks.cs",
+      "sha256": "8bfa364c28761a552415602c0221887140b8919d68dd5c72a5c3ac5716bb6d9a"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/PortalResourceWaitChecks.cs",
+      "sha256": "1d6445326bca0471bbb1e5fd456e32b5c393c87aaabdc33cd7d81f2a22a23e86"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/ProfileCaptureChecks.cs",
+      "sha256": "3b40aef919976b7c81baa185ec3cfa4980b32247d840d2a8a521568d427f6eb7"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/ProfileChecks.cs",
+      "sha256": "c2431d4dc865e00e57fd3bd009f2f926636e4339d2c5bc9b3d9327e6b2b05f2f"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/ProfileFixture.cs",
+      "sha256": "0ad854b036b63ab62842ae785627e9e8b7e0be6070c1162ed4807c9e835642dc"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/Program.cs",
+      "sha256": "457c8a30347e1c4977ae7be8281ef3dd05a1cc5331ea5639011a68686af499e2"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/RenderDebugChecks.cs",
+      "sha256": "38ace672e1cbe20d65f67a66ea26f8f2db23299febe2c857e30bd1de55c4bbff"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/RiverBankChecks.cs",
+      "sha256": "820b78756ca1d5ef061db30be5fd7afb918da99cb8fbc27831773d6a7b84d721"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/RiverCoastChecks.cs",
+      "sha256": "d3fbf8dc4238dada6b551e903b2f794a81ddfdf3fdd0f6e8b7929126dd9b2b50"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/RunningMinimapChecks.cs",
+      "sha256": "c49f62e89712d056470b46efa7580bc9cef6e0468e6848f996f40f05f79480e1"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/SaveFormatCompatibilityChecks.cs",
+      "sha256": "cd58b12981de62c7371ceb224cc834a17ddb4cb682896d75ed9eb35ac10b51a2"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/ShadowCoverageChecks.cs",
+      "sha256": "9553bc1e422a63fe249ecfe5afe9b641d7615d78b517ec11e0b95f8ee0465a37"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/ShopChecks.cs",
+      "sha256": "4fbb19d2d1e46141cbe6c8a5664e2877048f7852d1a04767cfa35f9e52ee964d"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/SnowEdgesChecks.cs",
+      "sha256": "53515a29de42e875472cac402dac71c41c17a62316cb0ec949aea70c78307ed4"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/SplashTimingChecks.cs",
+      "sha256": "a21cd1246247a55a31d5ac207e61d371ed4d9d6cacfad8253de28cddece90568"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/SplitSaveChecks.cs",
+      "sha256": "8a6addabb6e664cf8fb916289cc66dfa7ebacf6ad2bdc2c71061597d69113262"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/TerrainEdgeChecks.cs",
+      "sha256": "7ab8005a05521dae68b1b1bdb78c5b6d6f01bf5be5ca300271e6d61b00944efb"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/TerrainLifeChecks.cs",
+      "sha256": "fe4260ef3219c197f5dcf02a0f1905bf75e4ce3b4180c3e5034946e92ed77c6b"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/TerrainResidencyChecks.cs",
+      "sha256": "92055411f8eef0c11011f92fffe9baa50b72bff967b3fdf2228e372bbf96666d"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/TerrainStreamingChecks.cs",
+      "sha256": "21b2df152b79286651d0f9249b422df7b0b332171c6d26462c83159a8b4b57f6"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/TextureAtlasStreamChecks.cs",
+      "sha256": "8b551393e30af276a208b55ef3927baf6a85476b2404ec36ecd213812ad3fac8"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/TownChatChecks.cs",
+      "sha256": "b0660f1601307bf0ea9db196edf0dac1f4c8c10813746e9dabd52bca5bfb3e26"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/TownDaylightChecks.cs",
+      "sha256": "bae1fcd2a826ddd8a4f4804685e8f28c33143395d4b510de990e9b140b7d0552"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/TownGenerationChecks.cs",
+      "sha256": "1fbaf26979a9d205da4fb9d817f1754fd4fbe560a9dc0ec33e7f4b3b1dbd801b"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/TownItemPermissionChecks.cs",
+      "sha256": "303ccb4208975bc155ac995e71c73b14c7d412e27f50cccee9bdad9db1631931"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/TownTrimChecks.cs",
+      "sha256": "38a7cc1065f794b277c20bc6a8ac908396902be7f40dd947d9da5f89dfc7f3d2"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/UiQuadOrderChecks.cs",
+      "sha256": "2a5d0ee35a2665cccef489d15f67e486cdc3573c679497745c3114484878dd99"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/UiShapeCacheChecks.cs",
+      "sha256": "ec309cd52bb1201717e595ce61abf18127d3517797daece998ff70430151a038"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/UiShapePlanChecks.cs",
+      "sha256": "2ad581e40b431f0c7bc647526daf7365951128f0ccb600a1e86402aebc04c2ac"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/UserOptionsChecks.cs",
+      "sha256": "6175d4d919ab4388706f245bbdfd6e72140ab3adf863a9d28670a00725b16496"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/VillagerJobChecks.cs",
+      "sha256": "49485b2d748a6c1653bb675c6a0d366b22389551f0a187247da4637b271b8146"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/VillagerJobIdentityChecks.cs",
+      "sha256": "31312b722387da077224a697171253c187f74970afa8bc2bfb61558767bb016c"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/VillagerJobSaveChecks.cs",
+      "sha256": "ffb9f7dba0c9359b1defda7f88985a65d8405fc25761e50da75420cdcd8cfa8a"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/VillagerModelLodChecks.cs",
+      "sha256": "658ac32540328844a00e6e687ed9ce90f347e5f53ec8291f92eee5bc45106664"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/VillagerShadowChecks.cs",
+      "sha256": "41c844ae78be345f257bcf9675356d7fa12cafbc23f40fda57643d2ad665e3aa"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/VillagerVisualSwapChecks.cs",
+      "sha256": "93734181753d21fc4d2a90e37e58541998fd51861ec3128214312ac5d3aeed89"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/WaterBedChecks.cs",
+      "sha256": "cb0283c14699685aedfcca20472d2fca3bc56e307b024d268ee1936516d80a87"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/WaterSurfaceChecks.cs",
+      "sha256": "c44c7d3bd54508e180756f0e23c52ae53315d750a7cb3071791a10358e9eb15f"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/WorldLightingChecks.cs",
+      "sha256": "fb768b92dd7f36c48f85a06b92852041c9d1a918ce725194a38703e234bc429f"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/WorldObjectCandidateChecks.cs",
+      "sha256": "ede1da5a2f39682d16a16a525f66b20d8fc980cbb18cdcaf89045b770463b49b"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/WorldSimulationChecks.cs",
+      "sha256": "21686b1f5e9c074f3e4e661a3904d4f6f289e63656c56e040344718e64d86fa4"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/WorldSimulationFixture.cs",
+      "sha256": "95cfbd09b942059ac8347e73dbadb24e24f3a8951193a62e1e6d4b3433095c62"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/WrappedTextChecks.cs",
+      "sha256": "3e07dd5c6b8a8628aa4984598f7b0dc8fffee67f04be76e80beb8b36069395f7"
+    },
+    {
+      "path": "tests/AnimalTown.ContentSmoke/AnimalTown.ContentSmoke.csproj",
+      "sha256": "87704c896a7c31359dbce0d254ba805a07c08cb5c652955e860da18109b12aa7"
+    },
+    {
+      "path": "tests/AnimalTown.ContentSmoke/packages.lock.json",
+      "sha256": "2f6b7f5928923ef297a859e98157f596af7928cdc42ee00f5b9aba95cec3be2a"
+    },
+    {
+      "path": "tests/AnimalTown.ContentSmoke/Program.cs",
+      "sha256": "4f151c7dc19e2a0580c567298eb309dd93b5da655425c41b90fba4476a828fa7"
+    },
+    {
+      "path": "tests/AnimalTown.FloorResidencyChecks/AnimalTown.FloorResidencyChecks.csproj",
+      "sha256": "d9ff3fe30dae131b78837b313c8354613f4002b3dc579c3274284f84d3aed255"
+    },
+    {
+      "path": "tests/AnimalTown.FloorResidencyChecks/packages.lock.json",
+      "sha256": "3cc7952787be7d43489891ec4a98f0d089ab0cedb68a61da0244c43df6a02398"
+    },
+    {
+      "path": "tests/AnimalTown.FloorResidencyChecks/Program.cs",
+      "sha256": "1c6f4ba99f0f3be26d97077d4c1df3c2a34b0d2662bf093c0fdb6134c2c9115c"
+    },
+    {
+      "path": "tests/AnimalTown.JobSmoke/AnimalTown.JobSmoke.csproj",
+      "sha256": "dc4867637362ec37f0463fb2d280dd1014ebb8227eaea045650e6017dbdf4901"
+    },
+    {
+      "path": "tests/AnimalTown.JobSmoke/OnlineCheckpointSmoke.cs",
+      "sha256": "e16d78a73e7f85925539e2d946c0b9aee6563be741b4ebd21ba5e195340bff51"
+    },
+    {
+      "path": "tests/AnimalTown.JobSmoke/packages.lock.json",
+      "sha256": "2f6b7f5928923ef297a859e98157f596af7928cdc42ee00f5b9aba95cec3be2a"
+    },
+    {
+      "path": "tests/AnimalTown.JobSmoke/Program.cs",
+      "sha256": "865037b0a9da9c10079192e6bf005d53c924d807e4294356c0f0d014ce02785a"
+    },
+    {
+      "path": "tests/AnimalTown.MemoryChecks/AnimalTown.MemoryChecks.csproj",
+      "sha256": "4bf57904e0016b675f4f159adfea67bbedafa416c82c88f58dbb1f0c3b487ed8"
+    },
+    {
+      "path": "tests/AnimalTown.MemoryChecks/Graphics.cs",
+      "sha256": "aa30026b0d8370f2b002b1b1f3ec167e71d5ed79f00fbfde88ef6e2e18986dc0"
+    },
+    {
+      "path": "tests/AnimalTown.MemoryChecks/packages.lock.json",
+      "sha256": "e00a43b7b5b5fc9afbee600c5b9a8b4b76ba3375388437d905292455a04e7c02"
+    },
+    {
+      "path": "tests/AnimalTown.MemoryChecks/Program.cs",
+      "sha256": "178af874bec4d75159823d64c7d1dccf971132ddec4f256666e780c7fcea602a"
+    },
+    {
+      "path": "tests/AnimalTown.MemoryChecks/TownLightsChecks.cs",
+      "sha256": "d0e2f78d8fb9af8c83e001fcb555ee844b911d141ac2b52e15d97b7fa8d3ffb2"
+    },
+    {
+      "path": "tests/AnimalTown.MemoryChecks/WaterOpticsChecks.cs",
+      "sha256": "32ed8a541b9ecbc426c99ce29b2912c4e68d6b2ed1952e7c733e4c49e687f56d"
+    },
+    {
+      "path": "tests/AnimalTown.MemoryChecks/WaterOpticsNativeFixture.cs",
+      "sha256": "06973e24e1b1f89cde082a458620eb2c9d5e2ca6bd42c65fff407ad33a81e740"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/AnimalTown.OnlineChecks.csproj",
+      "sha256": "45eb37a07978b74c969a4b3b5cd4f3b0141fec98b0278f9ed194c1e38acfb7c0"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/BackendRestartChecks.cs",
+      "sha256": "934841a690ae643cc39ae226dd577df4ba1c2f6d5c22b432837d4dd2fb170207"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/CardAndProjectionChecks.cs",
+      "sha256": "e773fd0c978dc652775bb27b480c131d1ad1211684faf4eb1aafba926f22ec29"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/CodecChecks.cs",
+      "sha256": "c146e7278d4a9338935f97e10d723c872f18c3f49f21b6b231539d5f94033935"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/DolphinTargetFixture.cs",
+      "sha256": "0e7fd75cbc36f500a7c2d7ec04a06cc8b6fcf219e638f412582ca551ba8a9fbe"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/HostedClockChecks.cs",
+      "sha256": "87ae40f6f2d5b4428fa0735ba0c98f9dca453b078138c49b971c0681980fe140"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/HostedCommerceChecks.cs",
+      "sha256": "5360df95f9700d40d165e3c432b8c56333678cdccc701f34c8f27c74a630db94"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/HostedJobFamiliesChecks.cs",
+      "sha256": "2a81340383a36fb92ae09c522e15867eb64fcdf9b2bdf6711495c09452a95c93"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/HostedVisitChecks.cs",
+      "sha256": "3153632d551e80fce054567e2fa605d567a99ee91074707dc6bdd6530dbca21b"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/packages.lock.json",
+      "sha256": "c6ea1123d1d5eda63143a113c1a0b03745cd7d44543f7667ee25ece92cbd504e"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/Program.cs",
+      "sha256": "de0aebdd396a312c0ca3791f646fe56137929dbca7a9747be4b572df681a7e00"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
+      "sha256": "c3c481a9e8e51c58520215da7b7b2f88785d49b621c9a964dfc7a6c50da43329"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/ReceiptMergeChecks.cs",
+      "sha256": "8ad9459fe4a09ec5ba527b0eb1b472ea9136ddf85af7a59c3867b6f316e5a975"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/ResidentMergeChecks.cs",
+      "sha256": "a0620ba7c9fd711c185a0ba736f99e6fc1449c2cd153f52cae1d4545bf4ffdd9"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/ResidentReviewChecks.cs",
+      "sha256": "7f7f3c7a76c309348eaa228a22b2a165de6940345e54dacd5467a83b5b597ad4"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1",
+      "sha256": "f0381cc7500ef3486d887b5bed22c219646ddf633ae2baa86510eb248a05bf24"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/VisitChecks.cs",
+      "sha256": "250bddb62dbf11ee5adbaa125e8610f5a798e52f611b3ad0ef843785f02425d1"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineSmoke/AnimalTown.OnlineSmoke.csproj",
+      "sha256": "cb6fa1bad3d606bd7685ab533d2e12c1fc787ce4d8febe2e197dca17b2edcc49"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineSmoke/NativeFrame.cs",
+      "sha256": "a09aed8fb8b733a8cf6e27cbb007a01eb3a513a3765ca26ab8b94d5f0bb4f98a"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineSmoke/packages.lock.json",
+      "sha256": "6eee4de87593d4226fc1b9cc34ccbf9120ebe369e3e4b9c5335275080674f662"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineSmoke/Program.cs",
+      "sha256": "e16c327fe6dc4e381b9b8e9dbfc2af04844aedb57e46f460650f3b931b41f253"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/ActorVisibilityChecks.cs",
+      "sha256": "7dbf86ac0713501ad8c43281311659bb7bb276cfb18dc9c79012b872efef8cbe"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/AnimalTown.RenderingChecks.csproj",
+      "sha256": "da4d82f461d784771ac45febd2725ab25ec4e2146c886d396801d8841300e70b"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/AttentionGeometryChecks.cs",
+      "sha256": "6498e87e34c97c5269f96a84ecfb2585d17d38cba689967d0697312a44aeff85"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/DroppedItemChecks.cs",
+      "sha256": "468a04b3fba6ff535457cebe1c657505de66b37cb448e5e094a9e6c43f698d1a"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/FallLeafWakeChecks.cs",
+      "sha256": "47c8ae4a92ae6b09b6f1b50b007d409a677503ba96bef8f969f120b23bbff8f2"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/GroundRingChecks.cs",
+      "sha256": "28a75ec6b1a6cb9796905b9841d0637658c31eae1e378e16e660da785e0a78b4"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/JobSceneChecks.cs",
+      "sha256": "5815472339bfce55ca69b157faa119da771fdd7b88d2908a6daae0c40d1a59a0"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/MovementTerrainChecks.cs",
+      "sha256": "cf70da6529f0b31e990323ee9a34f382ae26ef52125b1db2624d1b4cac64ec69"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/packages.lock.json",
+      "sha256": "3c8f1558bf9ee7fff2a78053c10d06d28919b202fde2a1e22633e93d83c9bb5b"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/Program.cs",
+      "sha256": "a7aea9fe0868020efd6d764465e7ab14a0ec402e2a5bfdb7b6625b2ffbd10753"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/RenderingServiceChecks.cs",
+      "sha256": "fead24c0a8ab5fb126665c16f5618aebe5cb28edc8a062c3bf003ffc0ca0f167"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/ShallowWaterMaterialChecks.cs",
+      "sha256": "1f7aef149bcf70aecbcecd27cfd22066f15b2211e23015ab1a8565e3869e345f"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/SnowEdgeGeometryChecks.cs",
+      "sha256": "acaf73515b9dff030caa6fb850283caa2748f6b1e82aab8d62d7b2524fe63774"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/TerrainIndexChecks.cs",
+      "sha256": "77d48f3c44085a81b9789382efc31e669774baa651ac49d47ae65e665870c45a"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/TreeDrawBatchChecks.cs",
+      "sha256": "dd1065bba6f32f0c7a4bd742c065b0b213b3fba401686ca738e995007fd697be"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/TreeRenderingChecks.cs",
+      "sha256": "5b0318aa233bd2102d8b145514c7f89d94297471a468ea5fece7035d332981af"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/VillagerLodChecks.cs",
+      "sha256": "4553fcb3b78c6a81a9c1eca2bc2936af7329a2b3929f827ed95dec9e982becd7"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/WaterBumpPatternChecks.cs",
+      "sha256": "5a37d62a167993b3f21dec71aed4afca52f46d049fa491eb875a29c908ad1cac"
+    },
+    {
+      "path": "tests/AnimalTown.RenderingChecks/WaterEffectChecks.cs",
+      "sha256": "104f32ecc4dcd2ae23278eccc74af0c079ab8c5dc6f47f982431b34dea997a45"
+    },
+    {
+      "path": "tests/AnimalTown.ServerChecks/AnimalTown.ServerChecks.csproj",
+      "sha256": "9c8e622c541ccb5e671fedd6eaa2123b61421d4bda8ca99ff0b8ddb1dd5bb5c5"
+    },
+    {
+      "path": "tests/AnimalTown.ServerChecks/packages.lock.json",
+      "sha256": "ef4e85414dee7df0cfe09b21f677c10cebb9dcfcc980040f7fa0040b4e341f04"
+    },
+    {
+      "path": "tests/AnimalTown.ServerChecks/Program.cs",
+      "sha256": "208f8d4459057fd7193c1f3dbdf13379d35edd653b150082d1d22124b3ef0da1"
+    },
+    {
+      "path": "tests/AnimalTown.ServerChecks/TransportMovementChecks.cs",
+      "sha256": "ad64c08c50f8600727c486194135ef6b3e98612e34391bf6a390ac0dfa7bcfb2"
+    },
+    {
+      "path": "tests/AnimalTown.SnowResidencyChecks/AnimalTown.SnowResidencyChecks.csproj",
+      "sha256": "0ef2a1ec4427b5c64e7e17a99bae603cc1b591df5e4f849d66db6ebf1d5e51ab"
+    },
+    {
+      "path": "tests/AnimalTown.SnowResidencyChecks/packages.lock.json",
+      "sha256": "e00a43b7b5b5fc9afbee600c5b9a8b4b76ba3375388437d905292455a04e7c02"
+    },
+    {
+      "path": "tests/AnimalTown.SnowResidencyChecks/Program.cs",
+      "sha256": "544cf480a4039cfcfa67e6d3695f36757cea09ac10088349bb07514526aa1483"
+    },
+    {
+      "path": "tests/AnimalTown.VisualAllocationChecks/AnimalTown.VisualAllocationChecks.csproj",
+      "sha256": "5cfef666ea8bcf6284141292f4391382401b9fe33e54e0ee5a7c54bfac10f584"
+    },
+    {
+      "path": "tests/AnimalTown.VisualAllocationChecks/Graphics.cs",
+      "sha256": "f13de4fab8bf98f7fc15887036a7a695459dce83c701c5e8d8463cdd840ed92e"
+    },
+    {
+      "path": "tests/AnimalTown.VisualAllocationChecks/packages.lock.json",
+      "sha256": "e00a43b7b5b5fc9afbee600c5b9a8b4b76ba3375388437d905292455a04e7c02"
+    },
+    {
+      "path": "tests/AnimalTown.VisualAllocationChecks/Program.cs",
+      "sha256": "d78712938c07fb79b6c269899f2d9586a7a3552a4f9e5737139b10d98d5e6925"
+    },
+    {
+      "path": "tests/AnimalTown.VisualAllocationChecks/SnowEdgeAllocationChecks.cs",
+      "sha256": "ff3f0a08eed919ded9c5a9702000cd567e3fb33ed8d9b2322580bee91fc10ffb"
+    },
+    {
+      "path": "tests/building-closed-equivalence.py",
+      "sha256": "25baddcd403d20bbab773c55f383ba9d4a14fea71e933b172ddfcc10487b567a"
+    },
+    {
+      "path": "tests/dolphin-network.py",
+      "sha256": "02c1cc8f7f75ade6d25af28b665fea6cbba65a80641bc966e95618c20a8e295e"
+    },
+    {
+      "path": "tests/dolphin-shutdown.py",
+      "sha256": "990bb5ec5a7b0374655b901c211405fef936c9a15430b9ad35456ae0266ac95a"
+    },
+    {
+      "path": "tests/fixtures/audio_test_eh.inc",
+      "sha256": "9e0eb5951bd6ba08cc2f46dac302270cd6011b9ca69c5d67f084d18a3782d11c"
+    },
+    {
+      "path": "tests/fixtures/jobs/legacy-jobs-v14-catalog2.bin",
+      "sha256": "43da3f4ffa597d02b39b93914e402861bc789ffb5bb46848b252bdc13c302274"
+    },
+    {
+      "path": "tests/fixtures/jobs/legacy-snow-v14-catalog1.bin",
+      "sha256": "3cf5461403da897764a57d73645dbef6c6fdd1171115c5e0589bcaa3723f1dd6"
+    },
+    {
+      "path": "tests/fixtures/jobs/README.md",
+      "sha256": "55f8b130b0a2924729a82f8a143f4bfbd02f08e8ebd06779865b2cc476868ca7"
+    },
+    {
+      "path": "tests/fixtures/LICENSE-DolphinDotNet.txt",
+      "sha256": "189b1af95d661151e054cea10c91b3d754e4de4d3fecfb074c1fb29476f7167b"
+    },
+    {
+      "path": "tests/fixtures/sdk-audio-fake.c",
+      "sha256": "98b8c3f75fc139d4249abf1eb68d47c1fb770561a70b1f21641fec0585cf0c9e"
+    },
+    {
+      "path": "tests/frame-profile-streaming.py",
+      "sha256": "a642dba78d4ea7fc6de5e93cb15f7a1a411d083a48fede980d0dc178fdfbf1d2"
+    },
+    {
+      "path": "tests/JobMaximumFixture.cs",
+      "sha256": "43b8cc82bf66563674512091d0da00cd050cc2bf2e96e31a147b5c42e1864fc7"
+    },
+    {
+      "path": "tests/memory-pressure-sdk/malloc.h",
+      "sha256": "e5cb69e76f0b1cd260faa368eb2a7a36f5e7cf831ef785fd374d5ce9c136630f"
+    },
+    {
+      "path": "tests/memory-pressure-sdk/ogc/system.h",
+      "sha256": "b4ec0d014fa09c8fa7edefd8d3c88b18c8a2e6d8a08a20b99a477a6cee916053"
+    },
+    {
+      "path": "tests/native-building-assets.c",
+      "sha256": "7057c7dc1f41bb1c3fc161cb690f8634ae1927695b3b17d3922b7e61241b1ede"
+    },
+    {
+      "path": "tests/native-card-mount.c",
+      "sha256": "68d341751f43475b6c919a6d6dd0bc23ec8b2b8d7ed27dd03934089b08ab9a2c"
+    },
+    {
+      "path": "tests/native-card-read.c",
+      "sha256": "beb795ef27b625f258fd0763b59375f267b181dfe39529e374898a11e828c931"
+    },
+    {
+      "path": "tests/native-content-startup.c",
+      "sha256": "100adacd8fd8c08df12e7e308a5ead09485498b1b9c9d700c55742b468844e54"
+    },
+    {
+      "path": "tests/native-content-startup.py",
+      "sha256": "874991536e668a4e7c60ba5b012455e901d13d1b74a9d2cb450712eb71c705da"
+    },
+    {
+      "path": "tests/native-dialogue-voices.c",
+      "sha256": "75b8cd5fda2241204bc5ba4ed999917d3c96db965b0e63ed1419dc9ca5cabebe"
+    },
+    {
+      "path": "tests/native-face-culling.c",
+      "sha256": "5d2677aba0af62e1b2da9c37e0a59273244a36b6543413cf0ce8e4e294da4599"
+    },
+    {
+      "path": "tests/native-job-calendar.c",
+      "sha256": "27d19c4ebc4755869a1966a398cd192101081cc4778a0dfa5d12553d4460a15f"
+    },
+    {
+      "path": "tests/native-job-card-growth.c",
+      "sha256": "1669c03861f7eb780ae9614d89e15a661dd6357587bfa4c4c322e2dd7b9d7707"
+    },
+    {
+      "path": "tests/native-jobs.c",
+      "sha256": "89dadc3b4e96ba092b147c307395998bb82951086274d7171b7cc609ed416a52"
+    },
+    {
+      "path": "tests/native-jobs.py",
+      "sha256": "7eb6bdaaf9d9d4aed8d4a300213bc10450f6fbc155beb5e3f7a52c2f53cc6757"
+    },
+    {
+      "path": "tests/native-launch-arguments.c",
+      "sha256": "02e601de83c4d28b0db2ced5d8bc45a0c6b21c3538158be0d411f5cbaf885b20"
+    },
+    {
+      "path": "tests/native-launch-handoff.c",
+      "sha256": "3463b4acb0595613ff0c85b7ad1d4676bfc744a1520672f0419e5c642b4b7cf3"
+    },
+    {
+      "path": "tests/native-managed-allocator.c",
+      "sha256": "fb1062b1d87a8e50dc9e9a79ab6e46660948065d505fd604d8e05b581681cd3c"
+    },
+    {
+      "path": "tests/native-memory-pressure.c",
+      "sha256": "2e4589e22be9922f77aedbf6f8e83ac8c52bddbf03021f5a42006ddba7d3d470"
+    },
+    {
+      "path": "tests/native-memory-wrapping.c",
+      "sha256": "8988a1adf888f736e670e7efd7d2439d899e48f58dc1fa9176c4285b79013702"
+    },
+    {
+      "path": "tests/native-mesh-allocation.c",
+      "sha256": "b16aa2290d36bdffe0f7eeffda853ff5bc2263e8126795412bf710d95ed352bf"
+    },
+    {
+      "path": "tests/native-model-memory-peaks.c",
+      "sha256": "7a9c00f895c9055d43a7e3f252f098c7f7db30714ae856a579e575f7727145f5"
+    },
+    {
+      "path": "tests/native-model-winding.c",
+      "sha256": "4ac6ce11fbcbfa6e2cfd6b358ab945b689648e0882c0abac53ff6e0aad6aa677"
+    },
+    {
+      "path": "tests/native-online.c",
+      "sha256": "c786dfab78b209336ff362fa4af51543b1897b419188794843eeba06f760c244"
+    },
+    {
+      "path": "tests/native-online.py",
+      "sha256": "34861ced50edb5a390a9eea335809202db5fbdb217e3cdcef476801cf99e0360"
+    },
+    {
+      "path": "tests/native-path-mask.c",
+      "sha256": "44b55b21a423b5a27df6e6765b4c1904e796cc6aef90b6f65963ab093ba02ffb"
+    },
+    {
+      "path": "tests/native-profile.c",
+      "sha256": "a07ecf69a65075116397af4984e77482d498a9eb2bea15a9cd1820beec9b7758"
+    },
+    {
+      "path": "tests/native-residency-trace.c",
+      "sha256": "9c18f0420c22ad95fc8bb7e9a15fc1da38c8eb240326220eab0eccd126f726ee"
+    },
+    {
+      "path": "tests/native-resident-models.c",
+      "sha256": "d683b91dd942c0d361331a76b3ebe94bcd2d91427099efe32b168853a4a0fc98"
+    },
+    {
+      "path": "tests/native-resource-slots.c",
+      "sha256": "486368ffbf2a7301841972fd1fc1e5bb69ff469681b43dfd11b35a4e0a19cc3c"
+    },
+    {
+      "path": "tests/native-rim-policy.c",
+      "sha256": "c504b48684bfa0953efce5136d5f9766ce9ea47790fbba6c95b88a083d9ae2b8"
+    },
+    {
+      "path": "tests/native-shadow-cloud-reuse.inc",
+      "sha256": "6bec9ded9e4a65c81b17e7c05c542c85cdd84e701e2d48d82e0554531220566e"
+    },
+    {
+      "path": "tests/native-shadow-combiner.inc",
+      "sha256": "5c8f4af022b10ec5a21165d70dab3cb5a1db3c58b4776130b3c038dc66c0e74e"
+    },
+    {
+      "path": "tests/native-shadow-lifecycle.c",
+      "sha256": "77a6d810a8d8e14790c9e8bc1ab287e8ae30cf9b87453d2ffb774e4890507894"
+    },
+    {
+      "path": "tests/native-shadow-union.c",
+      "sha256": "8e945cbdd85612611c3910ee58b89634f24e74cf301b43babde44e4455a1efca"
+    },
+    {
+      "path": "tests/native-terrain-archive.c",
+      "sha256": "eda47295d7366da124bd7a07f44c6f43dd5bf65acae5d07ec5876e31bbc3a1f3"
+    },
+    {
+      "path": "tests/native-terrain-recycle.c",
+      "sha256": "587f6c24ed940345f1cfc62c53ada218117be9ff404871ff2a4fb09616f43220"
+    },
+    {
+      "path": "tests/native-terrain-reset.c",
+      "sha256": "c1ffe928c06fda1e739498c0b59456ae9c5d5ee2cd58f46f16988d756b734851"
+    },
+    {
+      "path": "tests/native-texture-pages.c",
+      "sha256": "16d42947f83ed0510906e22f19c3abdd26edfd466dc8ea26e2c683d7fd442208"
+    },
+    {
+      "path": "tests/native-ui-noise-gx.c",
+      "sha256": "4181eb406ea2b9fdf28fec3d6a9fe2f2d1efdcf666c643049aafb6b5c7615589"
+    },
+    {
+      "path": "tests/native-ui-noise.c",
+      "sha256": "43943ebef687617531eb123294e896b5001ce9d95154641ed0350f2d9aafa047"
+    },
+    {
+      "path": "tests/native-uv-topology.c",
+      "sha256": "18ab55dd72e6ed839d4d7a2fe743af76689af3f922ccd9b1f8f80e6bad28fea4"
+    },
+    {
+      "path": "tests/native-water-optics.c",
+      "sha256": "e820942ef63ac74b4904a36851636de54f8cd783138d26642ffbc4643f99c4e4"
+    },
+    {
+      "path": "tests/native-water-probe.c",
+      "sha256": "5464907128eb66d8573cbee98148c30856c9c3616d7a1bbc1955985b4016cfb8"
+    },
+    {
+      "path": "tests/release-bundle.py",
+      "sha256": "4bcc1158db4a21c008ba3a8c092891b5feb864a650da3ce071645350e33ac6c5"
+    },
+    {
+      "path": "tests/release-publish.ps1",
+      "sha256": "4cad1df5d94a9af64492aa3358187afb4d57c2a60651ab574f24d489e8a5135f"
+    },
+    {
+      "path": "tests/residency-trace-sdk/ogc/system.h",
+      "sha256": "e93c96e49616f658e7288199e75ecdc7895fe2806094c9afd3bbf2e229f042c5"
+    },
+    {
+      "path": "tests/server-integration.ps1",
+      "sha256": "3357691ed52f293bc8384187bb3794d3017df7593251a18b702817c09c10907d"
+    },
+    {
+      "path": "tests/validation-plan.ps1",
+      "sha256": "a42c92f6a2bcbdad03c21a98fc0f823ba2b385e093a457a677f0dbd12ce51e90"
+    },
+    {
+      "path": "tests/validation-selection.ps1",
+      "sha256": "8d662b2a0cc748e2a64b51b3081f91d652385e28a01494d42c7f7001f535f9f4"
+    },
+    {
+      "path": "tests/versioning.ps1",
+      "sha256": "1a24f76392cf2af829f6dd319508e49713afcf01ed4bca90397b8859fd9caed5"
+    },
+    {
+      "path": "tests/water-optics-smoke.py",
+      "sha256": "80ea87be99c40090ad6d3da7ff4bde30465fcdd60c0c88d634709eb3c9ac91f7"
+    },
+    {
+      "path": "tools/dolphin_debug.py",
+      "sha256": "b754203e56574dce3ade32c6eef17c5243467f04e96044c4bfd3da31ca1f8058"
+    },
+    {
+      "path": "tools/dolphin_network.py",
+      "sha256": "08cbf850ab4be9baf25693a456ce3a77ae8bf0295daa9ada9d3f58b8081c54ca"
+    },
+    {
+      "path": "tools/dolphin_pad.py",
+      "sha256": "beea118ff0c3c25815de69fa67b7df4ed9ca31a5b39ad3b3f4ce8d231f033bee"
+    },
+    {
+      "path": "tools/dolphin-shutdown.gdb",
+      "sha256": "3def4a2bef59e66144a87aeb9e93a412244f4afe95786cd9e008577c3fec26ca"
+    },
+    {
+      "path": "tools/iso-smoke.py",
+      "sha256": "8184bdb4955f270d5987ea201837b03e35135d6217850743ee5549d1da849274"
+    },
+    {
+      "path": "tools/jobs_smoke.py",
+      "sha256": "97a53d3c9bc392744bd85d30e4a1678c130bc7180f43d7ad2e6262992eedfc98"
+    },
+    {
+      "path": "tools/online-play-smoke.py",
+      "sha256": "6851124e94e819bf40c1eeadb556d1c6648d26aa581a554332f443f3c420a4a3"
+    },
+    {
+      "path": "tools/online-review-smoke.py",
+      "sha256": "55c72cb20132a17aa2b7b48e34c0c7fdf2a96b81f74c94d1c6fd2ccb21f81f42"
+    },
+    {
+      "path": "tools/profile-card-fixture.py",
+      "sha256": "bd659b46a3cb878dd3d689037d0fd41ca3897e8dabcab407c8f3e05e5d51a3c3"
+    }
+  ]
+}
