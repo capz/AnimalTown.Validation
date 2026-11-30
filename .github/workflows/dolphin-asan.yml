@@ -1,0 +1,166 @@
+name: Dolphin address-sanitizer diagnosis
+
+on:
+  workflow_dispatch:
+    inputs:
+      source-sha:
+        description: AnimalTown source commit to reproduce
+        type: string
+        required: true
+        default: a65121a974613e8154e6f2ea8250b7807a9aa39f
+      main-sha:
+        description: Main history snapshot used by the failing candidate
+        type: string
+        required: true
+        default: 3822faddef83d1cce335c5e6ac3e0ca2a665afa8
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: dolphin-asan-${{ inputs.source-sha }}
+  cancel-in-progress: false
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: source
+    env:
+      SOURCE_SHA: ${{ inputs.source-sha }}
+      ANIMALTOWN_BUILD_IMAGE: ghcr.io/capz/animaltown-build@sha256:fc02b09f83e0674439842e555d62aad991cfe9fc1dff090a86a8a995fc025b42
+      ANIMALTOWN_VERSION_BUILD_KIND: branch
+      ANIMALTOWN_VERSION_MAIN_REF: ${{ inputs.main-sha }}
+    steps:
+      - name: Validate reproduction identities
+        working-directory: ${{ github.workspace }}
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ inputs.source-sha }}
+          MAIN_SHA: ${{ inputs.main-sha }}
+        run: |
+          foreach($value in @($env:SOURCE_SHA,$env:MAIN_SHA)) {
+            if($value -cnotmatch '^[0-9a-f]{40}$'){throw 'Expected full immutable source and main commits'}
+          }
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        id: sourcecheckout
+        with:
+          repository: capz/AnimalTown
+          ref: ${{ inputs.source-sha }}
+          path: source
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+      - name: Restore the source's pinned validation
+        shell: pwsh
+        run: ./tools/restore-validation.ps1
+      - name: Resolve the original branch identity and preparation plan
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if((& git rev-parse HEAD).Trim() -cne $env:SOURCE_SHA){throw 'Source checkout moved'}
+          & git cat-file -e "$($env:ANIMALTOWN_VERSION_MAIN_REF)^{commit}"
+          if($LASTEXITCODE){throw 'Main history snapshot is unavailable'}
+          ./tools/write-version.ps1 -Refresh
+          ./tools/select-validation.ps1 -Full -SkipPolicyChecks
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Rebuild the original console source
+        id: candidate
+        shell: bash
+        run: docker compose -f build/compose.yml run --rm --pull always --no-deps builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target game
+      - name: Restore fixture output ownership
+        if: always() && steps.sourcecheckout.outcome == 'success'
+        shell: bash
+        run: |
+          if [ -d out ]; then sudo chown -R "$(id -u):$(id -g)" out; fi
+          find shared server tests tools game -type d \( -name bin -o -name obj \) -prune \
+            -exec sudo chown -R "$(id -u):$(id -g)" {} +
+      - name: Record the prepared console identity
+        if: success() && steps.candidate.outcome == 'success'
+        shell: pwsh
+        run: |
+          $identity=Get-Content out/version.json -Raw|ConvertFrom-Json
+          if($identity.commit -cne $env:SOURCE_SHA){throw 'Prepared version belongs to another source'}
+          $iso=Get-Item -LiteralPath "out/AnimalTown-$($identity.version).nkit.iso"
+          New-Item -ItemType Directory -Force out/dolphin-asan-evidence|Out-Null
+          $record=[ordered]@{
+            schema=1;sourceCommit=$env:SOURCE_SHA;version=$identity.version
+            isoName=$iso.Name;isoBytes=$iso.Length;isoSha256=(Get-FileHash -LiteralPath $iso.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            buildRevisionsSha256=(Get-FileHash -LiteralPath out/build-revisions.txt -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          $record|ConvertTo-Json|Set-Content out/dolphin-asan-evidence/diagnostic-console.json
+          Copy-Item -LiteralPath out/version.json -Destination out/dolphin-asan-evidence/diagnostic-version.json
+          Copy-Item -LiteralPath out/build-revisions.txt -Destination out/dolphin-asan-evidence/diagnostic-build-revisions.txt
+      - name: Build matching address-sanitized Dolphin
+        id: asan
+        shell: bash
+        run: timeout --kill-after=30s 75m docker build --build-arg ASAN_BUILD_JOBS=2 -t animaltown-dolphin-test -f ../harness/build/Dockerfile.dolphin-asan ../harness/build
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: source/global.json
+      - name: Run the existing real SDK scenario
+        id: sdk
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $identity=Get-Content out/version.json -Raw|ConvertFrom-Json
+          ./tests/server-integration.ps1 -PublicTunnel -DolphinIso "out/AnimalTown-$($identity.version).nkit.iso"
+      - name: Record diagnostic provenance and outcome
+        if: always() && steps.sourcecheckout.outcome == 'success'
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ inputs.source-sha }}
+          MAIN_SHA: ${{ inputs.main-sha }}
+          DIAGNOSTIC_SHA: ${{ github.sha }}
+          BUILD_OUTCOME: ${{ steps.candidate.outcome }}
+          IMAGE_OUTCOME: ${{ steps.asan.outcome }}
+          SCENARIO_OUTCOME: ${{ steps.sdk.outcome }}
+        run: |
+          New-Item -ItemType Directory -Force out/dolphin-asan-evidence|Out-Null
+          $pin=Get-Content validation.lock.json -Raw|ConvertFrom-Json
+          $record=[ordered]@{
+            schema=1;purpose='address-sanitizer diagnosis';releaseQualification=$false
+            sourceCommit=$env:SOURCE_SHA;mainSnapshot=$env:MAIN_SHA
+            sourceValidationCommit=$pin.commit;diagnosticHarnessCommit=$env:DIAGNOSTIC_SHA
+            buildImage=$env:ANIMALTOWN_BUILD_IMAGE
+            candidatePreparation=$env:BUILD_OUTCOME;emulatorBuild=$env:IMAGE_OUTCOME;existingScenario=$env:SCENARIO_OUTCOME
+            scenarioPassed=($env:SCENARIO_OUTCOME -ceq 'success')
+            legacyReportSemantics='The source-pinned legacy report passed field describes gameplay only; existingScenario includes shutdown and canonical card verification.'
+          }
+          $record|ConvertTo-Json -Depth 4|Set-Content out/dolphin-asan-evidence/diagnostic-run.json
+          if($env:IMAGE_OUTCOME -eq 'success') {
+            & docker run --rm animaltown-dolphin-test cat /usr/local/share/animaltown/dolphin-package.json > out/dolphin-asan-evidence/dolphin-package.json
+            if($LASTEXITCODE){throw 'Diagnostic emulator provenance is missing'}
+          }
+      - name: Retain bounded existing-scenario evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dolphin-asan-${{ inputs.source-sha }}-${{ github.run_attempt }}
+          path: |
+            source/out/dolphin-asan-evidence/*.json
+            source/out/dolphin-asan-evidence/*.txt
+            source/out/online-dolphin/*.json
+            source/out/online-dolphin/*.log
+            source/out/online-dolphin/emulator/*.json
+            source/out/online-dolphin/emulator/*.png
+            source/out/online-dolphin/emulator/*.log
+            source/out/online-dolphin/emulator/*.txt
+          if-no-files-found: warn
+      - name: Stop the disposable source build database
+        if: always() && steps.sourcecheckout.outcome == 'success'
+        shell: bash
+        run: docker compose -f build/compose.yml down --volumes --remove-orphans

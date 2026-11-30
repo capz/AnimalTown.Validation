@@ -57,3 +57,12 @@ compiler versions, build flags, sanitizer options and the custom executable and
 symbol identities. The full CMake cache is retained beside it. Run this image
 in a separate diagnostic workflow against the existing SDK scenario; releases
 continue to require the standard package image and existing gates.
+
+The **Dolphin address-sanitizer diagnosis** Actions workflow rebuilds an explicit
+AnimalTown source commit using its own pinned harness and the original immutable
+toolchain. Its default source/main snapshots reproduce the observed shutdown
+failure. It runs the existing public HTTPS/WSS console scenario, retaining the
+actual ISO hash, SDK build revisions, diagnostic emulator provenance and bounded
+scenario evidence. Prepared identities live outside the scenario's disposable
+output directory so failures retain them. The workflow produces diagnostic
+artifacts and leaves the source release gate unchanged.
