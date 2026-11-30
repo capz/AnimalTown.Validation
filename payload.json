@@ -896,6 +896,10 @@
       "sha256": "5464907128eb66d8573cbee98148c30856c9c3616d7a1bbc1955985b4016cfb8"
     },
     {
+      "path": "tests/online-play-report.py",
+      "sha256": "065d0e75c109ee1fce6f2c3609881a5ae938895dd6a56893f6313eb8752224c9"
+    },
+    {
       "path": "tests/release-bundle.py",
       "sha256": "4bcc1158db4a21c008ba3a8c092891b5feb864a650da3ce071645350e33ac6c5"
     },
@@ -909,7 +913,7 @@
     },
     {
       "path": "tests/server-integration.ps1",
-      "sha256": "fff4060da96b1bab652eaf3b41dfe072049ee1e064f4e213658ee34ee1a00a31"
+      "sha256": "e089459b3c8ba84946c23d29051095c0fadc226baa7cf8a2bb6590dad792405f"
     },
     {
       "path": "tests/validation-plan.ps1",
@@ -953,7 +957,7 @@
     },
     {
       "path": "tools/online-play-smoke.py",
-      "sha256": "b5bcc137a3747d71c053b1498e63dd75de0389ca9d2f83a7abc56024ef6f98d5"
+      "sha256": "cc2ed1bbac5fd1e34831da85935cc3e8caa63450b46f84a245e834aeae94f2fa"
     },
     {
       "path": "tools/online-review-smoke.py",
