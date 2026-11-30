@@ -5,7 +5,7 @@
   "files": [
     {
       "path": "build/Dockerfile.dolphin",
-      "sha256": "6aae167c7a0a29aed9e3464e62713df584aae92eb472818a587c16e43ac652c4"
+      "sha256": "13a3d9f3e71abddb105b883bd5c7d6590249db34309ae37c6623815f1d985b21"
     },
     {
       "path": "docs/performance/avi_guest_clock.py",
