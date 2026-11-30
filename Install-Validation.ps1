@@ -26,7 +26,7 @@ $operations=foreach($entry in $manifest.files){
     [pscustomobject]@{From=$from;To=$to;Path=$path;Hash=$entry.sha256}
 }
 $ignored=@($operations.Path | & git -C $root check-ignore --stdin)
-if($ignored.Count -ne $operations.Count){throw 'Every materialized validation path must be ignored by the source repository'}
+if($ignored.Count -ne $operations.Count){throw "Every materialized validation path must be ignored by the source repository (expected $($operations.Count), found $($ignored.Count))"}
 foreach($operation in $operations){
     if($VerifyOnly){
         if(!(Test-Path -LiteralPath $operation.To -PathType Leaf) -or (Get-FileHash -LiteralPath $operation.To -Algorithm SHA256).Hash.ToLowerInvariant() -cne $operation.Hash){throw "Installed validation file changed or is missing: $($operation.Path)"}
