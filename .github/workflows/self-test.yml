@@ -17,3 +17,6 @@ jobs:
       - name: Check manifest, install, tamper detection and source protection
         shell: pwsh
         run: ./ci/installer-checks.ps1
+      - name: Check online qualification report stages and failed verification
+        shell: pwsh
+        run: python -B payload/tests/online-play-report.py

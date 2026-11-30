@@ -122,7 +122,11 @@ function RunDolphinTarget([string]$Origin){
         if(!$client.HasExited){$client.WaitForExit(10000)|Out-Null}
         if(!$client.HasExited -or $client.ExitCode){throw 'Dolphin companion fixture failed'}
         dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-verify "$emulator/private-records" "$fixture/status.json"
-        if($LASTEXITCODE){throw 'Actual Dolphin home card did not verify'}
+        $verificationExitCode=$LASTEXITCODE
+        python3 tools/online-play-smoke.py --finalize-report "$emulator/online-play-report.json" "$fixture/card-verification.json" $verificationExitCode
+        $reportExitCode=$LASTEXITCODE
+        if($verificationExitCode){throw 'Actual Dolphin home card did not verify'}
+        if($reportExitCode){throw 'Actual Dolphin qualification report did not verify'}
         $identity=Get-Content out/version.json -Raw|ConvertFrom-Json
         @{schema=1;commit=$identity.commit;version=$identity.version;tag=$identity.tag;isoName=[IO.Path]::GetFileName($DolphinIso);isoSha256=(Get-FileHash -LiteralPath $DolphinIso -Algorithm SHA256).Hash.ToLowerInvariant()}|ConvertTo-Json|Set-Content "$target/online-play-build.json"
         Copy-Item "$fixture/card-verification.json" "$target/card-verification.json"

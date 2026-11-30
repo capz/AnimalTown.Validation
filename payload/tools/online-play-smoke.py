@@ -37,7 +37,9 @@ def run(context):
     sys.path.insert(0,str(Path(c['__file__']).resolve().parents[1]/'docs/performance'))
     from avi_guest_clock import AviGuestClock
     clock=AviGuestClock(c['user']/'Dump/Frames',track_presentations=True)
-    report={'scenario':'online-play','passed':False,'target':'Dolphin / broadband adapter HLE',
+    report={'scenario':'online-play','passed':False,'gameplay_passed':False,
+            'shutdown_passed':False,'card_exported':False,'card_verification_passed':False,
+            'target':'Dolphin / broadband adapter HLE',
             'physical_hardware':False,'screenshots':[],'return_retries':0}
     seen_return_failures=0
     def alive():
@@ -147,8 +149,9 @@ def run(context):
         press('B');world(4,'returned-home-world');report['returned_home_world']=True
         report['card_sequence_after']=c['committed_card_sequence'](root/'MemoryCardA.USA.raw')
         if report['card_sequence_after']<=report['card_sequence_before']:raise AssertionError('Online return did not publish a newer home card')
-        shot('returned');report['published_and_acknowledged']=True;report['passed']=True
+        shot('returned');report['published_and_acknowledged']=True;report['gameplay_passed']=True
     except Exception as error:
+        report['failure_stage']='gameplay'
         report['failure_kind']=type(error).__name__
         report['frame_clock']=frame_clock_context(clock)
         setup_context()
@@ -165,16 +168,64 @@ def finish(context,shutdown):
     # Reuse the production card extractor after Dolphin closes its file. Keep
     # the exported credential/travel records private and out of artifacts.
     c=context;root=c['root'];report=json.loads((root/'online-play-report.json').read_text())
-    report['shutdown']=shutdown
-    (root/'online-play-report.json').write_text(json.dumps(report,indent=2)+'\n')
+    report['passed']=False;report['shutdown']=shutdown
+    report['shutdown_passed']=False;report['card_exported']=False;report['card_verification_passed']=False
+    write_report(root/'online-play-report.json',report)
     print('Online emulator shutdown: '+json.dumps(shutdown,sort_keys=True),flush=True)
-    if not report['passed']:return
-    if shutdown['forced_kill'] or not shutdown['clean_exit'] or shutdown['returncode']!=0:
-        log=root/'emulator.log'
-        if log.exists():
-            lines=log.read_text(errors='replace').splitlines()
-            details=[line for line in lines if re.search(r'signal|shutdown|stopp|terminat|error|fault|abort|corrupt|free|card',line,re.I)]
-            print('Online emulator shutdown context:\n'+'\n'.join(details)[-4000:],flush=True)
-        raise AssertionError('Online card verification requires a clean emulator shutdown')
-    from jobs_smoke import write_records
-    write_records(root/'private-records',c['options_card_files'](root/'MemoryCardA.USA.raw'))
+    if report.get('gameplay_passed') is not True:return
+    stage='shutdown'
+    try:
+        if report.get('failure_stage'):raise AssertionError('A failed online qualification cannot be resumed as successful')
+        if shutdown['forced_kill'] or not shutdown['clean_exit'] or shutdown['returncode']!=0:
+            log=root/'emulator.log'
+            if log.exists():
+                lines=log.read_text(errors='replace').splitlines()
+                details=[line for line in lines if re.search(r'signal|shutdown|stopp|terminat|error|fault|abort|corrupt|free|card',line,re.I)]
+                print('Online emulator shutdown context:\n'+'\n'.join(details)[-4000:],flush=True)
+            raise AssertionError('Online card verification requires a clean emulator shutdown')
+        report['shutdown_passed']=True;stage='card_export'
+        from jobs_smoke import write_records
+        write_records(root/'private-records',c['options_card_files'](root/'MemoryCardA.USA.raw'))
+        report['card_exported']=True
+    except Exception as error:
+        report.setdefault('failure_stage',stage);report['failure_kind']=type(error).__name__
+        raise
+    finally:write_report(root/'online-play-report.json',report)
+
+
+def write_report(path,report):
+    path.write_text(json.dumps(report,indent=2)+'\n')
+
+
+def finalize_report(report_path,verification_path,verification_exit_code):
+    """Consume the C# verifier's receipt; never substitute exported card bytes for it."""
+    report_path=Path(report_path);report=json.loads(report_path.read_text())
+    report['passed']=False;report['card_verification_passed']=False
+    write_report(report_path,report)
+    try:
+        if report.get('failure_stage'):raise AssertionError('A failed online qualification cannot be finalized')
+        if report.get('scenario')!='online-play' or report.get('physical_hardware') is not False:
+            raise AssertionError('Online qualification report identity is invalid')
+        for stage in ('gameplay_passed','shutdown_passed','card_exported'):
+            if report.get(stage) is not True:raise AssertionError('Online qualification stage did not pass: '+stage)
+        shutdown=report.get('shutdown',{})
+        if shutdown.get('forced_kill') is not False or shutdown.get('clean_exit') is not True or shutdown.get('returncode')!=0:
+            raise AssertionError('Online qualification requires a clean emulator shutdown')
+        if verification_exit_code!=0:raise AssertionError('The canonical home-card verifier failed')
+        verification=json.loads(Path(verification_path).read_text())
+        for field in ('passed','home_identity','private_wallet','ready_journal','acknowledged_fingerprint'):
+            if verification.get(field) is not True:raise AssertionError('Canonical home-card receipt did not verify: '+field)
+        if verification.get('physical_hardware') is not False:raise AssertionError('Dolphin card verification cannot claim physical qualification')
+        report['card_verification_passed']=True;report['passed']=True
+    except Exception as error:
+        report.setdefault('failure_stage','card_verification');report['failure_kind']=type(error).__name__
+        raise
+    finally:write_report(report_path,report)
+
+
+if __name__=='__main__':
+    import argparse
+    parser=argparse.ArgumentParser(description='Finalize the online report after canonical C# home-card verification.')
+    parser.add_argument('--finalize-report',nargs=3,metavar=('REPORT','VERIFICATION','VERIFIER_EXIT_CODE'),required=True)
+    args=parser.parse_args()
+    finalize_report(args.finalize_report[0],args.finalize_report[1],int(args.finalize_report[2]))
