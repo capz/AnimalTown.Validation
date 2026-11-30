@@ -172,6 +172,14 @@ runs:
         BUILD_VERSION: ${{ inputs.version }}
         GH_TOKEN: ${{ github.token }}
       run: ./tests/server-integration.ps1 -PublicTunnel -DolphinIso "out/AnimalTown-$env:BUILD_VERSION.nkit.iso"
+    - name: Record the qualified emulator package
+      if: ${{ always() && steps.dolphin.outcome == 'success' && steps.selection.outputs.online_play == 'true' }}
+      shell: bash
+      run: |
+        mkdir -p out/online-dolphin
+        docker run --rm animaltown-dolphin-test \
+          cat /usr/local/share/animaltown/dolphin-package.json \
+          > out/online-dolphin/dolphin-package.json
     - name: Keep redacted online Dolphin evidence
       if: always() && steps.selection.outputs.online_play == 'true'
       uses: actions/upload-artifact@v4
