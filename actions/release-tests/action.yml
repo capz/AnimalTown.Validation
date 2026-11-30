@@ -77,7 +77,7 @@ runs:
         ANIMALTOWN_BUILD_IMAGE: ${{ inputs.build-image }}
       shell: bash
       run: |
-        compose=(docker compose -f build/compose.yml run --rm --pull always)
+        compose=(docker compose -f build/compose.yml run --rm --pull missing)
         if [ "$(jq -r '.backend' out/validation-plan.json)" != true ]; then
           compose+=(--no-deps)
         fi
@@ -92,9 +92,9 @@ runs:
         # Target tests runs the planned host suites and builds the release candidate.
         # Package admission and LOD audits still use the actual cooked data.
         if [ "$(jq -r '.backend' out/validation-plan.json)" = true ]; then
-          docker compose -f build/compose.yml run --rm --pull always builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target tests
+          docker compose -f build/compose.yml run --rm --pull missing builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target tests
         else
-          docker compose -f build/compose.yml run --rm --pull always --no-deps builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target tests
+          docker compose -f build/compose.yml run --rm --pull missing --no-deps builder pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target tests
         fi
         python3 - <<'PY'
         import json
