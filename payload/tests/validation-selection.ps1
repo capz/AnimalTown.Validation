@@ -14,6 +14,8 @@ try{
     foreach($file in @('select-validation.ps1','validation-plan.ps1','version.ps1','test-changes.ps1')){
         Copy-Item (Join-Path $sourceRoot "tools/$file") "$fixture/tools/$file"
     }
+    # Runner dispatch is isolated from the external dependency/network restore.
+    Set-Content "$fixture/tools/restore-validation.ps1" '$global:LASTEXITCODE=0'
     Invoke-FixtureGit @('init','-q','-b','main')|Out-Null
     Invoke-FixtureGit @('config','user.name','Validation fixture')
     Invoke-FixtureGit @('config','user.email','validation@example.invalid')
