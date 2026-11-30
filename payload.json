@@ -693,7 +693,7 @@
     },
     {
       "path": "tests/dolphin-shutdown.py",
-      "sha256": "990bb5ec5a7b0374655b901c211405fef936c9a15430b9ad35456ae0266ac95a"
+      "sha256": "afeae1506c8211db29e667e2c323d827c5b348d94aa070ecf5493ad5c9f54485"
     },
     {
       "path": "tests/fixtures/audio_test_eh.inc",
@@ -941,7 +941,7 @@
     },
     {
       "path": "tools/dolphin-shutdown.gdb",
-      "sha256": "3def4a2bef59e66144a87aeb9e93a412244f4afe95786cd9e008577c3fec26ca"
+      "sha256": "6ebd023b0952fb518f24b0b36ebecad5038f1e018fb39d14bf923d1d845d4146"
     },
     {
       "path": "tools/iso-smoke.py",
