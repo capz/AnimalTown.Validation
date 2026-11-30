@@ -193,9 +193,24 @@ try{
     foreach($name in @('passed','sdk_https','sdk_wss','three_humans','remote_actors_drawn','sdk_movement','chat_both_guests','same_endpoint_reconnect','published_and_acknowledged')){$onlineReport[$name]=$true}
     $onlineReport|ConvertTo-Json|Set-Content (Join-Path $online 'emulator/online-play-report.json')
     @{passed=$true;home_identity=$true;private_wallet=$true;ready_journal=$true;acknowledged_fingerprint=$true}|ConvertTo-Json|Set-Content (Join-Path $online 'card-verification.json')
+    $matchingSymbols='/usr/lib/debug/.build-id/ee/'+('e'*38)+'.debug'
+    $dolphinPackage=@{schema=1;matchingSymbols=$matchingSymbols;headlessVersion='2609b';headlessSha256=('d'*64);headlessBuildId=('e'*40);upstreamCommit=('f'*40);sourceArchiveSha256=('1'*64);packages=@{
+        'dolphin-emu'=@{version='2609.b+dfsg-1+b1';sourceVersion='2609.b+dfsg-1'}
+        'dolphin-emu-dbgsym'=@{version='2609.b+dfsg-1+b1';sourceVersion='2609.b+dfsg-1'}
+    }}
+    $dolphinPackagePath=Join-Path $online 'dolphin-package.json'
+    $dolphinPackage|ConvertTo-Json -Depth 5|Set-Content $dolphinPackagePath
     [IO.File]::WriteAllBytes((Join-Path $online 'emulator/online-play-three-humans.png'),[byte[]]@(137,80,78,71,13,10,26,10))
     Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)
-    Assert (@(Get-ChildItem (Join-Path $reports 'scenarios/online') -File).Count -eq 4) 'Actual SDK capture, card verification and exact image identity ship together'
+    Assert (@(Get-ChildItem (Join-Path $reports 'scenarios/online') -File).Count -eq 5) 'Actual SDK capture, card verification, emulator provenance and exact image identity ship together'
+    $dolphinPackage.matchingSymbols=$false;$dolphinPackage|ConvertTo-Json -Depth 5|Set-Content $dolphinPackagePath
+    Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Unmatched emulator symbols must not qualify a release'
+    $dolphinPackage.matchingSymbols=$matchingSymbols;$dolphinPackage.packages.'dolphin-emu-dbgsym'.version='other-revision';$dolphinPackage|ConvertTo-Json -Depth 5|Set-Content $dolphinPackagePath
+    Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Emulator symbols from another package revision must fail'
+    $dolphinPackage.packages.'dolphin-emu-dbgsym'.version='2609.b+dfsg-1+b1';$dolphinPackage|ConvertTo-Json -Depth 5|Set-Content $dolphinPackagePath
+    Move-Item -LiteralPath $dolphinPackagePath -Destination ($dolphinPackagePath+'.saved')
+    Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Missing emulator identity must not qualify a release'
+    Move-Item -LiteralPath ($dolphinPackagePath+'.saved') -Destination $dolphinPackagePath
     Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('c'*64)} 'Another ISO cannot qualify this release'
     $onlineReport.remote_actors_drawn=$false;$onlineReport|ConvertTo-Json|Set-Content (Join-Path $online 'emulator/online-play-report.json')
     Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Connected seats cannot qualify remote actors that were never rendered'

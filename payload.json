@@ -901,7 +901,7 @@
     },
     {
       "path": "tests/release-publish.ps1",
-      "sha256": "4cad1df5d94a9af64492aa3358187afb4d57c2a60651ab574f24d489e8a5135f"
+      "sha256": "87284050b3448d34f20f4ba893180df16ee5c507e0b721d560dd743b68bb1d2e"
     },
     {
       "path": "tests/residency-trace-sdk/ogc/system.h",
