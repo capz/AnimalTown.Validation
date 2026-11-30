@@ -37,7 +37,7 @@ def run(context):
     sys.path.insert(0,str(Path(c['__file__']).resolve().parents[1]/'docs/performance'))
     from avi_guest_clock import AviGuestClock
     clock=AviGuestClock(c['user']/'Dump/Frames',track_presentations=True)
-    report={'scenario':'online-play','passed':False,'target':'Dolphin 2503 / broadband adapter HLE',
+    report={'scenario':'online-play','passed':False,'target':'Dolphin / broadband adapter HLE',
             'physical_hardware':False,'screenshots':[],'return_retries':0}
     seen_return_failures=0
     def alive():
