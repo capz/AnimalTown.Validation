@@ -1,0 +1,60 @@
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+FROM debian:forky-slim@sha256:d337dc50fa1d5493005d8356c64244e64ec221f72204033e93a62845f2358b05 AS snapshot
+ENV ANIMALTOWN_DEBIAN_SNAPSHOT=20261129T000000Z \
+    ANIMALTOWN_DOLPHIN_SOURCE_VERSION=2609.b+dfsg-1 \
+    ANIMALTOWN_DOLPHIN_RUNTIME_VERSION=2609.b+dfsg-1+b1
+RUN rm -f /etc/apt/sources.list.d/debian.sources \
+    && printf '%s\n' \
+       "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/${ANIMALTOWN_DEBIAN_SNAPSHOT}/ forky main" \
+       "deb-src [check-valid-until=no] http://snapshot.debian.org/archive/debian/${ANIMALTOWN_DEBIAN_SNAPSHOT}/ forky main" \
+       > /etc/apt/sources.list.d/snapshot.list
+
+FROM snapshot AS source
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       build-essential cmake ninja-build dpkg-dev curl ca-certificates python3 xz-utils \
+    && apt-get build-dep -y --no-install-recommends \
+       "dolphin-emu=${ANIMALTOWN_DOLPHIN_SOURCE_VERSION}"
+COPY fetch-dolphin-source.sh /opt/asan-image/
+RUN sh /opt/asan-image/fetch-dolphin-source.sh
+
+FROM source AS compiler
+COPY build-dolphin-asan.sh record-dolphin-asan.py /opt/asan-image/
+ARG ASAN_BUILD_JOBS=2
+ENV ANIMALTOWN_ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:disable_coredump=1:handle_segv=0:allow_addr2line=1 \
+    ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:disable_coredump=1:handle_segv=0:allow_addr2line=1
+RUN ASAN_BUILD_JOBS="$ASAN_BUILD_JOBS" sh /opt/asan-image/build-dolphin-asan.sh
+
+FROM snapshot AS diagnostic
+LABEL org.opencontainers.image.version="dolphin-2609b-source-asan" \
+      org.opencontainers.image.source="https://sources.debian.org/src/dolphin-emu/2609.b%2Bdfsg-1/" \
+      dev.animaltown.diagnostic-only="true"
+# The official runtime is used only to install its complete dependency graph.
+# Remove it before installing the separately built, distinctly identified binary.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       "dolphin-emu=${ANIMALTOWN_DOLPHIN_RUNTIME_VERSION}" \
+       "dolphin-emu-data=${ANIMALTOWN_DOLPHIN_SOURCE_VERSION}" \
+       libasan8 binutils gdb xvfb xauth ffmpeg python3 libgl1-mesa-dri ca-certificates \
+    && apt-get remove -y dolphin-emu \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=compiler /stage/ /
+COPY --from=compiler /src/dolphin/ /src/dolphin/
+ENV LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 SDL_AUDIODRIVER=dummy \
+    ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:disable_coredump=1:handle_segv=0:allow_addr2line=1
+RUN python3 - <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+
+report = json.loads(Path('/usr/local/share/animaltown/dolphin-package.json').read_text())
+binary = Path('/usr/games/dolphin-emu-nogui')
+symbols = Path(report['matchingSymbols'])
+assert report['schema'] == 2 and report['buildKind'] == 'source-address-sanitizer'
+assert hashlib.sha256(binary.read_bytes()).hexdigest() == report['headlessSha256']
+assert hashlib.sha256(symbols.read_bytes()).hexdigest() == report['matchingSymbolsSha256']
+assert subprocess.check_output([str(binary), '--version'], text=True).strip() == report['headlessVersion']
+assert 'libasan' in subprocess.check_output(['ldd', str(binary)], text=True)
+print(json.dumps(report, indent=2, sort_keys=True))
+PY

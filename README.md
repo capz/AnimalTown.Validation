@@ -32,3 +32,28 @@ identity and binary checksum in
 that report with its existing evidence. Update the package, symbols, snapshot
 and provenance together. The existing shutdown, DNS, real console controls and
 clean raw-card verification checks remain required.
+
+## Source-built diagnostic image
+
+`build/Dockerfile.dolphin-asan` builds the same Debian `2609.b+dfsg-1` source
+package with AddressSanitizer, including its original Debian patches. All three
+source-package archives have fixed checksums and come from the same frozen
+snapshot. Build it from this repository with:
+
+```sh
+docker build -f build/Dockerfile.dolphin-asan --build-arg ASAN_BUILD_JOBS=2 -t animaltown-dolphin-test build
+```
+
+This image supports the existing SDK scenario's X11/OGL rendering, controller
+pipes and AVI captures. Its executable reports `2609b-asan`, retains matching
+separate symbols and has the patched source available at `/src/dolphin`.
+AddressSanitizer reports go to the existing emulator log and preserve a failing
+process exit. Leak detection is disabled for this diagnostic, and Dolphin keeps
+its own normal segmentation-fault handler for JIT operation.
+
+The image's `dolphin-package.json` uses schema 2 and
+`buildKind: source-address-sanitizer`. It records source and patch hashes,
+compiler versions, build flags, sanitizer options and the custom executable and
+symbol identities. The full CMake cache is retained beside it. Run this image
+in a separate diagnostic workflow against the existing SDK scenario; releases
+continue to require the standard package image and existing gates.
