@@ -953,7 +953,7 @@
     },
     {
       "path": "tools/online-play-smoke.py",
-      "sha256": "6851124e94e819bf40c1eeadb556d1c6648d26aa581a554332f443f3c420a4a3"
+      "sha256": "b5bcc137a3747d71c053b1498e63dd75de0389ca9d2f83a7abc56024ef6f98d5"
     },
     {
       "path": "tools/online-review-smoke.py",
