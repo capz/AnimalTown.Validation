@@ -97,6 +97,12 @@ try{
     }
     $restoredDotnet=Get-Command dotnet
     Assert ($restoredDotnet.CommandType -eq $originalDotnet.CommandType -and $restoredDotnet.Definition -eq $originalDotnet.Definition) 'Selection fixture must restore the real dotnet command before subsequent checks'
+    # Policy changes still produce a plan without fetching or executing a harness.
+    Set-Content "$fixture/version.json" '{"schema":2}'
+    Set-Content "$fixture/tools/restore-validation.ps1" 'throw "PlanOnly must not restore validation dependencies"'
+    & "$fixture/tools/test-changes.ps1" -BaseRef HEAD -PlanOnly
+    $policyPlan=Get-Content "$fixture/out/validation-plan.json" -Raw|ConvertFrom-Json
+    Assert $policyPlan.policy 'PlanOnly must retain the required policy checks in its output'
     Write-Host 'Validation selection integration checks passed.'
 }finally{
     Set-Location $originalLocation

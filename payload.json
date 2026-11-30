@@ -721,7 +721,7 @@
     },
     {
       "path": "tests/frame-profile-streaming.py",
-      "sha256": "a642dba78d4ea7fc6de5e93cb15f7a1a411d083a48fede980d0dc178fdfbf1d2"
+      "sha256": "836389bd6e0d414d898b0bc6a96bdbe3546e0e40ea65c4abe18d14d433f73cd5"
     },
     {
       "path": "tests/JobMaximumFixture.cs",
@@ -861,7 +861,7 @@
     },
     {
       "path": "tests/native-terrain-archive.c",
-      "sha256": "eda47295d7366da124bd7a07f44c6f43dd5bf65acae5d07ec5876e31bbc3a1f3"
+      "sha256": "8a23c81aeb5ee8108b14ac0f1ffe55706a1d49f3bb152758ac02f6c727dec267"
     },
     {
       "path": "tests/native-terrain-recycle.c",
@@ -869,7 +869,7 @@
     },
     {
       "path": "tests/native-terrain-reset.c",
-      "sha256": "c1ffe928c06fda1e739498c0b59456ae9c5d5ee2cd58f46f16988d756b734851"
+      "sha256": "efab170ac26a3f7c31261e197737d22be783ce28c9389fbbf2258fe47bbcf3ac"
     },
     {
       "path": "tests/native-texture-pages.c",
@@ -913,11 +913,11 @@
     },
     {
       "path": "tests/validation-plan.ps1",
-      "sha256": "a42c92f6a2bcbdad03c21a98fc0f823ba2b385e093a457a677f0dbd12ce51e90"
+      "sha256": "e0397c4ea8c5ae9a3b8d683b6109eda728079db549a484cc5e267664b0f04b10"
     },
     {
       "path": "tests/validation-selection.ps1",
-      "sha256": "51b8f73952bb84098d789ccb9cd4562fd7f72c22ff617f4c3d3b95f4389aea9b"
+      "sha256": "a4ed3cdcbd58a6676ab0682bb41424c560cf765916540fc0d22aa480c7e5ad42"
     },
     {
       "path": "tests/versioning.ps1",
@@ -945,7 +945,7 @@
     },
     {
       "path": "tools/iso-smoke.py",
-      "sha256": "8184bdb4955f270d5987ea201837b03e35135d6217850743ee5549d1da849274"
+      "sha256": "bcc777684af02b2a61cdfa5df05b5bcc61fa1a9063205954434c457e4741acce"
     },
     {
       "path": "tools/jobs_smoke.py",
