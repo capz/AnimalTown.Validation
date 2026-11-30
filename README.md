@@ -10,7 +10,7 @@ AnimalTown records this repository's immutable commit in `validation.lock.json`.
 
 `Install-Validation.ps1 -SourceRoot PATH` materializes the manifest's files into ignored locations in that source checkout. This preserves the existing source-relative project references and native include paths without copying production code into this repo. All checks compile or run against the selected AnimalTown candidate. No test files are committed back into AnimalTown. The installer verifies the pin, clean harness checkout, payload hashes, destination paths and tracked-file collisions before copying. `-VerifyOnly` also checks the installed bytes and candidate receipt.
 
-The release workflow uses the external action from the pinned checkout. A failed or cancelled required suite blocks the `AnimalTown validation` merge check and publication. The publisher verifies the harness again and includes its source/harness receipt in the Depot evidence. Existing ISO, backend and prepared-release checksum checks remain mandatory.
+The release workflow uses the external action from the pinned checkout. A failed or cancelled required suite blocks the `pipeline` merge check and publication. The publisher verifies the harness again and includes its source/harness receipt in the Depot evidence. Existing ISO, backend and prepared-release checksum checks remain mandatory.
 
 ## Updating tests
 
