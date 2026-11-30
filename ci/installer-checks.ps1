@@ -20,6 +20,11 @@ try{
     if($LASTEXITCODE){throw 'Fixture commit failed'}
     & (Join-Path $harness 'Install-Validation.ps1') -SourceRoot $temporary
     & (Join-Path $harness 'Install-Validation.ps1') -SourceRoot $temporary -VerifyOnly
+    if($IsLinux -and (Get-Command sudo -ErrorAction SilentlyContinue)){
+        # Hosted runners own the checkout; the build container runs as root.
+        & sudo --non-interactive (Get-Command pwsh).Source -NoProfile -File (Join-Path $harness 'Install-Validation.ps1') -SourceRoot $temporary -VerifyOnly
+        Check ($LASTEXITCODE -eq 0) 'A different build user must verify only the explicitly trusted checkout'
+    }
     Check (!(& git -C $temporary status --porcelain)) 'Installing tests must keep source clean'
     $first=$manifest.files[0];$installed=Join-Path $temporary $first.path
     [IO.File]::AppendAllText($installed,'tampered')

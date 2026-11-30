@@ -3,13 +3,13 @@ $ErrorActionPreference='Stop'
 $harness=(Resolve-Path -LiteralPath $PSScriptRoot).Path
 $root=(Resolve-Path -LiteralPath $SourceRoot).Path
 $pin=Get-Content -LiteralPath (Join-Path $root 'validation.lock.json') -Raw|ConvertFrom-Json
-$revision=(& git -C $harness rev-parse HEAD).Trim()
+$revision=(& git -c "safe.directory=$harness" -C $harness rev-parse HEAD).Trim()
 if($LASTEXITCODE -or $pin.schema -ne 1 -or $pin.repository -cne 'capz/AnimalTown.Validation' -or $pin.commit -cne $revision){throw 'Validation checkout does not match the source revision pin'}
-if(& git -C $harness status --porcelain --untracked-files=no){throw 'The pinned validation checkout has modified files'}
+if(& git -c "safe.directory=$harness" -C $harness status --porcelain --untracked-files=no){throw 'The pinned validation checkout has modified files'}
 $manifest=Get-Content -LiteralPath (Join-Path $harness 'payload.json') -Raw|ConvertFrom-Json
 if($manifest.schema -ne 1 -or !$manifest.files.Count){throw 'Invalid validation payload manifest'}
 $tracked=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-foreach($path in (& git -C $root ls-files)){[void]$tracked.Add($path)}
+foreach($path in (& git -c "safe.directory=$root" -C $root ls-files)){[void]$tracked.Add($path)}
 $paths=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $operations=foreach($entry in $manifest.files){
     $path=[string]$entry.path
@@ -27,7 +27,7 @@ $operations=foreach($entry in $manifest.files){
 }
 $ignored=@(for($at=0;$at -lt $operations.Count;$at+=64){
     $batch=@($operations[$at..([Math]::Min($at+63,$operations.Count-1))].Path)
-    & git -C $root check-ignore -- @batch
+    & git -c "safe.directory=$root" -C $root check-ignore -- @batch
 })
 if($ignored.Count -ne $operations.Count){throw "Every materialized validation path must be ignored by the source repository (expected $($operations.Count), found $($ignored.Count))"}
 foreach($operation in $operations){
@@ -38,7 +38,7 @@ foreach($operation in $operations){
         Copy-Item -LiteralPath $operation.From -Destination $operation.To -Force
     }
 }
-$sourceCommit=(& git -C $root rev-parse HEAD).Trim()
+$sourceCommit=(& git -c "safe.directory=$root" -C $root rev-parse HEAD).Trim()
 if($LASTEXITCODE -or $sourceCommit -cnotmatch '^[0-9a-f]{40}$'){throw 'Cannot determine validation source commit'}
 $receipt=Join-Path $root 'out/validation/validation-harness.json'
 if($VerifyOnly){
