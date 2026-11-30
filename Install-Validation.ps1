@@ -25,7 +25,10 @@ $operations=foreach($entry in $manifest.files){
     }
     [pscustomobject]@{From=$from;To=$to;Path=$path;Hash=$entry.sha256}
 }
-$ignored=@($operations.Path | & git -C $root check-ignore --stdin)
+$ignored=@(for($at=0;$at -lt $operations.Count;$at+=64){
+    $batch=@($operations[$at..([Math]::Min($at+63,$operations.Count-1))].Path)
+    & git -C $root check-ignore -- @batch
+})
 if($ignored.Count -ne $operations.Count){throw "Every materialized validation path must be ignored by the source repository (expected $($operations.Count), found $($ignored.Count))"}
 foreach($operation in $operations){
     if($VerifyOnly){
