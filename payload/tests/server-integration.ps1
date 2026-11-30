@@ -14,6 +14,7 @@ $tunnelContainer=''
 $publicTunnelOwner=[Guid]::NewGuid().ToString('N')
 $oldTestConnection=$env:ANIMALTOWN_TEST_CONNECTION
 $ownsDatabase=!$DatabaseConnection
+$primaryFailure=$null
 function Request([string]$Method,[string]$Path,$Body,$Token) {
     $headers=@{}; if($Token){$headers.Authorization="Bearer $Token"}
     $parameters=@{Method=$Method;Uri="$api$Path";Headers=$headers;SkipHttpErrorCheck=$true}
@@ -579,12 +580,36 @@ try {
     }
     Write-Host 'Server integration checks passed: authentication, device linking, initial card import, gate admission and reconnect, idempotency, permanent purchases, visitor custody, hosted placement review, and three-client WebSockets.'
 }
+catch {$primaryFailure=$_;throw}
 finally {
-    $env:ANIMALTOWN_TEST_CONNECTION=$oldTestConnection
-    if($process -and !$process.HasExited){Stop-Process -Id $process.Id}
-    if($tunnelContainer){
-        if(!(Stop-PublicTestTunnel $tunnelContainer $publicTunnelOwner)){throw 'The public test tunnel could not be cleaned up safely'}
-        $tunnelContainer=''
+    $cleanupFailure=$null
+    try{
+        try{
+            $env:ANIMALTOWN_TEST_CONNECTION=$oldTestConnection
+            if($process -and !$process.HasExited){Stop-Process -Id $process.Id}
+        }catch{
+            $cleanupFailure=$_
+            Write-Host 'Test backend cleanup failed; the remaining owned resources will still be cleaned up.'
+        }
+        try{
+            if($tunnelContainer){
+                if(!(Stop-PublicTestTunnel $tunnelContainer $publicTunnelOwner)){throw 'The public test tunnel could not be cleaned up safely'}
+                $tunnelContainer=''
+            }
+        }catch{
+            if(!$cleanupFailure){$cleanupFailure=$_}
+            Write-Host 'Public test tunnel cleanup failed; the original qualification failure, if any, is preserved.'
+        }
+    }finally{
+        try{
+            if($ownsDatabase){
+                docker stop $container 2>&1|Out-Null
+                if($LASTEXITCODE){throw 'The owned test database could not be stopped'}
+            }
+        }catch{
+            if(!$cleanupFailure){$cleanupFailure=$_}
+            Write-Host 'Owned test database cleanup failed; the original qualification failure, if any, is preserved.'
+        }
     }
-    if($ownsDatabase){docker stop $container 2>&1 | Out-Null}
+    if($cleanupFailure -and !$primaryFailure){throw $cleanupFailure}
 }
