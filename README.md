@@ -17,3 +17,18 @@ The release workflow uses the external action from the pinned checkout. A failed
 Edit `payload/`, then run `pwsh ci/update-manifest.ps1` and the installer checks. Commit and publish the validation change first. In a separate AnimalTown change, update its lock and any reusable-workflow pin together. Validate that candidate before merging. Pin updates select full validation, so changed tests cannot reuse an older candidate's evidence.
 
 Tests/diagnostics remain authorized software validation. Repository separation does not exempt any work from OpenAI or GitHub policies.
+
+## Emulator qualification
+
+The diagnostic image pins the official Debian Dolphin `2609.b+dfsg-1+b1` runtime
+and matching debug symbols, with `2609.b+dfsg-1` data and source. Its Debian base digest and signed package
+snapshot are fixed in `payload/build/Dockerfile.dolphin`. This replaces the older
+2503 package used by the failing networked-play shutdown qualification.
+
+Image construction verifies the installed headless executable's version and
+matching symbol build ID. It records the package checksums, upstream/source
+identity and binary checksum in
+`/usr/local/share/animaltown/dolphin-package.json`; online qualification retains
+that report with its existing evidence. Update the package, symbols, snapshot
+and provenance together. The existing shutdown, DNS, real console controls and
+clean raw-card verification checks remain required.

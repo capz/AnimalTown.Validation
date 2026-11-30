@@ -1,8 +1,72 @@
-FROM debian:trixie-slim
-# Matching distribution symbols allow a failed host shutdown to be diagnosed
-# without exporting a core file or changing Dolphin's return status.
-RUN printf '%s\n' 'deb http://deb.debian.org/debian-debug trixie-debug main' > /etc/apt/sources.list.d/debug.list \
+FROM debian:forky-slim@sha256:d337dc50fa1d5493005d8356c64244e64ec221f72204033e93a62845f2358b05
+# Use the official corrected Dolphin package and matching debug symbols.
+# Frozen, signed Debian indexes preserve this exact package after testing moves on.
+LABEL org.opencontainers.image.version="dolphin-2609.b+dfsg-1+b1" \
+      org.opencontainers.image.source="https://sources.debian.org/src/dolphin-emu/2609.b%2Bdfsg-1/"
+ENV ANIMALTOWN_DOLPHIN_PACKAGE_VERSION=2609.b+dfsg-1+b1 \
+    ANIMALTOWN_DOLPHIN_SOURCE_VERSION=2609.b+dfsg-1 \
+    ANIMALTOWN_DEBIAN_SNAPSHOT=20261129T000000Z
+RUN rm -f /etc/apt/sources.list.d/debian.sources \
+    && printf '%s\n' \
+       "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian/${ANIMALTOWN_DEBIAN_SNAPSHOT}/ forky main" \
+       "deb [check-valid-until=no] http://snapshot.debian.org/archive/debian-debug/${ANIMALTOWN_DEBIAN_SNAPSHOT}/ forky-debug main" \
+       > /etc/apt/sources.list.d/snapshot.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends dolphin-emu dolphin-emu-dbgsym gdb xvfb xauth ffmpeg python3 libgl1-mesa-dri ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends \
+       "dolphin-emu=${ANIMALTOWN_DOLPHIN_PACKAGE_VERSION}" \
+       "dolphin-emu-data=${ANIMALTOWN_DOLPHIN_SOURCE_VERSION}" \
+       "dolphin-emu-dbgsym=${ANIMALTOWN_DOLPHIN_PACKAGE_VERSION}" \
+       binutils gdb xvfb xauth ffmpeg python3 libgl1-mesa-dri ca-certificates
 ENV LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 SDL_AUDIODRIVER=dummy
+RUN python3 - <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+version = os.environ['ANIMALTOWN_DOLPHIN_PACKAGE_VERSION']
+source_version = os.environ['ANIMALTOWN_DOLPHIN_SOURCE_VERSION']
+packages = {}
+for package in ('dolphin-emu', 'dolphin-emu-data', 'dolphin-emu-dbgsym'):
+    installed = subprocess.check_output(['dpkg-query', '-W', '-f=${Version}', package], text=True)
+    expected = source_version if package == 'dolphin-emu-data' else version
+    source = subprocess.check_output(['dpkg-query', '-W', '-f=${source:Version}', package], text=True)
+    if installed != expected or source != source_version:
+        raise RuntimeError('Dolphin runtime, data and debug-symbol versions must match')
+    metadata = subprocess.check_output(['apt-cache', 'show', package + '=' + expected], text=True)
+    digest = re.search(r'^SHA256: ([a-f0-9]{64})$', metadata, re.M)
+    if digest is None:
+        raise RuntimeError('The frozen package index must provide a package checksum')
+    packages[package] = {'version': installed, 'sourceVersion': source, 'archiveSha256': digest[1]}
+binary = Path('/usr/games/dolphin-emu-nogui')
+runtime = subprocess.check_output([str(binary), '--version'], text=True).strip()
+if '2609' not in runtime:
+    raise RuntimeError('The installed headless executable has an unexpected version')
+notes = subprocess.check_output(['readelf', '--notes', str(binary)], text=True)
+build_id = re.search(r'Build ID: ([a-f0-9]+)', notes)
+if build_id is None:
+    raise RuntimeError('The headless executable must identify its matching symbols')
+symbols = Path('/usr/lib/debug/.build-id') / build_id[1][:2] / (build_id[1][2:] + '.debug')
+if not symbols.is_file():
+    raise RuntimeError('Matching distribution symbols are missing for the headless executable')
+report = {
+    'schema': 1,
+    'debianSnapshot': os.environ['ANIMALTOWN_DEBIAN_SNAPSHOT'],
+    'baseImage': 'debian:forky-slim@sha256:d337dc50fa1d5493005d8356c64244e64ec221f72204033e93a62845f2358b05',
+    'upstreamTag': '2609b',
+    'upstreamCommit': '3a5b3743b18da3e8f04cbc44f20dc50fbd3a9ef3',
+    'sourceArchiveSha256': '00563a4bd30910fb30442c4a016845e53304490aab1055a1aa27aa0c5486723c',
+    'packages': packages,
+    'headlessVersion': runtime,
+    'headlessSha256': hashlib.sha256(binary.read_bytes()).hexdigest(),
+    'headlessBuildId': build_id[1],
+    'matchingSymbols': str(symbols),
+}
+destination = Path('/usr/local/share/animaltown/dolphin-package.json')
+destination.parent.mkdir(parents=True, exist_ok=True)
+destination.write_text(json.dumps(report, indent=2, sort_keys=True) + '\n')
+print(destination.read_text(), end='')
+PY
+RUN rm -rf /var/lib/apt/lists/*
