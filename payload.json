@@ -937,7 +937,7 @@
     },
     {
       "path": "tests/profile-qualification.py",
-      "sha256": "252efd6fe1d300c95e5d03b74644a27c9dee93b646d94e098c3a16e927c8ad89"
+      "sha256": "4f2b13f6458f616004e79de75c4ec2feaec6dde387abaff4f4264a90ae796085"
     },
     {
       "path": "tests/release-bundle.py",

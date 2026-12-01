@@ -83,7 +83,8 @@ reuse the existing packet scratch; no per-frame log or recording array is added.
 World word 0 packs room in bits 0–7, local slot in 8–9 (3 means offline), roster
 in 10–12, remote draw mask in 13–15 and flags in 16–31; words 1–2 are player X/Z.
 Camera words are X/Y/Z. Flags: 1 scene, 2 online, 4 validated current roster,
-8 camera, 16 town winter, 32 snow submitted, 64 recovering/needs snapshot.
+8 camera, 16 town winter, 32 snow submitted, 64 recovering/needs snapshot,
+128 actual visible terrain complete (the same observed predicate as weather128).
 CRC covers the same first fifteen u16 words; offset/count are 0/3.
 
 `profile_wire.resource_live_packet(words)` returns `None` for another magic,
