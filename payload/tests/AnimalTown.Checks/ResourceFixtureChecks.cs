@@ -46,7 +46,10 @@ internal static class ResourceFixtureChecks
         }
         var broken=a.Route.ToArray();broken[1]=new("blocked-water",0,44.5f,23.5f);bool blocked=false;
         try{ResourceTownFixture.ValidateRoute(a.State,broken);}catch(Exception){blocked=true;}check(blocked,"water-blocked route fails production route admission");
-        string output=Path.Combine(Path.GetTempPath(),"animaltown-resource-fixture-"+Guid.NewGuid().ToString("N"));
+        string fixtureName="animaltown-resource-fixture-"+Guid.NewGuid().ToString("N");
+        string output=Path.GetFullPath(Path.Combine(Path.GetTempPath(),fixtureName));
+        bool unsafeCleanup=false;try{CleanupFixture(Path.GetTempPath(),fixtureName);}catch(InvalidOperationException){unsafeCleanup=true;}
+        check(unsafeCleanup,"fixture cleanup refuses the temporary root before any recursive delete");
         try{
             ResourceTownFixture.Write(output,instant);
             foreach(string path in Directory.GetFiles(Path.Combine(output,"baseline","records")))check(File.ReadAllBytes(path).SequenceEqual(File.ReadAllBytes(Path.Combine(output,"online","records",Path.GetFileName(path)))),"baseline/online record copies are identical: "+Path.GetFileName(path));
@@ -56,6 +59,18 @@ internal static class ResourceFixtureChecks
             check(root.GetProperty("companions").EnumerateArray().Select(c=>c.GetProperty("species").GetInt32()).SequenceEqual(new[]{1,2})&&root.GetProperty("checkpoint_sha256").GetString()==ResourceTownFixture.Hash(a.Checkpoint),"receipt binds actual maximum bytes and two distinct companion species");
             foreach(var record in root.GetProperty("records").EnumerateArray())check(ResourceTownFixture.Hash(File.ReadAllBytes(Path.Combine(output,"baseline","records",record.GetProperty("file").GetString()!)))==record.GetProperty("sha256").GetString(),"receipt hash names actual production record bytes");
             bool refused=false;try{ResourceTownFixture.Write(output,instant);}catch(IOException){refused=true;}check(refused,"existing fixture inputs cannot be overwritten");
-        }finally{if(Directory.Exists(output))Directory.Delete(output,true);}
+        }finally{CleanupFixture(output,fixtureName);}
+    }
+    private static void CleanupFixture(string output,string expectedName)
+    {
+        const string prefix="animaltown-resource-fixture-";
+        var comparison=OperatingSystem.IsWindows()?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal;
+        string temporary=Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
+        string resolved=Path.GetFullPath(output);
+        if(!string.Equals(Path.GetDirectoryName(resolved),temporary,comparison)||
+           Path.GetFileName(resolved)!=expectedName||!expectedName.StartsWith(prefix,StringComparison.Ordinal)||
+           !Guid.TryParseExact(expectedName[prefix.Length..],"N",out _))
+            throw new InvalidOperationException("Unexpected resource fixture cleanup path");
+        if(Directory.Exists(resolved))Directory.Delete(resolved,true);
     }
 }
