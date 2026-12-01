@@ -9,11 +9,11 @@
     },
     {
       "path": "docs/performance/avi_guest_clock.py",
-      "sha256": "67f38e91b9253ebd898e93525e1618d734a95bb1b09a6c143dfecd0e201cd68a"
+      "sha256": "95e164002b4f97ea21e67ecc383bc713fa8caa9713383d66cfe6f4f6545e75b3"
     },
     {
       "path": "docs/performance/check_guest_clock.py",
-      "sha256": "d3b1d726017ab37dc8b9aba42c69c465304db642f4cecae2c4605ecd9741ed65"
+      "sha256": "e77a39dfa12599b1772c247d67ef26416a85910a86a1fdc0c508743809d79011"
     },
     {
       "path": "docs/performance/resource-evidence.md",
