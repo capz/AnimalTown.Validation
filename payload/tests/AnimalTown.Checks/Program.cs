@@ -1,4 +1,8 @@
 using AnimalTown;
+if(args.Length==2&&args[0]=="--qualification-packets"){
+    int total=0;ProfileCaptureChecks.Run((valid,message)=>{total++;if(!valid)throw new Exception(message);});
+    ProfileCaptureChecks.WritePackets(args[1]);Console.WriteLine(total+" capture checks passed; frozen packets exported.");return;
+}
 if(args.Length==3&&args[0]=="--job-fixture"){JobFixture.Write(args[1],args[2]);return;}
 if(args.Length==3&&(args[0]=="--job-report"||args[0]=="--job-verify")){JobFixture.Report(args[1],args[2],args[0]=="--job-verify");return;}
 

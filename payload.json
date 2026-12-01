@@ -249,7 +249,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ProfileCaptureChecks.cs",
-      "sha256": "3b40aef919976b7c81baa185ec3cfa4980b32247d840d2a8a521568d427f6eb7"
+      "sha256": "edac7d770e5f6fe2c9d11062c51366f9ecfda2f824c8564025d56e8d765c19cd"
     },
     {
       "path": "tests/AnimalTown.Checks/ProfileChecks.cs",
@@ -261,7 +261,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/Program.cs",
-      "sha256": "457c8a30347e1c4977ae7be8281ef3dd05a1cc5331ea5639011a68686af499e2"
+      "sha256": "b42fe3206e0f25d5210c4fe6e8a13f653553b4b53fd0dfc03fab14390fb16450"
     },
     {
       "path": "tests/AnimalTown.Checks/RenderDebugChecks.cs",
@@ -801,7 +801,7 @@
     },
     {
       "path": "tests/native-managed-allocator.c",
-      "sha256": "fb1062b1d87a8e50dc9e9a79ab6e46660948065d505fd604d8e05b581681cd3c"
+      "sha256": "843b9394cbd76b760cfd3f80a03c8583c06f5b24ebe91413c97f7e3e34092370"
     },
     {
       "path": "tests/native-memory-pressure.c",
@@ -824,6 +824,14 @@
       "sha256": "4ac6ce11fbcbfa6e2cfd6b358ab945b689648e0882c0abac53ff6e0aad6aa677"
     },
     {
+      "path": "tests/native-network-profile-tls.c",
+      "sha256": "7a12dbb57146c6a9753bf6b92730ba5e91dcc7e6d3346f92adf305bfd2e71700"
+    },
+    {
+      "path": "tests/native-network-profile.c",
+      "sha256": "55d273093ead4b7fc00801668028cfa09c202174a2abd97073cb966fec3f5e56"
+    },
+    {
       "path": "tests/native-online.c",
       "sha256": "c786dfab78b209336ff362fa4af51543b1897b419188794843eeba06f760c244"
     },
@@ -837,7 +845,7 @@
     },
     {
       "path": "tests/native-profile.c",
-      "sha256": "a07ecf69a65075116397af4984e77482d498a9eb2bea15a9cd1820beec9b7758"
+      "sha256": "3a70bb4666ce467bdec777e7bdee8c5267673664d24cde19c4fb6d83059a3e4e"
     },
     {
       "path": "tests/native-residency-trace.c",
@@ -912,6 +920,14 @@
       "sha256": "065d0e75c109ee1fce6f2c3609881a5ae938895dd6a56893f6313eb8752224c9"
     },
     {
+      "path": "tests/profile-capture-size.py",
+      "sha256": "09a39922bb060cefcbabb05f31a2c6a9f8d77f322f3ed7e5a5e90a77b8ab0e59"
+    },
+    {
+      "path": "tests/profile-qualification.py",
+      "sha256": "cc7560301be298c8e9e04f8d12b6312827998dd3f3aadab13c16b1b88767f96a"
+    },
+    {
       "path": "tests/release-bundle.py",
       "sha256": "4bcc1158db4a21c008ba3a8c092891b5feb864a650da3ce071645350e33ac6c5"
     },
@@ -926,6 +942,10 @@
     {
       "path": "tests/server-integration.ps1",
       "sha256": "46e70dfcef39e123baa649437770af142b5095a1d06d1e21fca4a594285113da"
+    },
+    {
+      "path": "tests/test-network-profile-patch.py",
+      "sha256": "a9fb74715937281e5f0a95d70cf1c8cb928399b7fc8fd92a23d71b2ade73cb34"
     },
     {
       "path": "tests/validation-plan.ps1",
@@ -976,8 +996,20 @@
       "sha256": "55c72cb20132a17aa2b7b48e34c0c7fdf2a96b81f74c94d1c6fd2ccb21f81f42"
     },
     {
+      "path": "tools/profile_wire.py",
+      "sha256": "7fb1b9ec9f6f2c3474d1d1d39fc5f760cb60df2f8e10ba12b9f613ddded9ad07"
+    },
+    {
       "path": "tools/profile-card-fixture.py",
       "sha256": "bd659b46a3cb878dd3d689037d0fd41ca3897e8dabcab407c8f3e05e5d51a3c3"
+    },
+    {
+      "path": "tools/read-frame-profile.py",
+      "sha256": "05ef37fc5a0c9fa026cf887e9c1c22e332e6dde53329783d2ed1d557694d2d5e"
+    },
+    {
+      "path": "tools/read-profile-dump.py",
+      "sha256": "39637ac5e5147b216653255f811bd656399547f3ac2f956f3a7e5cf9cd8cd788"
     }
   ]
 }
