@@ -26,3 +26,6 @@ jobs:
       - name: Check resource artifact identities and incomplete evidence
         shell: pwsh
         run: python -B payload/tests/resource-provenance.py
+      - name: Check original recording locations and controller journals
+        shell: pwsh
+        run: python -B payload/docs/performance/check_guest_clock.py && python -B payload/tests/resource-capture.py

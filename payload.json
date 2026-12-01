@@ -17,7 +17,7 @@
     },
     {
       "path": "docs/performance/resource-evidence.md",
-      "sha256": "4f4e60107f3d93d5981d052fb14967fc2e19df6aef4422a29fb3038785de82ae"
+      "sha256": "4a44b8afa20deebfa661e3f3141680235587d9ff3a3ab290cf026f4d2cc672b4"
     },
     {
       "path": "tests/AnimalTown.CardChecks/AnimalTown.CardChecks.csproj",
@@ -944,6 +944,10 @@
       "sha256": "e93c96e49616f658e7288199e75ecdc7895fe2806094c9afd3bbf2e229f042c5"
     },
     {
+      "path": "tests/resource-capture.py",
+      "sha256": "e264c4e4976997fba645f06e317c5433a321842f121d5ab31aa6613437a11e69"
+    },
+    {
       "path": "tests/resource-provenance.py",
       "sha256": "f4c2600f189a8c990156ab14784663229cc918e7913eae9f803cdc04041abd1b"
     },
@@ -1018,6 +1022,10 @@
     {
       "path": "tools/read-profile-dump.py",
       "sha256": "39637ac5e5147b216653255f811bd656399547f3ac2f956f3a7e5cf9cd8cd788"
+    },
+    {
+      "path": "tools/resource_capture.py",
+      "sha256": "1b3efa6ad0c5fc7397eb93015e37e9153fe5c1f2ad16ac17d326a7a7d3a7cdfe"
     },
     {
       "path": "tools/resource_provenance.py",

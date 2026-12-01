@@ -94,3 +94,17 @@ Add this to the existing external profiling/self-test entry after review.
 This bundle does not change source validation selection, the current readers,
 release publication, Dockerfiles or emulator scenarios. Physical DOL-015
 qualification remains separate.
+
+## Recording and controller producer foundation
+
+`AviGuestClock(..., track_locations=True)` retains the original recording file,
+chunk/payload offsets, payload length, file VI index and nonempty-presentation
+ordinal. Repeated VI chunks advance time without inventing a rendered frame;
+partial writes do not publish a location.
+
+`resource_capture.PresentedInputs` records controller chords and movement with
+those cursors before and after each action. It waits for real presentations,
+uses bounded deadlines, releases a chord and neutralizes movement on failure,
+and leaves incomplete actions explicitly incomplete. These observations alone
+do not bind a frozen session or prove a route. The target driver and verifier
+must still join session identifiers, scene acknowledgements and decoded video.
