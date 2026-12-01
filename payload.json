@@ -497,7 +497,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedClockChecks.cs",
-      "sha256": "87ae40f6f2d5b4428fa0735ba0c98f9dca453b078138c49b971c0681980fe140"
+      "sha256": "5213f3a2e6042448b1dc5fa29d236b4b99531d0a46f8d96380213b573bd0d189"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedCommerceChecks.cs",
@@ -533,7 +533,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/ResidentReviewChecks.cs",
-      "sha256": "7f7f3c7a76c309348eaa228a22b2a165de6940345e54dacd5467a83b5b597ad4"
+      "sha256": "fe4847a4b86c4b842ae748f2bf85254c318147293c607f5e0ad538374b549a6f"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1",
@@ -640,12 +640,16 @@
       "sha256": "9c8e622c541ccb5e671fedd6eaa2123b61421d4bda8ca99ff0b8ddb1dd5bb5c5"
     },
     {
+      "path": "tests/AnimalTown.ServerChecks/HostedMailFairnessChecks.cs",
+      "sha256": "1b29015ce2b255c5cec72c928126cf056f11062f131244b44605c24714612c99"
+    },
+    {
       "path": "tests/AnimalTown.ServerChecks/packages.lock.json",
       "sha256": "ef4e85414dee7df0cfe09b21f677c10cebb9dcfcc980040f7fa0040b4e341f04"
     },
     {
       "path": "tests/AnimalTown.ServerChecks/Program.cs",
-      "sha256": "208f8d4459057fd7193c1f3dbdf13379d35edd653b150082d1d22124b3ef0da1"
+      "sha256": "05f77ee6de85251d702faba34b2b49d65c8a349029a0e6b8bcf74697877a186b"
     },
     {
       "path": "tests/AnimalTown.ServerChecks/TransportMovementChecks.cs",
@@ -913,7 +917,7 @@
     },
     {
       "path": "tests/server-integration.ps1",
-      "sha256": "e089459b3c8ba84946c23d29051095c0fadc226baa7cf8a2bb6590dad792405f"
+      "sha256": "46e70dfcef39e123baa649437770af142b5095a1d06d1e21fca4a594285113da"
     },
     {
       "path": "tests/validation-plan.ps1",

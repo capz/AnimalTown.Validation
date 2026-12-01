@@ -12,7 +12,7 @@ static class HostedClockChecks
         await using var connection=new NpgsqlConnection(database);await connection.OpenAsync();
         Guid mail=GuidFor(letter),quest=GuidFor(job);
         long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        await using(var due=new NpgsqlCommand("UPDATE hosted_mail SET due=$2 WHERE id=$1 AND NOT delivered",connection))
+        await using(var due=new NpgsqlCommand("UPDATE hosted_mail SET due=$2,next_attempt=$2,claim_token=NULL,claim_expires=NULL WHERE id=$1 AND NOT delivered",connection))
         {due.Parameters.AddWithValue(mail);due.Parameters.AddWithValue(now);check(await due.ExecuteNonQueryAsync()==1,"Fixture advances only its scheduled mail deadline");}
         async Task<bool> Flag(string field)
         {
@@ -29,7 +29,7 @@ static class HostedClockChecks
         {result.Parameters.AddWithValue(quest);check(await result.ExecuteScalarAsync() is 4,"Scheduled resident delivery completes the correct guest's letter favor");}
         // Advance a day only for this message's reply, preserving the real
         // backend clock and every other fixture/account's deadlines.
-        await using(var due=new NpgsqlCommand("UPDATE hosted_mail SET due=$2 WHERE id=$1 AND delivered AND NOT replied",connection))
+        await using(var due=new NpgsqlCommand("UPDATE hosted_mail SET due=$2,next_attempt=$2+86400,claim_token=NULL,claim_expires=NULL WHERE id=$1 AND delivered AND NOT replied",connection))
         {due.Parameters.AddWithValue(mail);due.Parameters.AddWithValue(now-86401);await due.ExecuteNonQueryAsync();}
         await Wait("replied");
         async Task<GameState> Home()
