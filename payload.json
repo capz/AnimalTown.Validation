@@ -816,6 +816,14 @@
       "sha256": "4ac6ce11fbcbfa6e2cfd6b358ab945b689648e0882c0abac53ff6e0aad6aa677"
     },
     {
+      "path": "tests/native-network-profile-tls.c",
+      "sha256": "7a12dbb57146c6a9753bf6b92730ba5e91dcc7e6d3346f92adf305bfd2e71700"
+    },
+    {
+      "path": "tests/native-network-profile.c",
+      "sha256": "55d273093ead4b7fc00801668028cfa09c202174a2abd97073cb966fec3f5e56"
+    },
+    {
       "path": "tests/native-online.c",
       "sha256": "c786dfab78b209336ff362fa4af51543b1897b419188794843eeba06f760c244"
     },
@@ -918,6 +926,10 @@
     {
       "path": "tests/server-integration.ps1",
       "sha256": "46e70dfcef39e123baa649437770af142b5095a1d06d1e21fca4a594285113da"
+    },
+    {
+      "path": "tests/test-network-profile-patch.py",
+      "sha256": "a9fb74715937281e5f0a95d70cf1c8cb928399b7fc8fd92a23d71b2ade73cb34"
     },
     {
       "path": "tests/validation-plan.ps1",
