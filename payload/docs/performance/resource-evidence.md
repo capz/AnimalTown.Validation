@@ -108,3 +108,9 @@ uses bounded deadlines, releases a chord and neutralizes movement on failure,
 and leaves incomplete actions explicitly incomplete. These observations alone
 do not bind a frozen session or prove a route. The target driver and verifier
 must still join session identifiers, scene acknowledgements and decoded video.
+The driver must own a nonblocking controller descriptor. Pipe writes have their
+own deadline; cleanup gets at most one second and records its failure separately
+without replacing the original action failure. Windows pipe checks use the
+explicit Python 3.13 selected by the self-test job.
+Cleanup terminates an unfinished command before sending neutral commands. A
+failed cleanup prevents further controller actions through that helper.
