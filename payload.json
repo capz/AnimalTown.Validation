@@ -24,6 +24,10 @@
       "sha256": "bad51b5b73519357a25327a655d86b26ab047b6ec2f8d17f8e4a1cd0afa31be0"
     },
     {
+      "path": "tests/AnimalTown.CardChecks/CardReferenceRoutingChecks.cs",
+      "sha256": "f7cd20c3a836a57341a61c2822fd1235e8616f4dcdd5dc78d3ec81826b40099b"
+    },
+    {
       "path": "tests/AnimalTown.CardChecks/CardSelectionChecks.cs",
       "sha256": "5920e52879a7d2d558106964f37f570a734c614d89ea2b7b167b75390b8f08be"
     },
@@ -41,7 +45,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/Program.cs",
-      "sha256": "87ae6d507cfe3e54fcacf0b65fbfdc3110f7f50abad397973c5239368604fa1d"
+      "sha256": "524b5b433050abdfb39d11eb15e4ac072bd32cd11293dc8a16d1f91c9a852e82"
     },
     {
       "path": "tests/AnimalTown.CardChecks/VideoOptionsChecks.cs",
