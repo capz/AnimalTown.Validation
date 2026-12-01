@@ -3,12 +3,15 @@
 Count 00dc/00db chunks, including zero-size repeated VI frames. Packet decoders
 omit those empty chunks; nb_read_packets is therefore not a guest-time clock.
 The reader follows only complete chunks and retains its offset while recording.
+Optional locations retain original chunk offsets and per-file presentation
+ordinals so a resource window can be checked against its actual recording.
 """
 from pathlib import Path
 import struct
 class AviGuestClock:
-    def __init__(self,root,track_presentations=False):
-        self.root=Path(root);self.state={};self.track_presentations=track_presentations;self.presentations=[]
+    def __init__(self,root,track_presentations=False,track_locations=False):
+        self.root=Path(root);self.state={};self.track_presentations=track_presentations or track_locations;self.presentations=[]
+        self.track_locations=track_locations;self.presentation_locations=[];self.file_presentations={}
     def frames(self):
         total=0
         for path in sorted(self.root.glob('*.avi')):
@@ -38,7 +41,13 @@ class AviGuestClock:
                     if end>size:break
                     if tag in (b'00dc',b'00db'):
                         count+=1
-                        if length and self.track_presentations:self.presentations.append(total+count)
+                        if length and self.track_presentations:
+                            self.presentations.append(total+count)
+                            if self.track_locations:
+                                ordinal=self.file_presentations.get(path,0)+1
+                                self.file_presentations[path]=ordinal
+                                self.presentation_locations.append({'file':path.name,'file_presentation':ordinal,
+                                    'file_vi':count,'chunk_offset':offset,'payload_offset':offset+8,'payload_bytes':length})
                     offset=end
                 self.state[path]=(offset,count);total+=count
         return total
