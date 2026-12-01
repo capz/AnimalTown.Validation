@@ -60,6 +60,21 @@ network windows start, with no managed allocation:
 The existing adapter-begin log is separately bound into OBS64. A setup capture
 records its final ordinary setup presentation and freezes before entering play.
 There is a normal setup presentation/control poll before connect/reconnect work.
+When debug menus are enabled, bare L+R reserves the profiling prefix. Hold it
+through world disposal, press X at the first setup presentation, then release
+the prefix to allow network work to start. Existing frozen captures are preserved.
+
+Profiling-enabled lifecycle completions use one bounded native record:
+`ANIMALTOWN QUALIFICATION EVENT <kind8hex> <session8hex> <a8hex> <b8hex> <clocklo8hex> <clockhi8hex>`.
+Kind 1 follows actual credential assignment; a/b are the public credential expiry
+guest clock low/high. Kind 2 follows successful upload completion acknowledgement
+(including an idempotent already-completed acknowledgement); a is checkpoint
+length, b is zero. Kind 3 follows `download.Verify`; a is position, b is download
+stage. Kind 4 follows successful publication/readback; a is download position,
+b is repository publication stage. These are completion anchors, not page logs.
+Events are disabled with profiling, retain no strings/payloads, and add no capture
+storage. The session at an event is the current profiler session; a later capture
+has a new session and must be joined using the original logs and guest clocks.
 
 While recording, the existing band at Y368 carries live magic 0x4152/schema 1,
 the capture session and last completed scene sequence. Kinds 0x90 world, 0x91
