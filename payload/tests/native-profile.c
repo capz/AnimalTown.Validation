@@ -6,8 +6,29 @@
 #include "native-frame-counters.h"
 #include "native-model-memory.inc"
 extern void animaltown_frame_memory(DndArray*,DndManagedHeap*);
-extern void animaltown_frame_dump(DndArray*,int,DndArray*,uint32_t,uint32_t);
+extern void animaltown_frame_dump(DndArray*,int,int,DndArray*,uint32_t,uint32_t);
 extern void animaltown_frame_dump_metrics(DndArray*,DndArray*,DndArray*,int,int,uint32_t);
+extern void animaltown_frame_reset(int,DndManagedHeap*);
+extern void animaltown_frame_allocation_window(int);
+extern uint32_t animaltown_frame_allocation_count(void);
+extern int animaltown_frame_allocation_valid(void);
+static void continuous_allocation_checks(DndManagedHeap *heap){
+    assert(!animaltown_frame_allocation_valid());
+    animaltown_frame_allocation_window(1);
+    town_count_managed_allocation();animaltown_frame_reset(0,heap);
+    town_count_managed_allocation();animaltown_frame_reset(1,heap);
+    town_count_managed_allocation();animaltown_frame_allocation_window(0);
+    assert(animaltown_frame_allocation_valid()&&animaltown_frame_allocation_count()==3);
+    town_count_managed_allocation();animaltown_frame_reset(0,heap);animaltown_frame_allocation_window(0);
+    assert(animaltown_frame_allocation_valid()&&animaltown_frame_allocation_count()==3);
+    animaltown_frame_allocation_window(1);animaltown_frame_allocation_window(0);
+    assert(animaltown_frame_allocation_valid()&&animaltown_frame_allocation_count()==0);
+    animaltown_frame_allocation_window(1);town_frame_counters.managed_allocations+=(uint64_t)UINT32_MAX+1u;animaltown_frame_allocation_window(0);
+    assert(!animaltown_frame_allocation_valid()&&animaltown_frame_allocation_count()==UINT32_MAX);
+    town_frame_counters.managed_allocations=UINT64_MAX;animaltown_frame_allocation_window(1);town_count_managed_allocation();animaltown_frame_allocation_window(0);
+    assert(town_frame_counters.managed_allocation_overflow&&!animaltown_frame_allocation_valid());
+    town_frame_counters.managed_allocations=0;town_frame_counters.managed_allocation_overflow=0;
+}
 int dnd_draw_total_bytes(void){return 123456;}
 int animaltown_terrain_stat(int kind){return kind==0?32768:kind==6?14:kind==12?2:0;}
 static DndArray *array(unsigned count){DndArray *a=calloc(1,sizeof(*a)+count*4);assert(a);a->length=count;a->element_size=4;return a;}
@@ -56,6 +77,7 @@ int main(void){
     atomic_fetch_sub(&town_model_live,1024);
     assert(animaltown_model_memory(0)==2048&&animaltown_model_memory(1)==3072);
     DndManagedHeap heap={0};heap.used=100;heap.capacity=1048576;town_frame_counters.heap_peak=200;
+    continuous_allocation_checks(&heap);
     DndArray *memory=array(32);animaltown_frame_memory(memory,&heap);uint32_t *m=(uint32_t*)memory->data;
     assert(m[0]==1&&m[1]==0&&m[7]==100&&m[8]==200&&m[9]==1048576&&m[11]==123456&&m[13]==2048&&m[14]==3072&&m[26]==12);
     qualification_wrapper_checks(&heap);
@@ -63,8 +85,11 @@ int main(void){
     uint32_t *w=(uint32_t*)words->data;
     for(unsigned i=0;i<256;i++){w[i*16]=65535+i;w[i*16+1]=33333;}
     ((uint32_t*)hist->data)[15]=300;
-    animaltown_frame_dump(words,256,memory,42,300);
+    animaltown_frame_dump(words,256,256,memory,42,300);
     animaltown_frame_dump_metrics(hist,peaks,events,0,0,42);
+    animaltown_frame_dump(words,240,240,memory,43,300);
+    animaltown_frame_dump(words,240,0,memory,44,300);
+    animaltown_frame_dump(words,256,257,memory,44,300);
     free(memory);free(words);free(hist);free(peaks);free(events);
     return 0;
 }

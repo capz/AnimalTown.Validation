@@ -170,7 +170,20 @@ static void qualification_checks(void){
     memset(&town_frame_counters,0,sizeof(town_frame_counters));
     qualification_holes();qualification_size_classes();qualification_reserve();qualification_invalid_and_heaps();
 }
+static void continuous_all_heap_counter_checks(void){
+    _Alignas(8) unsigned char first[512],second[512];DndManagedHeap a,b;
+    uint64_t before=town_frame_counters.managed_allocations;
+    unsigned enabled=town_frame_counters.enabled;town_frame_counters.enabled=0;
+    dnd_managed_heap_init(&a,first,sizeof(first));assert(town_frame_counters.managed_allocations==before);
+    assert(dnd_object_new(&a,&DND_TYPE_OBJECT));assert(town_frame_counters.managed_allocations==before+1);
+    dnd_managed_heap_init(&b,second,sizeof(second));assert(town_frame_counters.managed_allocations==before+1);
+    assert(dnd_object_new(&b,&DND_TYPE_OBJECT));assert(town_frame_counters.managed_allocations==before+2);
+    dnd_gc_collect(&a,NULL);dnd_gc_collect(&b,NULL);assert(town_frame_counters.managed_allocations==before+2);
+    dnd_managed_heap_init(&a,first,sizeof(first));assert(town_frame_counters.managed_allocations==before+2);
+    town_frame_counters.enabled=enabled;
+}
 int main(void){
+    continuous_all_heap_counter_checks();
     const int size=4*1024*1024;void *memory=malloc(size);DndManagedHeap heap;dnd_managed_heap_init(&heap,memory,size);
     DndObject *root=NULL;DndObject **slots[]={&root};DndRootSet roots;dnd_roots_init(&roots,slots,1);assert(dnd_root_add(&roots,&root));
     for(int i=0;i<16000;i++){Node *n=(Node*)dnd_object_new(&heap,&type);assert(n);n->value=i;n->next=root;root=(DndObject*)n;}

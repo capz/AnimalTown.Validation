@@ -20,3 +20,6 @@ jobs:
       - name: Check online qualification report stages and failed verification
         shell: pwsh
         run: python -B payload/tests/online-play-report.py
+      - name: Check frozen resource evidence and conservative percentile bounds
+        shell: pwsh
+        run: python -B payload/tests/profile-qualification.py
