@@ -793,7 +793,7 @@
     },
     {
       "path": "tests/native-managed-allocator.c",
-      "sha256": "fb1062b1d87a8e50dc9e9a79ab6e46660948065d505fd604d8e05b581681cd3c"
+      "sha256": "ca826b2a54617fb4661f704274cf7ec83594643c81fb4aa12eb0f51ea14e8930"
     },
     {
       "path": "tests/native-memory-pressure.c",
@@ -829,7 +829,7 @@
     },
     {
       "path": "tests/native-profile.c",
-      "sha256": "a07ecf69a65075116397af4984e77482d498a9eb2bea15a9cd1820beec9b7758"
+      "sha256": "bf5a848373c6080245f55ed5e9295a19d7fc7e9dd6aa425e4c4e7ff81fc3a9f7"
     },
     {
       "path": "tests/native-residency-trace.c",
