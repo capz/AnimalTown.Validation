@@ -1,0 +1,165 @@
+"""Collector failure boundaries; these tests do not qualify Dolphin/hardware."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import types
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+spec = importlib.util.spec_from_file_location('resource_target', Path(__file__).resolve().parents[1] / 'tools/resource-target-smoke.py')
+target = importlib.util.module_from_spec(spec);spec.loader.exec_module(target)
+
+
+class CollectorChecks(unittest.TestCase):
+    def test_marker_offsets_are_original_utf8(self):
+        line = 'ANIMALTOWN QUALIFICATION START 0000002a fffffffe 89abcdef 12345678'
+        text = 'snow \u96ea\r\n' + line + '\r\n'
+        marker, = target.starts(text)
+        self.assertEqual(marker['log_byte_offset'], len('snow \u96ea\r\n'.encode()))
+        self.assertEqual(marker['clock_us'], 0x1234567889abcdef)
+        self.assertEqual(marker['sequence'], 0xfffffffe)
+        self.assertEqual(text.encode()[marker['log_byte_offset']:].decode().splitlines()[0], marker['line'])
+
+    def test_native_event_keeps_actual_clock_and_payload(self):
+        event, = target.events('x ANIMALTOWN QUALIFICATION EVENT 00000003 12345678 001a62ec 00000004 89abcdef 12345678\n')
+        self.assertEqual((event['kind'], event['session'], event['a'], event['b']), (3, 0x12345678, 1729260, 4))
+        self.assertEqual(event['clock_us'], 0x1234567889abcdef)
+
+    def test_sequence_requires_forward_progress_including_wrap(self):
+        self.assertEqual(target.progress(1, 0xfffffffe), 3)
+        for a, b in ((1, 1), (0, 1), (0x80000000, 0)):
+            with self.subTest(a=a, b=b), self.assertRaises(ValueError): target.progress(a, b)
+
+    def test_band_samples_real_display_geometry(self):
+        words = [0x4152, 1] + [0x5a5a] * 14
+        for origin, width, height in ((0, 640, 480), (28, 584, 480), (0, 800, 600)):
+            with self.subTest(origin=origin, width=width):
+                pixels = bytearray(800 * 600 * 3)
+                for bit in range(256):
+                    if words[bit // 16] & 1 << (bit % 16):
+                        x = origin + int((bit % 64 + .5) * width / 64)
+                        y = int((370 + bit // 64 * 4) * height / 480)
+                        pixels[(y * 800 + x) * 3:(y * 800 + x) * 3 + 3] = bytes([240]) * 3
+                self.assertEqual(target.band(pixels, origin=origin, rendered_width=width, rendered_height=height), words)
+        with self.assertRaises(ValueError): target.band(b'partial')
+
+    def test_packet_log_retains_duplicates_and_other_sessions_are_separate(self):
+        raw = 'first\npacket42\npacket7\npacket42\n'
+        packets = {'packet42': [0, 0, 42, 0], 'packet7': [0, 0, 7, 0]}
+        with patch.dict(sys.modules, {'profile_wire': types.SimpleNamespace(qualification_log_packet=lambda line: packets.get(line.strip()))}):
+            text, unique = target.packet_log(raw, 42)
+        self.assertEqual(text, 'packet42\npacket42\n');self.assertEqual(unique, 1)
+
+    def test_sync_requires_real_commit_verify_publish_and_ready_in_same_session(self):
+        run = object.__new__(target.ResourceRun)
+        marker = 'ANIMALTOWN QUALIFICATION START 0000002a 00000000 00000000 00000000'
+        run.current = {'start_marker': {'session': 42, 'line': marker}}
+        run.fixture_data = {'checkpoint_bytes': 1729116}
+        text = [marker]
+        run.c = {'runtime_log_text': lambda: '\n'.join(text)}
+        run.wait = lambda predicate, *unused: self.assertTrue(predicate())
+        def event(kind, session=42, length=1729116):
+            return f'ANIMALTOWN QUALIFICATION EVENT {kind:08x} {session:08x} {length:08x} 00000004 00000000 00000000'
+        for missing in (2, 3, 4, 'ready'):
+            with self.subTest(missing=missing):
+                text[:] = [marker] + [event(kind) for kind in (2, 3, 4) if kind != missing]
+                if missing != 'ready': text.append('ANIMALTOWN ONLINE JOURNAL phase 0 revision 1')
+                with self.assertRaises(AssertionError): run.wait_sync()
+        text[:] = [marker, event(2), event(3, session=7), event(4), 'ANIMALTOWN ONLINE JOURNAL phase 0 revision 1']
+        with self.assertRaises(AssertionError): run.wait_sync()
+        text[:] = [marker, event(2), event(3), event(4), 'ANIMALTOWN ONLINE JOURNAL phase 0 revision 1']
+        run.wait_sync()
+
+    def test_live_waypoint_requires_observed_position_and_matching_capture(self):
+        run = object.__new__(target.ResourceRun);run.current = {'start_marker': {'session': 42}, 'waypoint_acks': []}
+        run.persist = lambda: None;movements = []
+        run.inputs = types.SimpleNamespace(move=lambda *args: movements.append(args))
+        samples = iter([{'world': {'sequence': 1, 'session': 42, 'player_x': 0, 'player_z': 0}},
+                        {'world': {'sequence': 2, 'session': 42, 'player_x': 1, 'player_z': 2}}])
+        run.sample = lambda *args: next(samples)
+        result = run.walk({'name': 'actual', 'room': 0, 'x': 1, 'z': 2})
+        self.assertEqual(result['world']['sequence'], 2);self.assertEqual(len(movements), 1)
+        self.assertEqual(len(run.current['waypoint_acks']), 1)
+        run.sample = lambda *args: {'world': {'sequence': 3, 'session': 7, 'player_x': 1, 'player_z': 2}}
+        with self.assertRaises(AssertionError): run.walk({'name': 'wrong-session', 'room': 0, 'x': 1, 'z': 2})
+
+    def test_finalization_fails_closed_and_never_qualifies_resources(self):
+        with tempfile.TemporaryDirectory(prefix='animaltown-resource-target-check-') as folder:
+            path, proof = Path(folder) / 'run.json', Path(folder) / 'proof.json'
+            good = {'stages': {'scenario_complete': True, 'card_exported': True,
+                               'shutdown': {'clean_exit': True, 'forced_kill': False, 'returncode': 0}},
+                    'qualification_decision': 'not-evaluated'}
+            target.save(proof, {'passed': True, 'physical_hardware': False})
+            for mutation in ('scenario', 'shutdown', 'forced', 'returncode', 'export', 'failure', 'exit', 'receipt'):
+                with self.subTest(mutation=mutation):
+                    report = json.loads(json.dumps(good));report['stages']['card_verification'] = {'stale': True}
+                    code = 0
+                    if mutation == 'scenario': report['stages']['scenario_complete'] = False
+                    if mutation == 'shutdown': report['stages']['shutdown'].pop('clean_exit')
+                    if mutation == 'forced': report['stages']['shutdown']['forced_kill'] = True
+                    if mutation == 'returncode': report['stages']['shutdown']['returncode'] = -11
+                    if mutation == 'export': report['stages']['card_exported'] = False
+                    if mutation == 'failure': report['failure_kind'] = 'TimeoutError'
+                    if mutation == 'exit': code = 1
+                    target.save(proof, {'passed': mutation != 'receipt', 'physical_hardware': False})
+                    target.save(path, report)
+                    with self.assertRaises(AssertionError): target.finalize(path, proof, code)
+                    self.assertNotIn('card_verification', json.loads(path.read_text())['stages'])
+            target.save(path, good);target.save(proof, {'passed': True, 'physical_hardware': False})
+            target.finalize(path, proof, 0);report = json.loads(path.read_text())
+            self.assertIn('card_verification', report['stages'])
+            self.assertEqual(report['qualification_decision'], 'not-evaluated');self.assertNotIn('passed', report)
+
+    def test_prefix_releases_x_but_preserves_lr_for_pre_request_boundary(self):
+        run = object.__new__(target.ResourceRun);sent = []
+        class Inputs:
+            poisoned = False
+            actions = []
+            def cursor(self): return {'vi_frames': 1}
+            def wait(self, count): return {'vi_frames': count}
+            def _send(self, commands): sent.append(commands)
+            def _cleanup(self, action, commands): sent.append(commands)
+        run.inputs = Inputs();action = run.prefix('X')
+        self.assertTrue(action['completed']);self.assertIn('RELEASE X', sent[-1])
+        self.assertNotIn('RELEASE L', sent[-1]);self.assertNotIn('RELEASE R', sent[-1])
+        run.prefix('X', release=True)
+        self.assertIn('RELEASE L', sent[-1]);self.assertIn('RELEASE R', sent[-1])
+
+    def test_prefix_cleanup_cannot_replace_original_failure(self):
+        run = object.__new__(target.ResourceRun)
+        class Inputs:
+            poisoned = False
+            actions = []
+            def cursor(self): return {}
+            def _send(self, commands): raise TimeoutError('original')
+            def _cleanup(self, action, commands): return OSError('cleanup')
+        run.inputs = Inputs()
+        with self.assertRaisesRegex(TimeoutError, 'original'): run.prefix('X')
+        self.assertFalse(run.inputs.actions[-1]['completed'])
+
+    def test_failed_shutdown_retains_original_files_without_exporting_card(self):
+        with tempfile.TemporaryDirectory(prefix='animaltown-resource-shutdown-check-') as folder:
+            root = Path(folder);user = root / 'user';(user / 'Config').mkdir(parents=True)
+            (user / 'Dump/Frames').mkdir(parents=True);(user / 'Logs').mkdir()
+            movie = user / 'Dump/Frames/original.avi';movie.write_bytes(b'original incomplete AVI')
+            (root / 'emulator.log').write_text('shutdown failed')
+            for name in ('Dolphin.ini', 'GFX.ini', 'GCPadNew.ini', 'Logger.ini'): (user / 'Config' / name).write_text('original config')
+            target.save(root / 'resource-run.json', {'stages': {'scenario_complete': True}, 'configurations': {}, 'fixture': {}})
+            driver = types.SimpleNamespace(fixture=root / 'fixture', event_anchors=[], observe_events=lambda text: None)
+            def no_export(*args): raise AssertionError('export must not run')
+            context = {'root': root, 'user': user, 'resource_driver': driver, 'options_card_files': no_export, 'runtime_log_text': lambda: 'original log\n'}
+            with self.assertRaisesRegex(AssertionError, 'clean emulator exit'):
+                target.finish(context, {'returncode': -11, 'clean_exit': False, 'forced_kill': False})
+            report = json.loads((root / 'resource-run.json').read_text())
+            self.assertFalse(report['stages']['card_exported'])
+            self.assertEqual(report['stages']['shutdown']['returncode'], -11)
+            self.assertEqual(report['recordings'][0]['sha256'], target.sha256(movie))
+            self.assertEqual(report['native_log']['sha256'], target.sha256(root / 'resource-native.log'))
+            self.assertNotIn('passed', report)
+
+
+if __name__ == '__main__': unittest.main()

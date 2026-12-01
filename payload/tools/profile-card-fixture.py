@@ -13,13 +13,16 @@ parser.add_argument('template',type=Path)
 parser.add_argument('records',type=Path)
 parser.add_argument('output',type=Path)
 parser.add_argument('--online-target',action='store_true',help='Include private credentials from disposable target fixtures; never publish the resulting card')
+parser.add_argument('--resource-target',action='store_true',help='Include the exact public debug/video preferences of the matched resource fixture')
 args=parser.parse_args()
 if args.output.exists():raise FileExistsError(args.output)
 card=bytearray(args.template.read_bytes());sector=8192;blocks=len(card)//sector
 if len(card)%sector or not 64<=blocks<=2048:raise ValueError('Expected a formatted GameCube raw-card template')
 review_banks={'AnimalTown-Online0','AnimalTown-Online1'}
 private_banks={'AnimalTown-Link0','AnimalTown-Link1','AnimalTown-Service'} if args.online_target else set()
-files=sorted(p for p in args.records.iterdir() if (p.name.startswith('AT-') or p.name in review_banks or p.name in private_banks) and p.is_file())
+preferences={'AnimalTown-Debug','AnimalTown-Video'} if args.resource_target else set()
+files=sorted(p for p in args.records.iterdir() if (p.name.startswith('AT-') or p.name in review_banks or p.name in private_banks or p.name in preferences) and p.is_file())
+if args.resource_target and not preferences.issubset({p.name for p in files}):raise ValueError('Matched resource preferences are missing')
 if not files or len(files)>127:raise ValueError('No fixture records, or too many files')
 def put16(data,at,value):struct.pack_into('>H',data,at,value)
 def checksum(data,start,end):
@@ -37,6 +40,17 @@ for index,path in enumerate(files):
     elif path.name in private_banks:
         valid=(len(payload)==256 and payload[0]==1 and 9<=payload[1]<=71) if path.name=='AnimalTown-Service' else (len(payload)==284 and struct.unpack_from('<I',payload)[0]==0x314b4e4c and struct.unpack_from('<I',payload,4)[0]>0 and struct.unpack_from('<I',payload,8)[0]>0)
         if not valid or zlib.crc32(payload[:-4])!=struct.unpack_from('<I',payload,len(payload)-4)[0]:raise ValueError('Invalid private target record')
+    elif path.name in preferences:
+        # Compare to the exact production encodings requested by this fixture.
+        # No preview, AI, RTC or other developer setting can be smuggled in.
+        def encoded(prefix,length,values):
+            data=bytearray(length);data[:4]=prefix
+            for index,value in values.items():data[index]=value
+            value=2166136261
+            for item in data[:-4]:value=((value^item)*16777619)&0xffffffff
+            struct.pack_into('<I',data,length-4,value);return bytes(data)
+        expected=encoded(b'ATO\x03',16,{6:1,7:1}) if path.name=='AnimalTown-Video' else encoded(b'ATD\x07',44,{5:1,8:1,9:1,10:1,11:1,12:2,16:1,17:1,24:100,26:1,31:10,32:3})
+        if payload!=expected:raise ValueError('Resource preferences differ from their exact production defaults: '+path.name)
     elif payload[:4]!=b'ATSP' or not 32<=len(payload)<=4*1024*1024:raise ValueError('Invalid fixture record: '+path.name)
     data=bytearray(96);data[:8]=b'DNDSAVE1';struct.pack_into('>II',data,8,len(payload),96)
     data[32:42]=b'AnimalTown';comment=b'Shared town test fixture';data[64:64+len(comment)]=comment;data.extend(payload)
