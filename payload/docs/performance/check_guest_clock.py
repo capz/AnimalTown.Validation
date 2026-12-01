@@ -51,3 +51,37 @@ with TemporaryDirectory() as directory:
     assert fresh.frames()==4 and fresh.presentations==[1,3]
 
 print('Guest clock: partial writes, unfinished index publication, AVI+AVIX, empty repeats, multiple files and presentation indices passed')
+
+with TemporaryDirectory() as directory:
+    root=Path(directory);path=root/'capture_0.avi'
+    clock=AviGuestClock(root,track_locations=True)
+    frames=chunk(b'00dc',b'first')+chunk(b'00dc',b'')+chunk(b'00db',b'third')
+    first=riff(b'AVI ',movie(frames));path.write_bytes(first)
+    assert clock.frames()==3 and clock.frames()==3 and clock.presentations==[1,3]
+    locations=clock.presentation_locations
+    assert len(locations)==2
+    assert [(row['file_vi'],row['file_presentation']) for row in locations]==[(1,1),(3,2)]
+    for row,expected in zip(locations,(b'first',b'third')):
+        data=(root/row['file']).read_bytes()
+        assert row['payload_offset']==row['chunk_offset']+8
+        assert data[row['payload_offset']:row['payload_offset']+row['payload_bytes']]==expected
+    # A partial append does not publish a location. The completed packet keeps
+    # its actual position even across an OpenDML continuation and a new file.
+    continuation=b'RIFF'+struct.pack('<I',0xffffffff)+b'AVIX'+b'LIST'+struct.pack('<I',0xffffffff)+b'movi'
+    fourth=chunk(b'00dc',b'fourth')
+    with path.open('ab') as stream:stream.write(continuation+fourth[:10])
+    assert clock.frames()==3 and len(locations)==2
+    with path.open('ab') as stream:stream.write(fourth[10:])
+    assert clock.frames()==4 and len(locations)==3
+    second=root/'capture_1.avi';second.write_bytes(riff(b'AVI ',movie(chunk(b'00dc',b'fifth'))))
+    assert clock.frames()==5 and len(locations)==4
+    assert [row['file_presentation'] for row in locations]==[1,2,3,1]
+    fresh=AviGuestClock(root,track_locations=True);assert fresh.frames()==5
+    assert fresh.presentation_locations==locations
+    for row,expected in zip(locations,(b'first',b'third',b'fourth',b'fifth')):
+        with (root/row['file']).open('rb') as stream:
+            stream.seek(row['payload_offset']);assert stream.read(row['payload_bytes'])==expected
+    untracked=AviGuestClock(root);assert untracked.frames()==5
+    assert not untracked.presentations and not untracked.presentation_locations
+
+print('Guest clock: original packet locations, split-file presentation ordinals and incomplete-append coverage passed')

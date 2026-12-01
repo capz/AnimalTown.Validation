@@ -9,15 +9,15 @@
     },
     {
       "path": "docs/performance/avi_guest_clock.py",
-      "sha256": "67f38e91b9253ebd898e93525e1618d734a95bb1b09a6c143dfecd0e201cd68a"
+      "sha256": "95e164002b4f97ea21e67ecc383bc713fa8caa9713383d66cfe6f4f6545e75b3"
     },
     {
       "path": "docs/performance/check_guest_clock.py",
-      "sha256": "d3b1d726017ab37dc8b9aba42c69c465304db642f4cecae2c4605ecd9741ed65"
+      "sha256": "e77a39dfa12599b1772c247d67ef26416a85910a86a1fdc0c508743809d79011"
     },
     {
       "path": "docs/performance/resource-evidence.md",
-      "sha256": "4f4e60107f3d93d5981d052fb14967fc2e19df6aef4422a29fb3038785de82ae"
+      "sha256": "941be3428e9db4c90ab11c23786cfc16a3273df7b5aee538eb5f28792587dea2"
     },
     {
       "path": "tests/AnimalTown.CardChecks/AnimalTown.CardChecks.csproj",
@@ -952,6 +952,10 @@
       "sha256": "e93c96e49616f658e7288199e75ecdc7895fe2806094c9afd3bbf2e229f042c5"
     },
     {
+      "path": "tests/resource-capture.py",
+      "sha256": "fe9e4d98b268ecd7404a3f9ff8a8e2ac14857be5d0216c46bc5a16d3c3ef7b72"
+    },
+    {
       "path": "tests/resource-provenance.py",
       "sha256": "f4c2600f189a8c990156ab14784663229cc918e7913eae9f803cdc04041abd1b"
     },
@@ -1026,6 +1030,10 @@
     {
       "path": "tools/read-profile-dump.py",
       "sha256": "39637ac5e5147b216653255f811bd656399547f3ac2f956f3a7e5cf9cd8cd788"
+    },
+    {
+      "path": "tools/resource_capture.py",
+      "sha256": "10bd418b93835fecdf11e93b86acac32112cbcaf9994e4634d2e6e000172e53d"
     },
     {
       "path": "tools/resource_provenance.py",
