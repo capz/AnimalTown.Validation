@@ -67,6 +67,62 @@ class CollectorChecks(unittest.TestCase):
             text, unique = target.packet_log(raw, 42)
         self.assertEqual(text, 'packet42\npacket42\n');self.assertEqual(unique, 1)
 
+    def test_frozen_pixels_require_crc_identity_and_canonical_packet_index(self):
+        import profile_wire
+        layouts = getattr(profile_wire, 'QUALIFICATION_LAYOUTS', {1: profile_wire.QUALIFICATION_LENGTHS})
+        def image(words):
+            pixels = bytearray(800 * 600 * 3)
+            for bit in range(256):
+                if words[bit // 16] & 1 << (bit % 16):
+                    x = bit % 64 * 10 + 5;y = 370 + bit // 64 * 4
+                    pixels[(y * 800 + x) * 3:(y * 800 + x) * 3 + 3] = bytes([240]) * 3
+            return pixels
+        for schema, layout in layouts.items():
+            with self.subTest(schema=schema):
+                packet = [0x4151, schema, 42, 0, 77, 0, 3, 3, 3, 0, 0, 0, 0, 0, 0, 0]
+                packet[15] = profile_wire.crc(packet[:15])
+                decoded = target.frozen_image(image(packet), (42, 77))
+                self.assertEqual(decoded['packet_index'], 1 + (layout[2] + 2) // 3 + 1)
+                self.assertEqual(decoded['words'], packet)
+                self.assertIsNone(target.frozen_image(image(packet), (42, 78)))
+                packet[10] ^= 1
+                self.assertIsNone(target.frozen_image(image(packet), (42, 77)))
+
+    def test_export_requires_two_actual_wraps_not_loading_presentation_count(self):
+        with tempfile.TemporaryDirectory(prefix='animaltown-resource-export-check-') as folder:
+            run = object.__new__(target.ResourceRun);run.root = Path(folder);run.current = {};run.sample_id = 0
+            class Inputs:
+                count = 0
+                def cursor(self):
+                    self.count += 100
+                    return {'presentations': self.count, 'vi_frames': self.count}
+                def wait(self, count): return self.cursor()
+            run.inputs = Inputs();run.alive = lambda: None;run.persist = lambda: None
+            run.c = {'screenshot': lambda name: (run.root / name).write_bytes(b'actual image placeholder'), 'rgb': lambda name: b''}
+            packet = {'packet_index': 42, 'words': [0] * 16, 'session': 42, 'sequence': 77}
+            with patch.object(target, 'frozen_image', return_value=packet), patch.object(target.time, 'monotonic', side_effect=[0, 1, 2, 301]):
+                with self.assertRaisesRegex(TimeoutError, 'actual packet cycle'): run.export_cycle((42, 77))
+            self.assertGreater(run.inputs.count, 500);self.assertNotIn('export_cycle_end', run.current)
+            packets = [{**packet, 'packet_index': value} for value in (230, 4, 50, 200, 3)]
+            with patch.object(target, 'frozen_image', side_effect=packets), patch.object(target.time, 'monotonic', return_value=0):
+                run.export_cycle((42, 77))
+            self.assertEqual(run.current['export_cycle_observations'][-1]['observed_wraps'], 2)
+            self.assertIn('export_cycle_end', run.current)
+
+    def test_failed_pixel_cycle_keeps_the_original_frozen_log(self):
+        import profile_wire
+        with tempfile.TemporaryDirectory(prefix='animaltown-resource-log-check-') as folder:
+            run = object.__new__(target.ResourceRun);run.root = Path(folder)
+            run.current = {'id': 1, 'start_marker': {'session': 42}}
+            run.prefix = lambda *args: None;run.persist = lambda: None
+            run.wait = lambda *args: ('original frozen native packet\n', 242)
+            def failed_cycle(*args): raise TimeoutError('pixel cycle incomplete')
+            run.export_cycle = failed_cycle
+            with patch.object(profile_wire, 'qualification_log_packet', return_value=[0, 0, 42, 0, 77, 0] + [0] * 10):
+                with self.assertRaisesRegex(TimeoutError, 'pixel cycle incomplete'): run.finish_window()
+            self.assertEqual((run.root / 'resource-window-1-qualification.log').read_text(), 'original frozen native packet\n')
+            self.assertIn('qualification_log', run.current);self.assertNotEqual(run.current.get('status'), 'collected')
+
     def test_sync_requires_real_commit_verify_publish_and_ready_in_same_session(self):
         run = object.__new__(target.ResourceRun)
         marker = 'ANIMALTOWN QUALIFICATION START 0000002a 00000000 00000000 00000000'

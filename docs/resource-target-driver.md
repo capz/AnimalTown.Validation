@@ -49,7 +49,7 @@ with a five-second conservative reserve. If renewal is due, it holds the normal
 setup boundary until legitimate expiry, captures `renewal` separately, continues
 the existing finished pairing panel and verifies a higher actual generation.
 Companion status retains actual generations, stable visit hashes and all bounded
-HTTP101/subprotocol/Pong observations. Connections may change between segments;
+HTTP 101/subprotocol/Pong observations. Connections may change between segments;
 the collector makes no uninterrupted 20-minute-connection claim. Any missing
 deadline event, lost roster, failed renewal or incomplete export fails the run.
 Companion `prepare` commands run only between captures and query actual
@@ -58,17 +58,23 @@ timed segment; replacements are serialized there and preserve actual memberships
 The idle fixture never replaces a companion inside a measured window. If expiry
 occurs while measuring, the attempt fails rather than concealing a coverage gap.
 
-`resource-run.json` schema1 records role/profile, predeclared plan, fixture and
+`resource-run.json` schema 1 records role/profile, predeclared plan, fixture and
 ISO hashes, all native START/event records, actions with original AVI cursors,
 each window/segment/attempt including failures, immutable waypoint images,
 world/camera acknowledgements, companion request/acknowledgements, unmodified
 frozen packet logs, all original AVIs, clean shutdown and independent card proof.
+Automatic setup waits for the subsequent ordinary loaded-world boundary before
+export. Dismissal requires at least 500 original AVI presentations and two actual
+CRC-valid frozen packet-index wraps in the same capture. The retained pixel and
+recording acknowledgements show a full Complete-driven export cycle even if
+loading pulses contribute extra AVI frames. This guard does not replace B5's
+independent complete 242-packet assembly from the original recording.
 Live screenshots steer the controller only. B5 must independently decode those
 observations from the original recording and join session/sequence/source clocks.
 Paths in a run report are absolute or relative to that report's directory.
 The collector never sets a resource `passed` field.
 
-The clean-exit gate requires exit0 without forced termination. Only then are
+The clean-exit gate requires exit 0 without forced termination. Only then are
 current logical records exported. The C# baseline verifier checks every original
 record and the canonical checkpoint unchanged, with no travel journal. The online
 verifier loads the actual exported home, checks identity/profile and its canonical
@@ -85,13 +91,13 @@ checkout and required NuGet archives/receipts, and run:
 python3 tools/verify-online-resources.py inputs.json --expected-source SOURCE40 --expected-main MAIN40 --expected-harness PIN40 --expected-harness-manifest-sha256 PAYLOADSHA --output resource-proof.json
 ```
 
-`inputs.json` schema2 contains `baseline_report`, `online_report` and the complete
+`inputs.json` schema 2 contains `baseline_report`, `online_report` and the complete
 `build` artifact references documented in `payload/docs/performance/resource-evidence.md`.
 Expected identities come from the owning build job, never the candidate report.
 Collector tests can precede NKit/Depot packaging: retain the exact test ISO hash
 and report deferred artifact qualification rather than inventing missing build
-receipts. The later published ISO must match that exact hash. Full B5 exit0 is
-required for full Phase1 acceptance; a development exit2 is explicitly incomplete.
+receipts. The later published ISO must match that exact hash. Full B5 exit 0 is
+required for full Phase 1 acceptance; a development exit 2 is explicitly incomplete.
 Physical DOL-015 proof remains separate.
 
 Focused local boundaries:

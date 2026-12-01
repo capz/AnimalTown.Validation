@@ -66,16 +66,40 @@ def decode_live(words):
     return resource_live_packet(words)
 
 
+def geometries():
+    yield 0, 640, 0, 480
+    yield 0, 800, 0, 600
+    for x in range(20, 37):
+        for width in range(570, 602): yield x, width, 0, 480
+
+
 def live_image(pixels):
     # Existing X11 captures contain Dolphin's display-correct 640x480 output
     # within an 800x600 desktop, rather than a stretched desktop framebuffer.
     # Accept a geometry only through the producer's magic/schema/CRC parser.
     from profile_wire import QualificationError
-    for origin, width, top, height in [(0, 640, 0, 480), (0, 800, 0, 600)] + [
-            (x, w, 0, 480) for x in range(20, 37) for w in range(570, 602)]:
+    for origin, width, top, height in geometries():
         try: packet = decode_live(band(pixels, origin=origin, rendered_width=width, top=top, rendered_height=height))
         except QualificationError: continue
         if packet is not None: return packet
+    return None
+
+
+def frozen_image(pixels, identity):
+    import profile_wire
+    QualificationAssembler, QualificationError = profile_wire.QualificationAssembler, profile_wire.QualificationError
+    layouts = getattr(profile_wire, 'QUALIFICATION_LAYOUTS', {1: profile_wire.QUALIFICATION_LENGTHS})
+    for origin, width, top, height in geometries():
+        packet = band(pixels, origin=origin, rendered_width=width, top=top, rendered_height=height)
+        if packet[0] != 0x4151 or (packet[2] | packet[3] << 16, packet[4] | packet[5] << 16) != identity: continue
+        try: QualificationAssembler().add(packet)
+        except QualificationError: continue
+        layout = layouts[packet[1]]
+        kind, offset = packet[6:8]
+        if kind == 1: index = 0
+        elif kind == 255: index = 1 + sum((length + 2) // 3 for length in layout.values())
+        else: index = 1 + sum((length + 2) // 3 for key, length in layout.items() if key < kind) + offset // 3
+        return {'words': packet, 'packet_index': index, 'session': identity[0], 'sequence': identity[1]}
     return None
 
 
@@ -328,12 +352,15 @@ class ResourceRun:
             result = packet_log(self.c['runtime_log_text'](), session)
             return result if result[1] >= 242 else None
         text, count = self.wait(exported, 'complete original frozen packet log', 180)
-        self.inputs.wait(FROZEN_PRESENTATIONS)
         # Preserve every native line, including duplicate packets; no summary
         # is substituted for the original checksummed output.
         path = self.root / ('resource-window-' + str(row['id']) + '-qualification.log')
         path.write_text(text)
         row['qualification_log'] = {'file': path.name, 'sha256': sha256(path)}
+        self.persist()
+        from profile_wire import qualification_log_packet
+        first = qualification_log_packet(text.splitlines()[0])
+        self.export_cycle((session, first[4] | first[5] << 16))
         row['recording_end'] = self.inputs.cursor()
         row['actions'] = list(range(self.action_at, len(self.inputs.actions)))
         row['status'] = 'collected'
@@ -341,8 +368,33 @@ class ResourceRun:
         self.prefix('D_LEFT')
         self.current = None
 
+    def export_cycle(self, identity):
+        # AVI presentations can include loading pulses that draw an unchanged
+        # frozen packet. Observe two actual packet-index wraps as well: there
+        # must be a complete Complete()-driven cycle between those wraps.
+        beginning = self.inputs.cursor();last = None;wraps = 0
+        self.current['export_cycle_observations'] = observations = []
+        deadline = time.monotonic() + 300
+        while wraps < 2 or self.inputs.cursor()['presentations'] - beginning['presentations'] < FROZEN_PRESENTATIONS:
+            if time.monotonic() >= deadline: raise TimeoutError('Frozen pixel export did not show a complete actual packet cycle')
+            self.alive();before = self.inputs.cursor();self.c['screenshot']('resource-export.png')
+            packet = frozen_image(self.c['rgb']('resource-export.png'), identity)
+            if packet is not None:
+                self.sample_id += 1;name = 'resource-export-' + format(self.sample_id, '06d') + '.png'
+                (self.root / 'resource-export.png').replace(self.root / name)
+                index = packet['packet_index']
+                if last is not None and index < last: wraps += 1
+                last = index
+                observations.append({**packet, 'observed_wraps': wraps, 'recording_before': before,
+                                     'recording_after': self.inputs.cursor(), 'screenshot': {'file': name, 'sha256': sha256(self.root / name)}})
+                self.persist()
+            self.inputs.wait(30)
+        self.current['export_cycle_begin'] = beginning
+        self.current['export_cycle_end'] = self.inputs.cursor()
+
     def setup(self, name, *, trigger=None):
         previous_saved = self.c['runtime_log_text']().count('ANIMALTOWN ONLINE LINK SAVED')
+        previous_ready = self.c['runtime_log_text']().count('ANIMALTOWN READY ')
         row = self.start_window(name)
         if trigger is not None: trigger()
         session = row['start_marker']['session']
@@ -357,6 +409,8 @@ class ResourceRun:
         tail = self.c['runtime_log_text']().split(row['start_marker']['line'], 1)[-1]
         if not re.search(r'ANIMALTOWN ONLINE (RECONNECT|CONNECT) BEGIN', tail):
             raise AssertionError('Setup capture did not precede the actual connection boundary')
+        self.wait(lambda: self.c['runtime_log_text']().count('ANIMALTOWN READY ') > previous_ready,
+                  'ordinary loaded world before frozen pixel export', 600)
         self.finish_window(automatic=True)
         self.handled_world_exits = self.c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD EXIT')
 
