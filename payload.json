@@ -945,7 +945,7 @@
     },
     {
       "path": "tests/resource-provenance.py",
-      "sha256": "84189ca1500e90ab626f122da9ce9fd82c8adcdb7ed7c89a922f11a8dd9fa624"
+      "sha256": "f4c2600f189a8c990156ab14784663229cc918e7913eae9f803cdc04041abd1b"
     },
     {
       "path": "tests/server-integration.ps1",
@@ -1021,11 +1021,11 @@
     },
     {
       "path": "tools/resource_provenance.py",
-      "sha256": "f82570e4a53da262996ecb26f85fdd1eee30962dae9d4281c9cb4e0c65992ba0"
+      "sha256": "1242eb513af34af60f18600d5daced82efbd832298d3d00b1dd6a29991249679"
     },
     {
       "path": "tools/verify-online-resources.py",
-      "sha256": "8bd475f6742a4e8722bccafee2c96ce5e37061757d6501ea2159fb7725129798"
+      "sha256": "04f946a9e41b1d763ef25c94018299b9003fb865920188fe1e4ee274a959cbe6"
     }
   ]
 }

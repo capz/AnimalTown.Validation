@@ -178,6 +178,11 @@ class EvidenceFixture:
             for name, data in {**self.app_payload, 'depot-package.json': canonical(manifest)}.items():
                 archive.writestr(PREFIX + name, data)
 
+    def replace_depot_manifest(self, value):
+        with zipfile.ZipFile(self.root / 'AnimalTown-test-depot.zip', 'w') as archive:
+            for name, data in {**self.app_payload, 'depot-package.json': canonical(value)}.items():
+                archive.writestr(PREFIX + name, data)
+
     def capture_records(self, role, bucket=133):
         records = QUAL.data(bucket)
         records[2][4] = records[2][10] = records[2][14] = records[2][28] = 100
@@ -222,6 +227,15 @@ class ProvenanceChecks(unittest.TestCase):
         self.assertFalse(result['artifact_provenance_verified'], result)
         self.assertEqual(result['comparison']['result'], 'inconclusive')
         self.assertIn(reason, result['comparison']['reason'])
+
+    def run_cli(self, write_inputs=True):
+        if write_inputs:
+            self.fixture.write_json('inputs.json', self.fixture.inputs)
+        return subprocess.run([sys.executable, '-B', str(TOOLS / 'verify-online-resources.py'),
+                               str(self.fixture.root / 'inputs.json'), '--expected-source', self.fixture.expected['source'],
+                               '--expected-main', self.fixture.expected['main'], '--expected-harness', self.fixture.expected['harness'],
+                               '--expected-harness-manifest-sha256', self.fixture.expected['harness_manifest_sha256']],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
 
     def test_matched_actual_artifact_receipts_remain_incomplete_without_driver_observations(self):
         self.fixture.protocol()
@@ -272,6 +286,30 @@ class ProvenanceChecks(unittest.TestCase):
         self.fixture.app_payload['default.dol'] = b'not a console executable';self.fixture.write_depot()
         self.fixture.change_json('depot-build.json', lambda value: value.update(DolSha256=digest(self.fixture.app_payload['default.dol'])))
         self.rejected('DOL header')
+
+    def test_depot_manifest_must_be_an_object(self):
+        for value in (None, [], ['not-an-object'], 'text', 1, True):
+            with self.subTest(value=value):
+                self.fixture.replace_depot_manifest(value)
+                self.rejected('Depot manifest must contain an object')
+
+    def test_nkit_file_records_must_be_objects_with_typed_fields(self):
+        original = self.fixture.read_json('nkit-validation.json')
+        for value in (None, [], ['not-an-object'], 'text', 1, True,
+                      {'file': [], 'bytes': 1, 'sha256': '0' * 64},
+                      {'file': 'runtime.cfg', 'bytes': True, 'sha256': '0' * 64}):
+            with self.subTest(value=value):
+                changed = copy.deepcopy(original);changed['files'][0] = value
+                self.fixture.write_json('nkit-validation.json', changed)
+                self.rejected('NKit files receipt must contain object records')
+
+    def test_nkit_files_must_be_a_list(self):
+        original = self.fixture.read_json('nkit-validation.json')
+        for value in (None, {}, 'text', 1, True):
+            with self.subTest(value=value):
+                changed = copy.deepcopy(original);changed['files'] = value
+                self.fixture.write_json('nkit-validation.json', changed)
+                self.rejected('NKit files receipt must contain object records')
 
     def test_stale_run_artifact(self):
         self.fixture.change_json('online/online-play-build.json', lambda value: value.update(isoSha256='3' * 64))
@@ -456,14 +494,44 @@ class ProvenanceChecks(unittest.TestCase):
         self.rejected('private WebSocket')
 
     def test_cli_never_exits_success_for_missing_observations(self):
-        self.fixture.write_json('inputs.json', self.fixture.inputs)
-        result = subprocess.run([sys.executable, '-B', str(TOOLS / 'verify-online-resources.py'),
-                                 str(self.fixture.root / 'inputs.json'), '--expected-source', self.fixture.expected['source'],
-                                 '--expected-main', self.fixture.expected['main'], '--expected-harness', self.fixture.expected['harness'],
-                                 '--expected-harness-manifest-sha256', self.fixture.expected['harness_manifest_sha256']],
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False)
+        result = self.run_cli()
         self.assertEqual(result.returncode, 2, result.stderr.decode())
         self.assertTrue(json.loads(result.stdout)['artifact_provenance_verified'])
+
+    def test_cli_returns_structured_inconclusive_for_malformed_depot_manifest(self):
+        self.fixture.replace_depot_manifest([])
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 2, result.stderr.decode())
+        report = json.loads(result.stdout)
+        self.assertFalse(report['artifact_provenance_verified'])
+        self.assertEqual(report['comparison']['result'], 'inconclusive')
+        self.assertIn('Depot manifest must contain an object', report['comparison']['reason'])
+
+    def test_cli_returns_structured_inconclusive_for_malformed_nkit_rows(self):
+        self.fixture.change_json('nkit-validation.json', lambda value: value['files'].__setitem__(0, []))
+        result = self.run_cli()
+        self.assertEqual(result.returncode, 2, result.stderr.decode())
+        report = json.loads(result.stdout)
+        self.assertFalse(report['artifact_provenance_verified'])
+        self.assertEqual(report['comparison']['result'], 'inconclusive')
+        self.assertIn('NKit files receipt must contain object records', report['comparison']['reason'])
+
+    def test_cli_returns_structured_inconclusive_for_missing_input_specification(self):
+        result = self.run_cli(write_inputs=False)
+        self.assertEqual(result.returncode, 2, result.stderr.decode())
+        self.assertEqual(json.loads(result.stdout)['comparison']['result'], 'inconclusive')
+
+    def test_cli_returns_structured_inconclusive_for_malformed_input_specification(self):
+        self.fixture.write('inputs.json', b'not-json')
+        result = self.run_cli(write_inputs=False)
+        self.assertEqual(result.returncode, 2, result.stderr.decode())
+        self.assertIn('Invalid JSON evidence', json.loads(result.stdout)['comparison']['reason'])
+
+    def test_cli_returns_structured_inconclusive_for_duplicate_input_fields(self):
+        self.fixture.write('inputs.json', b'{"schema":1,"schema":1}')
+        result = self.run_cli(write_inputs=False)
+        self.assertEqual(result.returncode, 2, result.stderr.decode())
+        self.assertIn('Duplicate JSON field', json.loads(result.stdout)['comparison']['reason'])
 
 
 if __name__ == '__main__':

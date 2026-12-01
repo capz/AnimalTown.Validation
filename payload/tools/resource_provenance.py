@@ -217,9 +217,13 @@ def nkit(inputs, path, receipt):
             require(begin >= previous, 'Overlapping compact files')
             previous = end
         listed = proof.get('files')
-        require(type(listed) is list and len(listed) == len(records) and
-                len({row.get('file') for row in listed}) == len(records) and
-                all(records.get(row.get('file')) == row for row in listed),
+        require(type(listed) is list and all(type(row) is dict and
+                set(row) == {'file', 'bytes', 'sha256'} and type(row['file']) is str and
+                type(row['bytes']) is int and row['bytes'] >= 0 and
+                type(row['sha256']) is str and HEX64.fullmatch(row['sha256']) for row in listed),
+                'NKit files receipt must contain object records with file/bytes/sha256')
+        require(len(listed) == len(records) and len({row['file'] for row in listed}) == len(records) and
+                all(records.get(row['file']) == row for row in listed),
                 'NKit payload receipt differs from actual bytes')
         require(set(small) == {'content.id', 'runtime.cfg', 'BUILD.txt'}, 'Missing NKit build identity payload')
         dol = read(0x10000, 256)
@@ -274,6 +278,7 @@ def depot(inputs, path):
     require(set(payload) == {'content.id', 'runtime.cfg', 'BUILD.txt', 'version.json', 'depot-package.json'} and
             'default.dol' in records, 'Missing Depot identity/DOL payload')
     manifest = json_bytes(payload['depot-package.json'])
+    require(type(manifest) is dict, 'Depot manifest must contain an object')
     require(type(manifest.get('Schema')) is int and manifest.get('Schema') == 1 and manifest.get('Profile') == 'sd-app' and
             manifest.get('Files') == {name: value for name, value in records.items() if name != 'depot-package.json'},
             'Depot per-file manifest differs from actual archive bytes')
