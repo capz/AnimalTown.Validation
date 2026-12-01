@@ -18,6 +18,10 @@ Edit `payload/`, then run `pwsh ci/update-manifest.ps1` and the installer checks
 
 Tests/diagnostics remain authorized software validation. Repository separation does not exempt any work from OpenAI or GitHub policies.
 
+The [dense winter resource fixture](docs/resource-fixture.md) prepares matched
+production save records and public canonical inputs. Preparation never claims
+emulator or physical resource qualification.
+
 ## Emulator qualification
 
 The diagnostic image pins the official Debian Dolphin `2609.b+dfsg-1+b1` runtime

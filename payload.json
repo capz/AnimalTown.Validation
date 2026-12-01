@@ -265,11 +265,19 @@
     },
     {
       "path": "tests/AnimalTown.Checks/Program.cs",
-      "sha256": "b42fe3206e0f25d5210c4fe6e8a13f653553b4b53fd0dfc03fab14390fb16450"
+      "sha256": "bbb0249d0d0cd6d187594457d5d0fc01dcafb612bb297237fa800238e3298ae9"
     },
     {
       "path": "tests/AnimalTown.Checks/RenderDebugChecks.cs",
       "sha256": "38ace672e1cbe20d65f67a66ea26f8f2db23299febe2c857e30bd1de55c4bbff"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/ResourceFixtureChecks.cs",
+      "sha256": "32072b041cf6bc4517b6e14d6426b50ce20e1b9047500b5d2abcff1c50d49142"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/ResourceTownFixture.cs",
+      "sha256": "14efd51d5f5d3020177a1bb02309c26c084bbd3d18168bac6f0505b0b4745f2c"
     },
     {
       "path": "tests/AnimalTown.Checks/RiverBankChecks.cs",
