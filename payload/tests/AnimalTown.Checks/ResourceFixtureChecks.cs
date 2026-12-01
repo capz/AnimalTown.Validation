@@ -20,8 +20,9 @@ internal static class ResourceFixtureChecks
             // Step so a label or saved winter bit alone cannot satisfy this.
             NativeCalendar.Time=packed;NativeCalendar.Second=instant.Second;
             var liveState=new SaveRepository(a.Card).Load()!;var before=BuildingSave.Encode(liveState);var game=new TownGame(liveState);
+            game.ResourceFixtureReadCalendar(); // The real constructor initializes day/month before Step.
             for(int frame=0;frame<180;frame++)game.Step(default);
-            check(game.townClock.CalendarMonth==clock.CalendarMonth&&game.townClock.MinuteOfDay==clock.MinuteOfDay&&game.renderDebug.SeasonOverride==-1&&game.renderDebug.TimeOverride==-1&&liveState.Town.Traffic.Winter&&liveState.Town.Traffic.Snow!.Packed.Length==SnowWear.Bytes,"production console simulation keeps actual winter snow under its live calendar without render/time overrides");
+            check(game.month==clock.CalendarMonth&&game.townClock.CalendarMonth==clock.CalendarMonth&&game.townClock.MinuteOfDay==clock.MinuteOfDay&&game.renderDebug.SeasonOverride==-1&&game.renderDebug.TimeOverride==-1&&liveState.Town.Traffic.Winter&&liveState.Town.Traffic.Snow!.Packed.Length==SnowWear.Bytes,"production console simulation keeps actual winter snow under its initialized calendar month without render/time overrides");
             check(!BuildingSave.Encode(liveState).SequenceEqual(before)&&game.tick==180,"production NPC journeys and simulation ticks continue on the maximum fixture");
         }finally{NativeCalendar.Time=originalClock;NativeCalendar.Second=originalSecond;}
         var projected=OnlineTownProjection.Read(a.Canonical,a.Canonical.Length);
@@ -73,4 +74,11 @@ internal static class ResourceFixtureChecks
             throw new InvalidOperationException("Unexpected resource fixture cleanup path");
         if(Directory.Exists(resolved))Directory.Delete(resolved,true);
     }
+}
+
+// Test-only access to the private production method linked from
+// TownGame.Simulation.cs. Mirror Program.cs's constructor call, not its logic.
+internal sealed partial class TownGame
+{
+    internal void ResourceFixtureReadCalendar()=>ReadCalendar();
 }

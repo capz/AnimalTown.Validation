@@ -48,10 +48,13 @@ wear and recovery stamps. The game resets/restores snow on town entry and its
 simulation/renderer independently reconcile the live effective season. Later
 capture observations must therefore establish actual winter/snow residency on
 both targets; prepared state or a render-preview label cannot establish it.
-Focused host checks also link the real console simulation step: its default
-calendar keeps winter active and NPC journeys advance without render/time
-overrides. This replaces only the host clock boundary and renderer owners; it
-does not establish the online console or physical adapter result.
+Focused host checks also link the real console simulation step. A test-only
+partial helper calls the same private `ReadCalendar` method as the production
+constructor before stepping, and the check requires the simulation's month to
+match the decoded fixture calendar. Winter remains active and NPC journeys
+advance without render/time overrides. The existing host partial supplies the
+clock boundary and renderer owners; this does not establish a full renderer,
+online console or physical adapter result.
 
 These are inputs, not evidence of a target pass. `target_qualified` and
 `physical_hardware` remain false. The future driver must use the same online

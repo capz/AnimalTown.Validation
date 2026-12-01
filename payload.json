@@ -273,7 +273,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ResourceFixtureChecks.cs",
-      "sha256": "e93d8dc3d60cc3a2a7f5cda6745baff439e1d34f33610af8dc5600c4df4ffc61"
+      "sha256": "4ccf1a5fed8c226d3e9bf416b25798f161dbe03cb4fad515842b64435833948c"
     },
     {
       "path": "tests/AnimalTown.Checks/ResourceTownFixture.cs",
