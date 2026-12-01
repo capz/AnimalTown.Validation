@@ -158,6 +158,8 @@ try {
     if($LASTEXITCODE){throw 'Server storage checks build failed'}
     dotnet tests/AnimalTown.ServerChecks/bin/Release/net10.0/AnimalTown.ServerChecks.dll seed-legacy
     if($LASTEXITCODE){throw 'Legacy server fixture failed'}
+    dotnet tests/AnimalTown.ServerChecks/bin/Release/net10.0/AnimalTown.ServerChecks.dll mail-fairness
+    if($LASTEXITCODE){throw 'Production hosted mail fairness checks failed'}
     $oldConnection=$env:ConnectionStrings__Game
     $env:ConnectionStrings__Game=$DatabaseConnection
     $launch=@{FilePath='dotnet';ArgumentList=@('out/server/AnimalTown.Server.dll','--urls',$api,'--OnlineGameplay:WebSockets=true','--OnlineGameplay:EnablePlay=true');WorkingDirectory=$serverRoot;PassThru=$true;RedirectStandardOutput="$serverRoot/out/server-test.log";RedirectStandardError="$serverRoot/out/server-test-error.log"}
