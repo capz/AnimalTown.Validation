@@ -90,8 +90,8 @@ enum {{ H=A8(sizeof(DndHeapBlock)), MINIMUM_TAIL=H+A8(sizeof(DndObject)+8u),
  SLACK=MINIMUM_TAIL-8u, WORST=FRESH+8u*SLACK, RESERVE=20480u }};
 _Static_assert(sizeof(void*)==4,"Requires the PowerPC32 ABI");
 _Static_assert(sizeof(DndObject)==8&&sizeof(DndArray)==24&&H==16,"Pinned SDK392 layout changed");
-_Static_assert(CAPTURE_SIZE==104,"Review changed emitted object layout");
-_Static_assert(FRESH==19280&&SLACK==24&&WORST==19472,"Capture footprint changed");
+_Static_assert(CAPTURE_SIZE==368,"Review changed emitted object layout");
+_Static_assert(FRESH==19544&&SLACK==24&&WORST==19736,"Capture footprint changed");
 _Static_assert(WORST<=RESERVE,"Capture exceeds its unchanged reserve");
 __attribute__((used,section(".capture_proof"))) const uint32_t capture_proof[]={{
  1,sizeof(void*),sizeof(DndObject),sizeof(DndArray),H,CAPTURE_SIZE,FRESH,8,SLACK,WORST,RESERVE,RESERVE-WORST
@@ -106,7 +106,7 @@ __attribute__((used,section(".capture_proof"))) const uint32_t capture_proof[]={
     run([cross, '-std=c11', '-Wall', '-Wextra', '-Werror', '-I' + str(includes), '-c', ppc_source, '-o', ppc_object])
     run([objcopy, '-O', 'binary', '--only-section=.capture_proof', ppc_object, ppc_binary])
     values = struct.unpack('>12I', ppc_binary.read_bytes())
-    assert values == (1, 4, 8, 24, 16, 104, 19280, 8, 24, 19472, 20480, 1008)
+    assert values == (1, 4, 8, 24, 16, 368, 19544, 8, 24, 19736, 20480, 744)
 
     requests = ','.join(f'A8(sizeof(DndArray)+{n}u*{e}u)' for n, e in zip(lengths, elements))
     host = common + '#include "native-frame-counters.h"\n#include <assert.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n'
@@ -159,7 +159,7 @@ int main(void){{for(int fragmented=0;fragmented<2;fragmented++)for(int stress=0;
     host_source.write_text(host)
     run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-I' + str(includes), host_source, runtime_file, '-o', host_binary])
     results = [json.loads(line) for line in run([host_binary]).splitlines()]
-    identity_files = (generated, root/'shared/AnimalTown.Domain/ProfileCapture.cs', root/'shared/AnimalTown.Domain/ProfileQualificationExport.cs',
+    identity_files = (generated, root/'shared/AnimalTown.Domain/ProfileCapture.cs', root/'shared/AnimalTown.Domain/ProfileCapture.Observations.cs', root/'shared/AnimalTown.Domain/ProfileQualificationExport.cs',
                       root/'tools/native-managed-allocator.inc', root/'global.json', root/'game/AnimalTown.GameCube/bin/Release/net8.0/AnimalTown.Domain.dll', ppc_object)
     report = {'schema': 1, 'passed': True, 'powerpc_execution': False, 'sdk_version': sdk_version,
               'ppc_compilation': {'pointer_bytes': values[1], 'object_bytes': values[2], 'array_header_bytes': values[3],
