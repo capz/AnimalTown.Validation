@@ -912,6 +912,10 @@
       "sha256": "065d0e75c109ee1fce6f2c3609881a5ae938895dd6a56893f6313eb8752224c9"
     },
     {
+      "path": "tests/profile-capture-size.py",
+      "sha256": "09a39922bb060cefcbabb05f31a2c6a9f8d77f322f3ed7e5a5e90a77b8ab0e59"
+    },
+    {
       "path": "tests/profile-qualification.py",
       "sha256": "cc7560301be298c8e9e04f8d12b6312827998dd3f3aadab13c16b1b88767f96a"
     },
