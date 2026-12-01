@@ -34,6 +34,19 @@ class CollectorChecks(unittest.TestCase):
         for a, b in ((1, 1), (0, 1), (0x80000000, 0)):
             with self.subTest(a=a, b=b), self.assertRaises(ValueError): target.progress(a, b)
 
+    def test_pairing_requires_the_first_actual_adapter_after_start(self):
+        run = object.__new__(target.ResourceRun)
+        marker = 'ANIMALTOWN QUALIFICATION START 0000002a 00000000 00000000 00000000'
+        run.current = {'start_marker': {'line': marker}}
+        text = [marker]
+        run.c = {'runtime_log_text': lambda: '\n'.join(text)}
+        with self.assertRaises(AssertionError): run.pairing_boundary()
+        text[:] = ['ANIMALTOWN ONLINE ADAPTER BEGIN', marker]
+        with self.assertRaises(AssertionError): run.pairing_boundary()
+        text[:] = [marker, 'ANIMALTOWN ONLINE ADAPTER BEGIN']
+        run.pairing_boundary()
+        self.assertEqual(run.current['adapter_begin_line'], 'ANIMALTOWN ONLINE ADAPTER BEGIN')
+
     def test_band_samples_real_display_geometry(self):
         words = [0x4152, 1] + [0x5a5a] * 14
         for origin, width, height in ((0, 640, 480), (28, 584, 480), (0, 800, 600)):
@@ -70,6 +83,10 @@ class CollectorChecks(unittest.TestCase):
                 if missing != 'ready': text.append('ANIMALTOWN ONLINE JOURNAL phase 0 revision 1')
                 with self.assertRaises(AssertionError): run.wait_sync()
         text[:] = [marker, event(2), event(3, session=7), event(4), 'ANIMALTOWN ONLINE JOURNAL phase 0 revision 1']
+        with self.assertRaises(AssertionError): run.wait_sync()
+        text[:] = [marker, 'ANIMALTOWN ONLINE JOURNAL phase 0 revision 1', event(2), event(3), event(4)]
+        with self.assertRaises(AssertionError): run.wait_sync()
+        text[:] = [marker, event(4), event(3), event(2), 'ANIMALTOWN ONLINE JOURNAL phase 0 revision 1']
         with self.assertRaises(AssertionError): run.wait_sync()
         text[:] = [marker, event(2), event(3), event(4), 'ANIMALTOWN ONLINE JOURNAL phase 0 revision 1']
         run.wait_sync()

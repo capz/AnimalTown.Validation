@@ -973,7 +973,7 @@
     },
     {
       "path": "tests/resource-target.py",
-      "sha256": "aba26239a8538d6fd78ea5b7d2c9a3f7cf4dd0779d390ef7aeb44c185586cf09"
+      "sha256": "3685a30fe4757d2a95ac5eab6666061697597f850a8193ff1bb6c0da129ac2d6"
     },
     {
       "path": "tests/server-integration.ps1",
@@ -1057,7 +1057,7 @@
     },
     {
       "path": "tools/resource-target-smoke.py",
-      "sha256": "0b3e90de1e11e9d747ab460ce2fd6e3aea45f0d42bd3e99b3f30f06f067312e7"
+      "sha256": "fca70e28b190712e0f1161901bd07da90aa3566748274615a0426306a9aa7af3"
     },
     {
       "path": "tools/verify-online-resources.py",

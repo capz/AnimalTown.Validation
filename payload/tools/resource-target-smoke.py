@@ -310,6 +310,14 @@ class ResourceRun:
     def fixture_status(self):
         return json.loads((self.fixture / 'status.json').read_text())
 
+    def pairing_boundary(self):
+        text = self.c['runtime_log_text']()
+        start = text.find(self.current['start_marker']['line'])
+        adapter = text.find('ANIMALTOWN ONLINE ADAPTER BEGIN')
+        if not 0 <= start < adapter:
+            raise AssertionError('Pairing lacks the actual START-before-first-adapter boundary')
+        self.current['adapter_begin_line'] = text[adapter:].splitlines()[0]
+
     def finish_window(self, automatic=False):
         row = self.current
         if row is None: raise RuntimeError('No resource window is active')
@@ -368,11 +376,20 @@ class ResourceRun:
         if self.role != 'online' or self.credential_remaining() >= required: return
         generation = self.fixture_status()['generation']
         self.prefix()
-        self.wait(lambda: self.c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD EXIT') > self.handled_world_exits,
-                  'legitimate credential expiry at the held setup boundary', 1200)
+        next_preparation = time.monotonic() + 120
+        def reached_setup():
+            nonlocal next_preparation
+            if self.c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD EXIT') > self.handled_world_exits: return True
+            if time.monotonic() >= next_preparation:
+                # This wait is outside every capture. Server-wall-clock guest
+                # leases may need normal renewal before a slow guest-clock
+                # owner reaches expiry; never replace them inside a window.
+                self.command('prepare', seconds=300);next_preparation = time.monotonic() + 120
+            return False
+        self.wait(reached_setup, 'legitimate credential expiry at the held setup boundary', 1200)
         self.setup('renewal')
         self.wait(lambda: self.fixture_status()['generation'] > generation, 'actual renewed credential generation')
-        for companion in (1, 2): self.command('stage', companion=companion)
+        self.prepare_companions()
 
     def wait_sync(self):
         # A committed upload alone precedes download, production Publish,
@@ -381,13 +398,18 @@ class ResourceRun:
         session = self.current['start_marker']['session']
         expected = self.fixture_data['checkpoint_bytes']
         def complete():
-            seen = [event for event in events(self.c['runtime_log_text']()) if event['session'] == session]
-            commits = [event for event in seen if event['kind'] == 2 and event['a'] == expected]
-            downloads = [event for event in seen if event['kind'] == 3 and event['a'] >= expected]
-            publications = [event for event in seen if event['kind'] == 4 and event['a'] >= expected]
             marker = self.current['start_marker']['line']
             tail = self.c['runtime_log_text']().split(marker, 1)[-1]
-            return commits and downloads and publications and re.search(r'ANIMALTOWN ONLINE JOURNAL phase 0 revision [1-9]', tail)
+            stage = 0
+            for line in tail.splitlines():
+                event = events(line)
+                if event and event[0]['session'] == session:
+                    kind, length = event[0]['kind'], event[0]['a']
+                    if stage == 0 and kind == 2 and length == expected: stage = 1
+                    elif stage == 1 and kind == 3 and length >= expected: stage = 2
+                    elif stage == 2 and kind == 4 and length >= expected: stage = 3
+                if stage == 3 and re.search(r'ANIMALTOWN ONLINE JOURNAL phase 0 revision [1-9]', line): return True
+            return False
         self.wait(complete, 'actual maximum upload, verified download, publication and Ready journal', 1800)
 
     def walk(self, goal):
@@ -494,6 +516,7 @@ def run(context):
             driver.pairing_entry()
             driver.wait(lambda: driver.fixture_status().get('renewed') is True, 'actual SDK credential renewal', 300)
             driver.wait(lambda: 'ANIMALTOWN ONLINE LINK SAVED' in context['runtime_log_text'](), 'actual saved pairing approval', 300)
+            driver.pairing_boundary()
             driver.finish_window()
             driver.start_window('maximum-sync')
             menu_count = context['runtime_log_text']().count('ANIMALTOWN ONLINE MENU READY')
