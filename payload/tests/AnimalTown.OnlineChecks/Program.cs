@@ -2,12 +2,19 @@ using System.Text;
 using System.Security.Cryptography;
 using AnimalTown.Online;
 
+if(args.Length>0){int resourceArguments=args[0] switch{"--dolphin-resource-fixture"=>4,"--dolphin-resource-baseline-verify"=>4,"--dolphin-resource-verify"=>5,_=>0};if(resourceArguments!=0&&args.Length!=resourceArguments)throw new ArgumentException("Invalid resource fixture argument count");}
+
 if(args.Length>0&&args[0]=="--dolphin-fixture"){await DolphinTargetFixture.Run(args[1],args[2],args.Contains("--prepare-only"));return;}
 if(args.Length>0&&args[0]=="--dolphin-verify"){DolphinTargetFixture.Verify(args[1],args[2]);return;}
+if(args.Length==4&&args[0]=="--dolphin-resource-fixture"){await DolphinTargetFixture.RunResource(args[1],args[2],args[3]);return;}
+if(args.Length==4&&args[0]=="--dolphin-resource-baseline-verify"){DolphinTargetFixture.VerifyResourceBaseline(args[1],args[2],args[3]);return;}
+if(args.Length==5&&args[0]=="--dolphin-resource-verify"){DolphinTargetFixture.VerifyResource(args[1],args[2],args[3],args[4]);return;}
 if(args.Length>0&&args[0]=="--http-rate-limit"){await RateLimitChecks.Run(args[1]);return;}
 
 int checks = 0;
 void Check(bool condition, string reason) { checks++; if (!condition) throw new Exception(reason); }
+ResourceTargetChecks.Run(Check);
+if(args.Length==1&&args[0]=="--resource-target-checks"){Console.WriteLine($"{checks} resource target input/control checks passed.");return;}
 Check(OnlineWebSocketUpgrade.AcceptKey("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "RFC 6455 published handshake vector");
 var random = new Mask();
 var handshake = new OnlineWebSocketUpgrade("https://town.example", random);

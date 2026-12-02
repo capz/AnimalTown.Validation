@@ -35,3 +35,6 @@ jobs:
       - name: Check resource windows, original video and evidence joins
         shell: pwsh
         run: python -B payload/tests/resource-windows.py && python -B payload/tests/resource-video.py && python -B payload/tests/resource-joins.py
+      - name: Check resource collection failure boundaries
+        shell: pwsh
+        run: python -B payload/tests/resource-target.py
