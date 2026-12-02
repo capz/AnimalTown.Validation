@@ -32,3 +32,6 @@ jobs:
       - name: Check original recording locations and controller journals
         shell: pwsh
         run: python -B payload/docs/performance/check_guest_clock.py && python -B payload/tests/resource-capture.py
+      - name: Check resource collection failure boundaries
+        shell: pwsh
+        run: python -B payload/tests/resource-target.py
