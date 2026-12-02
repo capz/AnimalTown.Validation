@@ -71,6 +71,9 @@ loading pulses contribute extra AVI frames. This guard does not replace B5's
 independent complete 242-packet assembly from the original recording.
 Live screenshots steer the controller only. B5 must independently decode those
 observations from the original recording and join session/sequence/source clocks.
+Each cached camera packet has its own immutable image and original before/after
+cursors in `camera_evidence`. World, eye and target packets carry their separate
+source sequences; they are not described as simultaneous observations.
 Paths in a run report are absolute or relative to that report's directory.
 The collector never sets a resource `passed` field.
 

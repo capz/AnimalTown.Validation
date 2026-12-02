@@ -160,6 +160,34 @@ class CollectorChecks(unittest.TestCase):
         run.sample = lambda *args: {'world': {'sequence': 3, 'session': 7, 'player_x': 1, 'player_z': 2}}
         with self.assertRaises(AssertionError): run.walk({'name': 'wrong-session', 'room': 0, 'x': 1, 'z': 2})
 
+    def test_cached_camera_packets_keep_individual_original_ranges_and_images(self):
+        with tempfile.TemporaryDirectory(prefix='animaltown-resource-camera-check-') as folder:
+            run = object.__new__(target.ResourceRun);run.root = Path(folder);run.last = {};run.sample_id = 0
+            class Inputs:
+                sequence = 0
+                def cursor(self):
+                    self.sequence += 1
+                    return {'presentations': self.sequence, 'vi_frames': self.sequence}
+            run.inputs = Inputs()
+            run.c = {'screenshot': lambda name: (run.root / name).write_bytes(bytes([run.inputs.sequence])), 'rgb': lambda name: b''}
+            def wait(predicate, *unused):
+                for _ in range(3):
+                    result = predicate()
+                    if result: return result
+                self.fail('expected a world acknowledgement')
+            run.wait = wait
+            packets = [{'session': 42, 'sequence': 1, 'kind': 'camera_eye', 'coordinates': [1, 2, 3]},
+                       {'session': 42, 'sequence': 2, 'kind': 'camera_target', 'coordinates': [4, 5, 6]},
+                       {'session': 42, 'sequence': 3, 'kind': 'world', 'flags': 9, 'room': 0}]
+            with patch.object(target, 'live_image', side_effect=packets): ack = run.sample(0)
+            self.assertEqual((ack['camera_eye']['sequence'], ack['camera_target']['sequence'], ack['world']['sequence']), (1, 2, 3))
+            eye, target_camera = [ack['camera_evidence'][kind] for kind in ('camera_eye', 'camera_target')]
+            self.assertLess(eye['recording_after']['presentations'], target_camera['recording_before']['presentations'])
+            self.assertLess(target_camera['recording_after']['presentations'], ack['recording_before']['presentations'])
+            images = [eye['screenshot'], target_camera['screenshot'], ack['screenshot']]
+            self.assertEqual(len({image['file'] for image in images}), 3)
+            for image in images:self.assertEqual(target.sha256(run.root / image['file']), image['sha256'])
+
     def test_finalization_fails_closed_and_never_qualifies_resources(self):
         with tempfile.TemporaryDirectory(prefix='animaltown-resource-target-check-') as folder:
             path, proof = Path(folder) / 'run.json', Path(folder) / 'proof.json'

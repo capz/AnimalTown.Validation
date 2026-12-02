@@ -256,17 +256,24 @@ class ResourceRun:
             self.c['screenshot'](name)
             packet = live_image(self.c['rgb'](name))
             if packet is None: return None
-            self.last[packet['kind']] = packet
-            if packet['kind'] != 'world': return None
+            if packet['kind'] != 'world':
+                self.sample_id += 1
+                preserved = 'resource-camera-' + format(self.sample_id, '06d') + '.png'
+                (self.root / name).replace(self.root / preserved)
+                self.last[packet['kind']] = {'packet': packet, 'recording_before': before,
+                    'recording_after': self.inputs.cursor(), 'screenshot': {'file': preserved, 'sha256': sha256(self.root / preserved)}}
+                return None
             if room is not None and packet['room'] != room: return None
             if fresh is not None and not 0 < (packet['sequence'] - fresh) & 0xffffffff < 0x80000000: return None
             if packet['flags'] & 9 != 9 or packet['flags'] & 64: return None
             cameras = [self.last.get(kind) for kind in ('camera_eye', 'camera_target')]
-            if any(value is None or value['session'] != packet['session'] or (packet['sequence'] - value['sequence']) & 0xffffffff > 16 for value in cameras): return None
+            if any(value is None or value['packet']['session'] != packet['session'] or (packet['sequence'] - value['packet']['sequence']) & 0xffffffff > 16 for value in cameras): return None
             self.sample_id += 1
             preserved = 'resource-ack-' + format(self.sample_id, '06d') + '.png'
             (self.root / name).replace(self.root / preserved)
-            return {'world': packet, 'camera_eye': cameras[0], 'camera_target': cameras[1],
+            return {'world': packet, 'camera_eye': cameras[0]['packet'], 'camera_target': cameras[1]['packet'],
+                    'camera_evidence': {kind: {key: value for key, value in evidence.items() if key != 'packet'}
+                                        for kind, evidence in zip(('camera_eye', 'camera_target'), cameras)},
                     'recording_before': before, 'recording_after': self.inputs.cursor(),
                     'screenshot': {'file': preserved, 'sha256': sha256(self.root / preserved)}}
         return self.wait(observed, 'live scene packet', 180)
