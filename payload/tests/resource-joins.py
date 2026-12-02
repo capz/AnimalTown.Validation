@@ -146,6 +146,19 @@ class JoinChecks(unittest.TestCase):
                 observation['observed_wraps']=wraps;last=at
             with self.assertRaisesRegex(WindowError,'reordered|overlap'):
                 frozen_window(Inputs(root),value,index,changed,qualified,records)
+            changed=copy.deepcopy(value)
+            changed['live'][(999,1,'world')]={'decoded':{},'locations':[changed['locations'][350]]}
+            with self.assertRaisesRegex(WindowError,'live packet'):
+                frozen_window(Inputs(root),changed,index,row,qualified,records)
+            changed=copy.deepcopy(value)
+            changed['frozen'][(999,1)]={'packets':[{'words':packets[0],'location':changed['locations'][350]}]}
+            with self.assertRaisesRegex(WindowError,'another frozen'):
+                frozen_window(Inputs(root),changed,index,row,qualified,records)
+            changed=copy.deepcopy(value)
+            changed['frozen'][identity]['packets']=[packet for packet in changed['frozen'][identity]['packets']
+                                                    if packet['location']!=changed['locations'][350]]
+            with self.assertRaisesRegex(WindowError,'without this exact'):
+                frozen_window(Inputs(root),changed,index,row,qualified,records)
 
     def test_exact_terminal_lag_allows_no_interior_or_extra_tail_gaps(self):
         qualified,_,_,_=FIX.sample();obs=qualified['observations']
@@ -173,6 +186,15 @@ class JoinChecks(unittest.TestCase):
         changed=copy.deepcopy(value)
         changed['live'][(qualified['session'],2,'world')]['decoded']['roster_mask']=3
         with self.assertRaisesRegex(WindowError,'roster'):scene_video(changed,index,window,'online')
+        changed=copy.deepcopy(value)
+        a=changed['live'][(qualified['session'],5,'world')];b=changed['live'][(qualified['session'],6,'world')]
+        a['locations'],b['locations']=b['locations'],a['locations']
+        with self.assertRaisesRegex(WindowError,'reordered'):scene_video(changed,index,window,'online')
+        changed=copy.deepcopy(value)
+        for key,entry in changed['live'].items():
+            if key[1]>=7:entry['locations']=[changed['locations'][key[1]]]
+        changed['live'][(qualified['session'],5,'world')]['locations'].append(changed['locations'][6])
+        with self.assertRaisesRegex(WindowError,'replayed'):scene_video(changed,index,window,'online')
 
 
 if __name__=='__main__':unittest.main()

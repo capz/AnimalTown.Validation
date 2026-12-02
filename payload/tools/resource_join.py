@@ -149,6 +149,12 @@ def frozen_window(inputs, video, index, row, qualified, records):
     begin, end = index.bounds(row['export_cycle_begin'], row['export_cycle_end'])
     require(bounds[0] <= begin < end <= bounds[1] and end - begin >= 500,
             'Original frozen export has insufficient presentation coverage')
+    canonical_ordinals = {index.location(packet['location']) for packet in actual['packets']}
+    require(all(ordinal in canonical_ordinals for ordinal in range(begin+1,end+1)),
+            'Export cycle contains a presentation without this exact canonical frozen identity')
+    require(not any(begin < index.location(location) <= end for entry in video['live'].values() for location in entry['locations']) and
+            not any(begin < index.location(packet['location']) <= end for key,entry in video['frozen'].items() if key != identity for packet in entry['packets']),
+            'Export cycle contains a live packet or another frozen capture identity')
     require(not any(index.inside(location, (begin, end)) for location in video['unrecognized']),
             'Claimed export cycle contains frames without the frozen pixel band')
     observations = row['export_cycle_observations']
@@ -187,6 +193,7 @@ def scene_video(video, index, window, role):
     """
     obs = window['qualified']['observations'];first,last = obs['first_sequence'],obs['last_sequence']
     entries = {}
+    chronology = []
     for (session, sequence, kind), value in video['live'].items():
         if session != window['session']: continue
         locations = [location for location in value['locations'] if index.inside(location, window['video_bounds'])]
@@ -194,6 +201,10 @@ def scene_video(video, index, window, role):
         require(first <= sequence <= last, 'Original live scene lies outside frozen source coverage')
         require(sequence not in entries, 'Original scene sequence has conflicting packet kinds')
         entries[sequence] = value
+        chronology.extend((index.location(location),sequence) for location in locations)
+    chronology.sort()
+    require(all(before[0] < after[0] and before[1] <= after[1] for before,after in zip(chronology,chronology[1:])),
+            'Original live scene presentations were reordered or replayed')
     if not obs['scene_frames']:
         require(not entries, 'Setup video unexpectedly contains game scene packets')
         return {'displayed_scenes': 0, 'terminal_scene_in_frozen_only': False}

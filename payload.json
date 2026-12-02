@@ -969,7 +969,7 @@
     },
     {
       "path": "tests/resource-joins.py",
-      "sha256": "377799ebd80e5275406d9b268fd933e6d4334fb5622965cbbdb67cd874c2946d"
+      "sha256": "4fb76dbcf2801507a1ff59df9e206fc78253caecdcdef41dedadcc286c5c6278"
     },
     {
       "path": "tests/resource-provenance.py",
@@ -1065,7 +1065,7 @@
     },
     {
       "path": "tools/resource_join.py",
-      "sha256": "2d4fd7dfbb9cf3401d86e763775ba26e563a66f29d8557497868def8301c77c3"
+      "sha256": "1e46525375b01f1c69da2ee871034db5206a6896e618b3e2dcec9841f03c31f2"
     },
     {
       "path": "tools/resource_provenance.py",
