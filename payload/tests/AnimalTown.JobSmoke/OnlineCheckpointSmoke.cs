@@ -5,6 +5,10 @@ using AnimalTown.Online;
 
 internal static partial class Program
 {
+    private sealed class NativeSparseSnowChecks:ISparseSnowChecks
+    {
+        public void Check(bool condition,string message)=>Require(condition,message);
+    }
     private static void PrepareOnlineCheckpoint()
     {
         BuildFullCard(0,true);
@@ -53,5 +57,12 @@ internal static partial class Program
             readback.Town.Jobs.Offers[47].Id.IsValid&&readback.Town.Traffic.Winter,
             "streamed online publication and card readback retain maximum Unicode mail, jobs, rewards and winter state");
         Console.WriteLine("Native maximum online return: verified streaming, publication and durable readback passed");
+    }
+    private static void SparseOnlineCheckpointBudget()
+    {
+        // The maximum-card frame must retire before these independent worlds.
+        var assertions=new NativeSparseSnowChecks();
+        for(int pattern=0;pattern<4;pattern++)SparseSnowReturnFixture.Run(new Card(0,true),pattern,assertions);
+        Console.WriteLine("Native sparse snow return: shallow, sparse recovery, odd/even skips, resumed checkpoints, readback and retry passed");
     }
 }
