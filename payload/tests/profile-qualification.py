@@ -84,9 +84,10 @@ class FrozenEvidenceChecks(unittest.TestCase):
             report(records)
 
     def test_live_world_and_camera_acknowledgements(self):
-        value=packet(0x90,0,[0x000f0000|2<<8|7<<10|3<<13,(-2*65536)&0xffffffff,3*65536])
+        value=packet(0x90,0,[0x008f0000|2<<8|7<<10|3<<13,(-2*65536)&0xffffffff,3*65536])
         value[0]=0x4152;value[15]=crc(value[:15]);actual=resource_live_packet(value)
         self.assertEqual((actual['kind'],actual['player_x'],actual['player_z'],actual['local_slot'],actual['roster_mask'],actual['remote_draw_mask']),('world',-2,3,2,7,3))
+        self.assertEqual(actual['flags'],0x8f) # 128: actual visible terrain complete; no inferred readiness.
         for kind,name in ((0x91,'camera_eye'),(0x92,'camera_target')):
             value=packet(kind,0,[1*65536,2*65536,3*65536]);value[0]=0x4152;value[15]=crc(value[:15])
             self.assertEqual(resource_live_packet(value)['coordinates'],[1,2,3]);self.assertEqual(resource_live_packet(value)['kind'],name)
