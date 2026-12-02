@@ -437,11 +437,11 @@
     },
     {
       "path": "tests/AnimalTown.JobSmoke/AnimalTown.JobSmoke.csproj",
-      "sha256": "dc4867637362ec37f0463fb2d280dd1014ebb8227eaea045650e6017dbdf4901"
+      "sha256": "beea6101cf67d7bca9569862d1f3242af1e14c7b1a7ed5b06eb6e1c59d207627"
     },
     {
       "path": "tests/AnimalTown.JobSmoke/OnlineCheckpointSmoke.cs",
-      "sha256": "184c95476d91ee596eecc92e646e6f125ef3fcd31c01c67a05bc30dd33b230d5"
+      "sha256": "deb6f16c9117f6f5ab1a4f2b962f1f9d241736fbd1f2b6c7b4ad24d272ef009c"
     },
     {
       "path": "tests/AnimalTown.JobSmoke/packages.lock.json",
@@ -449,7 +449,7 @@
     },
     {
       "path": "tests/AnimalTown.JobSmoke/Program.cs",
-      "sha256": "865037b0a9da9c10079192e6bf005d53c924d807e4294356c0f0d014ce02785a"
+      "sha256": "5cd430109b5b2af1e585db6e297e34850224fffd30c4ab2ad418ea3baf4f3008"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/AnimalTown.MemoryChecks.csproj",
@@ -481,7 +481,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/AnimalTown.OnlineChecks.csproj",
-      "sha256": "45eb37a07978b74c969a4b3b5cd4f3b0141fec98b0278f9ed194c1e38acfb7c0"
+      "sha256": "464d4bbb445e15ceb0988c3353b740146fc88a35f84f861898611953dad6f283"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/BackendRestartChecks.cs",
@@ -525,7 +525,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/Program.cs",
-      "sha256": "9b41d2f1960be7ee7c0f38194deafc9e961f2d865372ebd632f201408bab42c9"
+      "sha256": "790d0a82f12d63eebe065e00275a125385d00709beab960fd9f383a4cb04fc32"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
@@ -542,6 +542,10 @@
     {
       "path": "tests/AnimalTown.OnlineChecks/ResidentReviewChecks.cs",
       "sha256": "fe4847a4b86c4b842ae748f2bf85254c318147293c607f5e0ad538374b549a6f"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/SparseSnowReturnChecks.cs",
+      "sha256": "41ff37d34eb901aa389834ffa8116e9fc7a0aa7db17eec6befc081504e65ea8e"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1",
@@ -926,6 +930,10 @@
     {
       "path": "tests/server-integration.ps1",
       "sha256": "46e70dfcef39e123baa649437770af142b5095a1d06d1e21fca4a594285113da"
+    },
+    {
+      "path": "tests/SparseSnowReturnFixture.cs",
+      "sha256": "e8abac403f26d3146d07a28d5aee151caf3c1a00c1a22dd0f3b32891943e554c"
     },
     {
       "path": "tests/validation-plan.ps1",
