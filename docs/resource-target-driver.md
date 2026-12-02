@@ -57,6 +57,11 @@ database-clock access expiry. Both guests need 300 seconds remaining before a
 timed segment; replacements are serialized there and preserve actual memberships.
 The idle fixture never replaces a companion inside a measured window. If expiry
 occurs while measuring, the attempt fails rather than concealing a coverage gap.
+The final cold-room return settles the actual dense-view pose within 0.10 units.
+After reconnect or renewal, an explicit `positioning` capture settles and records
+the pose again before static sampling. These retained preparation windows do not
+replace, trim or contribute intervals to the predeclared steady groups. A steady
+capture performs no corrective walk and fails if its starting pose exceeds 0.125.
 
 `resource-run.json` schema 1 records role/profile, predeclared plan, fixture and
 ISO hashes, all native START/event records, actions with original AVI cursors,

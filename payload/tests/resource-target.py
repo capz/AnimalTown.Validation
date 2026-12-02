@@ -188,6 +188,31 @@ class CollectorChecks(unittest.TestCase):
             self.assertEqual(len({image['file'] for image in images}), 3)
             for image in images:self.assertEqual(target.sha256(run.root / image['file']), image['sha256'])
 
+    def test_static_dense_window_never_corrects_a_drifting_pose(self):
+        run = object.__new__(target.ResourceRun);run.position_ready = True
+        run.fixture_data = {'route': [{'name': 'dense-view', 'room': 0, 'x': 1., 'z': 2.}]}
+        run.start_window = lambda *args, **kwargs: setattr(run, 'current', {'waypoint_acks': []})
+        run.sample = lambda *args: {'world': {'player_x': 1.2, 'player_z': 2.}}
+        def forbidden_walk(*args): self.fail('corrective walking cannot occur inside a static sample')
+        run.walk = forbidden_walk
+        with self.assertRaisesRegex(AssertionError, 'drifted'): run.dense('steady-dense-1', 600)
+
+    def test_position_settling_uses_tighter_tolerance_and_actual_later_pose(self):
+        run = object.__new__(target.ResourceRun)
+        goal = {'name': 'dense-view', 'room': 0, 'x': 1., 'z': 2.}
+        run.fixture_data = {'route': [goal]};run.current = {'waypoint_acks': []};run.persist = lambda: None
+        tolerances = [];waits = [];sequence = iter((1, 3))
+        def walk(point, tolerance):
+            self.assertEqual(point, goal);tolerances.append(tolerance)
+            return {'world': {'sequence': next(sequence)}}
+        run.walk = walk;run.inputs = types.SimpleNamespace(wait=waits.append)
+        observed = iter([{'world': {'sequence': 2, 'player_x': 1.2, 'player_z': 2.}},
+                         {'world': {'sequence': 4, 'player_x': 1.05, 'player_z': 2.}}])
+        run.sample = lambda *args: next(observed)
+        run.settle_dense()
+        self.assertEqual(tolerances, [.10, .10]);self.assertEqual(waits, [10, 10])
+        self.assertEqual(run.current['waypoint_acks'][-1]['world']['sequence'], 4)
+
     def test_finalization_fails_closed_and_never_qualifies_resources(self):
         with tempfile.TemporaryDirectory(prefix='animaltown-resource-target-check-') as folder:
             path, proof = Path(folder) / 'run.json', Path(folder) / 'proof.json'

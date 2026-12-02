@@ -151,6 +151,7 @@ class ResourceRun:
         self.sample_id = 0
         self.event_anchors = []
         self.handled_world_exits = 0
+        self.position_ready = False
         self.fixture_data = json.loads((self.prepared / 'fixture.json').read_text())
         self.report = {'schema': 1, 'producer': 'animaltown-resource-target', 'run_id': str(uuid.uuid4()),
                        'role': role, 'profile': profile, 'physical_hardware': False,
@@ -419,6 +420,7 @@ class ResourceRun:
         self.wait(lambda: self.c['runtime_log_text']().count('ANIMALTOWN READY ') > previous_ready,
                   'ordinary loaded world before frozen pixel export', 600)
         self.finish_window(automatic=True)
+        self.position_ready = False
         self.handled_world_exits = self.c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD EXIT')
 
     def credential_remaining(self):
@@ -473,7 +475,7 @@ class ResourceRun:
             return False
         self.wait(complete, 'actual maximum upload, verified download, publication and Ready journal', 1800)
 
-    def walk(self, goal):
+    def walk(self, goal, tolerance=.28):
         before = None
         for _ in range(400):
             ack = self.sample(goal['room'], before)
@@ -482,7 +484,7 @@ class ResourceRun:
                 raise AssertionError('Route acknowledgement belongs to another capture')
             dx, dz = goal['x'] - world['player_x'], goal['z'] - world['player_z']
             distance = math.hypot(dx, dz)
-            if distance <= .28:
+            if distance <= tolerance:
                 ack['goal'] = dict(goal)
                 self.current['waypoint_acks'].append(ack)
                 self.persist()
@@ -504,12 +506,36 @@ class ResourceRun:
                 self.current['waypoint_acks'].append(ack)
                 last_room = goal['room']
             else:
-                self.walk(goal)
+                self.walk(goal, .10 if goal['name'] == 'return-dense-view' else .28)
+        self.settle_dense()
         self.finish_window()
+        self.position_ready = True
+
+    def settle_dense(self):
+        goal = next(point for point in self.fixture_data['route'] if point['name'] == 'dense-view')
+        for _ in range(8):
+            ack = self.walk(goal, .10)
+            self.inputs.wait(10)
+            settled = self.sample(0, ack['world']['sequence'])
+            world = settled['world']
+            if math.hypot(world['player_x'] - goal['x'], world['player_z'] - goal['z']) <= .10:
+                settled['goal'] = dict(goal);self.current['waypoint_acks'].append(settled);self.persist();return
+        raise AssertionError('Actual dense-view pose did not settle before sampling')
+
+    def position_dense(self):
+        self.start_window('positioning')
+        self.settle_dense()
+        self.finish_window()
+        self.position_ready = True
 
     def dense(self, name, intervals=None, *, segment=None, seconds=None):
+        if not self.position_ready: self.position_dense()
         self.start_window(name, **({'segment': segment, 'segment_guest_seconds': seconds} if segment is not None else {}))
-        first = self.walk(next(p for p in self.fixture_data['route'] if p['name'] == 'dense-view'))
+        goal = next(point for point in self.fixture_data['route'] if point['name'] == 'dense-view')
+        first = self.sample(0)
+        if math.hypot(first['world']['player_x'] - goal['x'], first['world']['player_z'] - goal['z']) > .125:
+            raise AssertionError('Actual player pose drifted before the static dense sample')
+        first['goal'] = dict(goal);self.current['waypoint_acks'].append(first)
         beginning, previous = first['world']['sequence'], first['world']['sequence']
         # The window's first cursor precedes the short neutral/X entry. Using
         # its deadline avoids adding the entire entry/ack delay to every fixed
