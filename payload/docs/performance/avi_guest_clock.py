@@ -9,12 +9,13 @@ ordinals so a resource window can be checked against its actual recording.
 from pathlib import Path
 import struct
 class AviGuestClock:
-    def __init__(self,root,track_presentations=False,track_locations=False):
+    def __init__(self,root,track_presentations=False,track_locations=False,paths=None):
         self.root=Path(root);self.state={};self.track_presentations=track_presentations or track_locations;self.presentations=[]
         self.track_locations=track_locations;self.presentation_locations=[];self.file_presentations={}
+        self.paths=None if paths is None else tuple(Path(path) for path in paths)
     def frames(self):
         total=0
-        for path in sorted(self.root.glob('*.avi')):
+        for path in sorted(self.root.glob('*.avi')) if self.paths is None else self.paths:
             offset,count=self.state.get(path,(None,0));size=path.stat().st_size
             with path.open('rb') as f:
                 if offset is None:
