@@ -493,13 +493,13 @@ internal static class ModelResidencyChecks
     private static void StartupChecks(Action<bool,string> check)
     {
         // Reproduce the dense saved-town startup failure with the same physical
-        // admission policy. Five drawable species fit, but loading the unused
-        // sixth after them cannot afford its temporary caller/package copy.
+        // admission policy. Five drawable species fit, but loading an unused
+        // model after them cannot afford its temporary caller/package copy.
         bool DenseStartup(int requiredMask)
         {
             Clock.Timestamp=0;Aram.Reset();var state=State();var doors=new PortalSystem();
             for(int npc=0;npc<5;npc++)state.Town.Residents[npc].Space=state.Space;
-            var memory=new VisualMemoryPressure();var manager=new ModelResidency{Memory=memory};var loaded=new Model?[6];
+            var memory=new VisualMemoryPressure();var manager=new ModelResidency{Memory=memory};var loaded=new Model?[VillagerSpecies.Count];
             const int unit=65536,capacity=VisualMemoryPressure.SafetyBytes+18*unit+8192;
             void Observe()
             {
@@ -514,14 +514,15 @@ internal static class ModelResidencyChecks
                 return false;
             }
             try{
-                for(int progress=0;progress<6;progress++){
+                for(int progress=0;progress<VillagerSpecies.Count;progress++){
                     if(!Checkpoint(progress))return false;
                     int species=ModelStartup.SpeciesAt(state.Species,progress,requiredMask);
+                    check((uint)species<(uint)loaded.Length,"production startup order fits the complete playable fixture storage");
                     Observe();if(!memory.TryReserve(5*unit,Clock.Timestamp,true,out int ticket))return false;
                     loaded[species]=new Model();manager.Register(species,loaded[species]!,Clock.Timestamp);
                     memory.Complete(ticket);
                 }
-                return Checkpoint(6)&&manager.ReadyForSpace(state,doors,state.Space)&&!loaded[5]!.IsResident;
+                return Checkpoint(VillagerSpecies.Count)&&manager.ReadyForSpace(state,doors,state.Space)&&loaded.Skip(5).All(model=>model!=null&&!model.IsResident);
             }finally{manager.Stop();foreach(var model in loaded)model?.Dispose();}
         }
         check(!DenseStartup(0),"numeric startup order reproduces headroom starvation behind five drawable species");

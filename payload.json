@@ -201,7 +201,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ModelResidencyChecks.cs",
-      "sha256": "cb97deb22dff9c8a1ad0704cb64231bf52572332014af991be11ca90688404b2"
+      "sha256": "e011fd411c88e6fdaa2134ec7c4077f3d8966a9d9ed0339dcd92ddc7da340c55"
     },
     {
       "path": "tests/AnimalTown.Checks/ModelResidencyDemandChecks.cs",
