@@ -813,11 +813,11 @@
     },
     {
       "path": "tests/native-jobs.c",
-      "sha256": "89dadc3b4e96ba092b147c307395998bb82951086274d7171b7cc609ed416a52"
+      "sha256": "2dfaef747139fecc5f1a11c51e119c3b8ff6d36aecca5907c7db4d4a30366c6e"
     },
     {
       "path": "tests/native-jobs.py",
-      "sha256": "7eb6bdaaf9d9d4aed8d4a300213bc10450f6fbc155beb5e3f7a52c2f53cc6757"
+      "sha256": "f900cb6352215882836da235f5306e02d048dfb9ba9f2e9f49f36fa86305a1f1"
     },
     {
       "path": "tests/native-launch-arguments.c",

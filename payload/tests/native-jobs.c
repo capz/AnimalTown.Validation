@@ -8,6 +8,12 @@ TownFrameCounters town_frame_counters;
 size_t job_heap_peak;
 int job_report(int stage,DndManagedHeap *heap){
     static clock_t started;clock_t now=clock();dnd_gc_collect(heap,NULL);
+    uint32_t memory[16];
+    if(animaltown_managed_qualification(heap,memory)!=TOWN_QUAL_MANAGED_VALID||memory[0]!=2||
+       memory[2]!=heap->qualification_occupied||memory[3]!=heap->used||memory[4]!=heap->capacity||
+       memory[14]!=heap->qualification_epoch||memory[15]!=heap->qualification_peak){
+        fprintf(stderr,"Native job heap qualification failed at stage %d\n",stage);exit(1);
+    }
     printf("JOB RESOURCE stage=%d heap_peak=%zu heap_after_gc=%zu capacity=%zu host_cpu_ms=%.3f\n",stage,job_heap_peak,heap->used,heap->capacity,started?1000.0*(now-started)/CLOCKS_PER_SEC:0.0);
     started=clock();job_heap_peak=heap->used;return (int)heap->used;
 }

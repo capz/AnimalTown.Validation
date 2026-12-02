@@ -31,8 +31,13 @@ def main():
         include=Path(temporary)/'include';include.mkdir()
         header=(SDK/'include/dnd_managed.h').read_text()
         if header.count('    void *free_list;')!=1:raise AssertionError('Pinned heap layout changed')
-        (include/'dnd_managed.h').write_text(header.replace('    void *free_list;','    void *free_list;\n    void *allocation_tail;'))
-        shutil.copyfile(ROOT/'tools/native-frame-counters.h',include/'native-frame-counters.h')
+        fields=('allocation_tail','qualification_occupied','qualification_peak','qualification_epoch')
+        if any(field in header for field in fields):raise AssertionError('Expected a fresh, unpatched SDK heap layout')
+        # Match the game-owned allocator and qualification reader's layout.
+        (include/'dnd_managed.h').write_text(header.replace('    void *free_list;',
+            '    void *free_list;\n    void *allocation_tail;\n    size_t qualification_occupied;\n    size_t qualification_peak;\n    uint32_t qualification_epoch;'))
+        for name in ('native-frame-counters.h','native-qualification-memory.inc'):
+            shutil.copyfile(ROOT/'tools'/name,include/name)
         runtime=Path(temporary)/'managed_runtime.c'
         code=(SDK/'source/managed_runtime.c').read_text()
         start=code.index('static void rebuild_free_list(DndManagedHeap *heap) {')
