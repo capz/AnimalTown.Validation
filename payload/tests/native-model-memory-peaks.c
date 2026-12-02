@@ -33,7 +33,8 @@ static double maximum_pose_error=.05;
 static unsigned cohort_size=8; /* Current BuildingWorld.Actors, including visitors. */
 static bool initializing_aram;
 static void *host_aram_memory;
-static struct {unsigned package,hash,shared,instance,one,two;} catalog[6];
+enum { playable_species=10 };
+static struct {unsigned package,hash,shared,instance,one,two;} catalog[playable_species];
 static bool has_catalog;
 static void sample(void){
     if(native_bytes>peak_native)peak_native=native_bytes;
@@ -90,14 +91,14 @@ static unsigned char *read_file(const char *path,unsigned *length){
 static unsigned little(const unsigned char *p){return (unsigned)p[0]|(unsigned)p[1]<<8|(unsigned)p[2]<<16|(unsigned)p[3]<<24;}
 static int species(const char *path){
     const char *base=strrchr(path,'/');base=base?base+1:path;
-    static const char *names[]={"fox","bunny","giraffe","cat","hamster","spaniel"};
-    for(int i=0;i<6;i++)if(!strncmp(base,names[i],strlen(names[i]))&&base[strlen(names[i])]=='-')return i;
+    static const char *names[]={"fox","bunny","giraffe","cat","hamster","spaniel","tiger","chihuahua","wolf","horse"};
+    for(int i=0;i<playable_species;i++)if(!strncmp(base,names[i],strlen(names[i]))&&base[strlen(names[i])]=='-')return i;
     assert(!"unknown model catalog species");return -1;
 }
 static void read_catalog(const char *path){
     assert(!has_catalog&&!native_bytes);unsigned length;unsigned char *bytes=read_file(path,&length);
-    assert(length==160&&little(bytes)==0x564d454d&&little(bytes+4)==1&&little(bytes+8)==6&&little(bytes+12)==24);
-    for(unsigned i=0;i<6;i++){
+    assert(length==16+24*playable_species&&little(bytes)==0x564d454d&&little(bytes+4)==1&&little(bytes+8)==playable_species&&little(bytes+12)==24);
+    for(unsigned i=0;i<playable_species;i++){
         const unsigned char *p=bytes+16+i*24;
         catalog[i].package=little(p);catalog[i].hash=little(p+4);catalog[i].shared=little(p+8);
         catalog[i].instance=little(p+12);catalog[i].one=little(p+16);catalog[i].two=little(p+20);

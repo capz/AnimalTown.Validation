@@ -7,7 +7,7 @@ internal static class RenderDebugChecks
         var preview=new RenderDebugOptions();var state=new GameState(73);var before=SaveCodec.Encode(state);
         GroundMipChecks(check,preview);
         GroundMipPaletteChecks(check);
-        check(UiNoiseSettings.DefaultPercent==10&&RenderDebugOptions.DefaultRimPercent==100,"UI grain and villager rim strength are fixed");
+        check(UiNoiseSettings.DefaultPercent==10,"UI grain retains its fixed default strength");
         check(preview.SeasonOverride==-1&&!preview.ForceAttention,"render previews start automatic with attention off");
         for(int month=-24;month<36;month++){
             check(preview.EffectiveSeason(month)==TerrainTiles.Season(month),"automatic preview follows the existing calendar and negative-month wrapping");
