@@ -75,6 +75,7 @@ Check(!requestRetry.TryWait(503,"1",out _),"Only explicit HTTP request throttlin
 Check(requestRetry.TryWait(429,"1",out int wait)&&wait==1000&&requestRetry.TryWait(429,"60",out wait)&&wait==60000&&!requestRetry.TryWait(429,"1",out _),"Each request has at most two bounded retry waits");
 CardAndProjectionChecks.Run(Check);
 OnlineReturnStageChecks.Run(Check);
+SparseSnowReturnChecks.Run(Check);
 ReceiptMergeChecks.Run(Check);
 ResidentMergeChecks.Run(Check);
 foreach(var id in new[]{Guid.Empty,Guid.NewGuid(),Guid.Parse("00112233-4455-6677-8899-aabbccddeeff")})
