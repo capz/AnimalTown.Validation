@@ -1,7 +1,8 @@
-param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly,[string]$DolphinIso='',[switch]$DolphinPrepareOnly)
+param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly,[string]$DolphinIso='',[switch]$DolphinPrepareOnly,[switch]$DolphinResources,[ValidateSet('development','full')][string]$ResourceProfile='development')
 $ErrorActionPreference='Stop'
 if($DolphinIso -and (!$PublicTunnel -or !$env:GITHUB_ACTIONS)){throw 'Public Dolphin qualification requires the independent GitHub runner and -PublicTunnel'}
 if($DolphinPrepareOnly -and ($PublicTunnel -or $DolphinIso)){throw 'Prepare-only validation uses loopback without a public tunnel or console'}
+if($DolphinResources -and (!$DolphinIso -or !$PublicTunnel -or !$env:GITHUB_ACTIONS)){throw 'Matched resource collection requires the actual ISO and independent public runner'}
 & (Join-Path $PSScriptRoot 'AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1')
 Set-Location (Split-Path $PSScriptRoot -Parent)
 dotnet run --project tests/AnimalTown.ServerChecks -c Release -- transport
@@ -89,6 +90,84 @@ function RunOnlineChecks([string]$Origin){
         if(Test-Path -LiteralPath $stderr){Get-Content -LiteralPath $stderr -Tail 80|Write-Host}
         Remove-Item -LiteralPath $requestFile,$ackFile,($requestFile+'.tmp'),($ackFile+'.tmp') -Force -ErrorAction SilentlyContinue
         $env:ANIMALTOWN_TEST_RESTART_REQUEST=$priorRequest;$env:ANIMALTOWN_TEST_RESTART_ACK=$priorAck
+    }
+}
+function RunDolphinResources([string]$Origin){
+    # A new GUID directory retains every prior attempt. Both processes receive
+    # the same ISO, formatted-card template, owner records and public settings.
+    $target='out/resource-dolphin/'+[Guid]::NewGuid().ToString('N')
+    $prepared="$target/prepared";$fixture="$target/fixture"
+    New-Item -ItemType Directory -Path $target|Out-Null
+    $targetAbsolute=[IO.Path]::GetFullPath((Join-Path $serverRoot $target))
+    $parentAbsolute=[IO.Path]::GetFullPath((Join-Path $serverRoot 'out/resource-dolphin'))+[IO.Path]::DirectorySeparatorChar
+    if(!$targetAbsolute.StartsWith($parentAbsolute,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($targetAbsolute) -cnotmatch '^[a-f0-9]{32}$'){throw 'Invalid resource output ownership'}
+    $taskUid=(& id -u).Trim();$taskGid=(& id -g).Trim()
+    docker run --rm --user "${taskUid}:${taskGid}" --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/dolphin_network.py --probe ([Uri]$Origin).DnsSafeHost
+    if($LASTEXITCODE){throw 'Resource target DNS resolver is unreachable'}
+    # The fixture calendar uses today's valid UTC date. The emulator retains
+    # the real certificate clock; the builder refuses non-winter months.
+    $instant=[DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture)
+    dotnet run --project tests/AnimalTown.Checks -c Release -- --resource-fixture $prepared $instant
+    if($LASTEXITCODE){throw 'Matched winter input preparation failed'}
+    $template='out/jobs/template/MemoryCardA.USA.raw'
+    if(!(Test-Path -LiteralPath $template)){
+        docker run --rm --init --shm-size=512m --user "${taskUid}:${taskGid}" --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/iso-smoke.py $DolphinIso out/jobs/template --jobs template --dsp-hle --component-cable
+        if($LASTEXITCODE){throw 'Resource target formatted-card template failed'}
+    }
+    $identity=Get-Content out/version.json -Raw|ConvertFrom-Json
+    $buildReceipt="$target/resource-build.json"
+    @{schema=1;commit=$identity.commit;version=$identity.version;tag=$identity.tag;isoName=[IO.Path]::GetFileName($DolphinIso);isoSha256=(Get-FileHash -LiteralPath $DolphinIso -Algorithm SHA256).Hash.ToLowerInvariant()}|ConvertTo-Json|Set-Content $buildReceipt
+    RestartBackend 'Resource target backend did not become ready'
+    $resourceLaunch=@{FilePath='dotnet';ArgumentList=@('run','--project','tests/AnimalTown.OnlineChecks','-c','Release','--','--dolphin-resource-fixture',$Origin,$prepared,$fixture);PassThru=$true;RedirectStandardOutput="$target/fixture.log";RedirectStandardError="$target/fixture-error.log"}
+    if($IsWindows){$resourceLaunch.WindowStyle='Hidden'}
+    $client=Start-Process @resourceLaunch
+    $resourceFailure=$null
+    try{
+        $deadline=[DateTime]::UtcNow.AddMinutes(3)
+        while(!(Test-Path -LiteralPath "$fixture/status.json")){
+            if($client.HasExited -or [DateTime]::UtcNow -gt $deadline){throw 'Matched private target fixture did not initialize'}
+            Start-Sleep -Milliseconds 250
+        }
+        foreach($role in @('baseline','online')){
+            $emulator="$target/$role";New-Item -ItemType Directory -Path $emulator|Out-Null
+            python3 tools/profile-card-fixture.py $template "$fixture/$role/card" "$emulator/MemoryCardA.USA.raw" --online-target --resource-target
+            if($LASTEXITCODE){throw "Matched $role card materialization failed"}
+            docker run --rm --init --shm-size=512m --user "${taskUid}:${taskGid}" -e GITHUB_ACTIONS=true --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/iso-smoke.py $DolphinIso $emulator --resource-play --resource-role $role --resource-profile $ResourceProfile --resource-fixture $fixture --resource-prepared $prepared --resource-build-receipt $buildReceipt --dsp-hle --component-cable
+            $collectionExitCode=$LASTEXITCODE
+            $proof="$target/$role-card-verification.json"
+            if($role -eq 'baseline'){
+                dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-resource-baseline-verify "$emulator/private-records" "$fixture/$role/card" $proof
+            }else{
+                dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-resource-verify "$emulator/private-records" "$fixture/$role/card" "$fixture/status.json" $proof
+            }
+            $verificationExitCode=$LASTEXITCODE
+            python3 tools/resource-target-smoke.py --finalize "$emulator/resource-run.json" $proof $verificationExitCode
+            $finalizeExitCode=$LASTEXITCODE
+            if($collectionExitCode -or $verificationExitCode -or $finalizeExitCode){throw "Actual $role resource collection or canonical card proof failed"}
+        }
+        # Collection success is deliberately not resource acceptance. The
+        # strict pair verifier must independently decode the original AVIs.
+        @{schema=1;profile=$ResourceProfile;baseline="$target/baseline/resource-run.json";online="$target/online/resource-run.json";qualification_decision='not-evaluated'}|ConvertTo-Json|Set-Content "$target/resource-pair.json"
+        Write-Host "Matched resource collection and independent cards complete: $target; strict resource qualification remains required."
+    }catch{$resourceFailure=$_;throw}
+    finally{
+        $resourceCleanupFailure=$null
+        try{
+            if(Test-Path -LiteralPath $fixture){[IO.File]::WriteAllText((Join-Path $serverRoot "$fixture/stop"),'stop')}
+            if(!$client.HasExited){$client.WaitForExit(10000)|Out-Null}
+            if(!$client.HasExited){Stop-Process -Id $client.Id;throw 'The resource companion fixture did not stop cleanly'}
+            if($client.ExitCode){throw 'The resource companion fixture failed'}
+        }catch{$resourceCleanupFailure=$_}
+        foreach($log in @("$target/fixture.log","$target/fixture-error.log")){if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log -Tail 80|Write-Host}}
+        # Delete only the three named generated private record directories;
+        # original packet logs, videos, actions and failed attempts remain.
+        foreach($relative in @('fixture/baseline/card','fixture/online/card','baseline/private-records','online/private-records','baseline/MemoryCardA.USA.raw','baseline/MemoryCardB.USA.raw','online/MemoryCardA.USA.raw','online/MemoryCardB.USA.raw')){
+            $private=[IO.Path]::GetFullPath((Join-Path $targetAbsolute $relative))
+            if(!$private.StartsWith($targetAbsolute+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Private resource cleanup escaped its owned run'}
+            try{if(Test-Path -LiteralPath $private){Remove-Item -LiteralPath $private -Recurse -Force}}
+            catch{if(!$resourceCleanupFailure){$resourceCleanupFailure=$_}}
+        }
+        if($resourceCleanupFailure){if($resourceFailure){Write-Host 'Resource cleanup failed; the original collection failure is preserved.'}else{throw $resourceCleanupFailure}}
     }
 }
 function RunDolphinTarget([string]$Origin){
@@ -582,7 +661,7 @@ try {
         }finally{Remove-Item -LiteralPath $emptyCaDirectory}
         RunOnlineChecks $origin
         Write-Host 'Public Cloudflare HTTPS/WSS backend qualification passed; this is not GameCube or DOL-015 qualification.'
-        if($DolphinIso){RunDolphinTarget $origin}
+        if($DolphinIso){if($DolphinResources){RunDolphinResources $origin}else{RunDolphinTarget $origin}}
     }
     Write-Host 'Server integration checks passed: authentication, device linking, initial card import, gate admission and reconnect, idempotency, permanent purchases, visitor custody, hosted placement review, and three-client WebSockets.'
 }

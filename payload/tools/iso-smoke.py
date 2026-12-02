@@ -38,6 +38,8 @@ from datetime import datetime, timezone
 
 disc=Path(sys.argv[1]).resolve()
 root=Path(sys.argv[2]).resolve();root.mkdir(parents=True,exist_ok=True)
+if '--resource-play' in sys.argv and any(flag in sys.argv for flag in ('--season','--rtc-rollover','--daylight-clock','--daylight-location','--jobs','--online-play')):
+    raise ValueError('Matched resource runs use the current clock and their dedicated fixture only')
 profile_seconds=int(sys.argv[sys.argv.index('--profile-seconds')+1]) if '--profile-seconds' in sys.argv else 25
 if not 5<=profile_seconds<=300:raise ValueError('Profile duration must be 5..300 seconds per stationary scenario')
 user=root/'user';(user/'Config').mkdir(parents=True,exist_ok=True)
@@ -2895,7 +2897,7 @@ UsePanicHandlers = False
 ''')
 if '--jobs' in sys.argv and (root/'MemoryCardB.USA.raw').is_file():
     config=user/'Config'/'Dolphin.ini';config.write_text(config.read_text().replace('SlotB = 255','SlotB = 1'))
-if '--online-play' in sys.argv:
+if '--online-play' in sys.argv or '--resource-play' in sys.argv:
     if not os.environ.get('GITHUB_ACTIONS'):raise RuntimeError('Public online target qualification runs on the independent CI runner')
     from dolphin_network import online_core_settings
     config=user/'Config'/'Dolphin.ini';config.write_text(config.read_text().replace('SkipIPL = True','SkipIPL = True\n'+online_core_settings()))
@@ -2944,14 +2946,14 @@ DumpCodec = ffv1
 [Hacks]
 EFBToTextureEnable = False
 ''')
-if '--profile' in sys.argv or '--interaction-profile' in sys.argv or '--runtime-profile' in sys.argv or '--terrain-scroll' in sys.argv or '--lighting' in sys.argv or '--actor-shadows' in sys.argv or '--movement-profile' in sys.argv or '--stream-travel' in sys.argv or '--submissions' in sys.argv or '--aram-residency' in sys.argv or '--player-chat' in sys.argv or '--jobs' in sys.argv or '--villager-visuals' in sys.argv or '--online-play' in sys.argv:
+if '--profile' in sys.argv or '--interaction-profile' in sys.argv or '--runtime-profile' in sys.argv or '--terrain-scroll' in sys.argv or '--lighting' in sys.argv or '--actor-shadows' in sys.argv or '--movement-profile' in sys.argv or '--stream-travel' in sys.argv or '--submissions' in sys.argv or '--aram-residency' in sys.argv or '--player-chat' in sys.argv or '--jobs' in sys.argv or '--villager-visuals' in sys.argv or '--online-play' in sys.argv or '--resource-play' in sys.argv:
     config=user/'Config'/'Dolphin.ini'
     config.write_text(config.read_text()+'\n[Movie]\nDumpFrames = True\nDumpFramesSilent = True\n')
     config=user/'Config'/'GFX.ini'
     config.write_text(config.read_text().replace('DumpCodec = ffv1','DumpCodec = ffv1\nDumpEncoder = ffv1\nDumpPixelFormat = bgr0'))
 (user/'Logs').mkdir(exist_ok=True)
 (user/'Config'/'Logger.ini').write_text('[Options]\nWriteToFile = True\nWriteToConsole = True\nVerbosity = 3\n[Logs]\nBOOT = True\nCORE = True\nPOWERPC = True\nOSREPORT = True\nOSREPORT_HLE = True\nDVDINTERFACE = True\n')
-if '--online-play' in sys.argv:
+if '--online-play' in sys.argv or '--resource-play' in sys.argv:
     logger=user/'Config'/'Logger.ini'
     logger.write_text(logger.read_text().replace('Verbosity = 3','Verbosity = 4')+'COMMON = True\nCONSOLE = True\nFRAMEDUMP = True\n')
 xvfb,env=start_display()
@@ -2973,13 +2975,27 @@ with (root/'emulator.log').open('w') as log:
         if '--loading' in sys.argv:
             for n,seconds in enumerate((1,1,2,4,8,12,17)):
                 time.sleep(seconds);screenshot(f'loading-{n}.png')
-        elif any(flag in sys.argv for flag in ('--online-play','--villager-visuals','--jobs','--online-review','--aram-residency','--title-logo','--terrain-materials','--save-cards','--save-and-quit','--daylight-clock','--daylight-location','--player-chat')):wait_title()
+        elif any(flag in sys.argv for flag in ('--resource-play','--online-play','--villager-visuals','--jobs','--online-review','--aram-residency','--title-logo','--terrain-materials','--save-cards','--save-and-quit','--daylight-clock','--daylight-location','--player-chat')):wait_title()
         else:time.sleep(45)
         if p.poll() is not None:
             raise RuntimeError(f'Dolphin exited during boot ({p.returncode}); see {root / "emulator.log"}')
         screenshot('screen.png')
         if any(flag in sys.argv for flag in ('--title-menu','--title-load','--title-config','--title-update','--title-options','--title-options-load','--title-options-unsupported')):wait_title()
-        if '--online-play' in sys.argv:
+        if '--resource-play' in sys.argv:
+            import importlib.util
+            resource_spec=importlib.util.spec_from_file_location('resource_target_smoke',str(Path(__file__).with_name('resource-target-smoke.py')))
+            resource_module=importlib.util.module_from_spec(resource_spec);resource_spec.loader.exec_module(resource_module)
+            resource_error=None
+            try:resource_module.run(globals())
+            except BaseException as error:resource_error=error;raise
+            finally:
+                resource_shutdown=stop_dolphin(p,timeout_seconds=30)
+                if (root/'resource-run.json').is_file():
+                    try:resource_module.finish(globals(),resource_shutdown)
+                    except Exception as error:
+                        if resource_error is None:raise
+                        print('Resource completion failed: '+type(error).__name__,flush=True)
+        elif '--online-play' in sys.argv:
             import importlib.util
             online_spec=importlib.util.spec_from_file_location('online_play_smoke',str(Path(__file__).with_name('online-play-smoke.py')))
             online_module=importlib.util.module_from_spec(online_spec);online_spec.loader.exec_module(online_module)

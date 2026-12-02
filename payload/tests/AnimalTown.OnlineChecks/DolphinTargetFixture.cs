@@ -9,9 +9,9 @@ using Npgsql;
 
 // Disposable accounts and private card inputs for the real PPC client. Only
 // redacted observations/captures leave CI; tokens and raw cards never ship.
-static class DolphinTargetFixture
+static partial class DolphinTargetFixture
 {
-    sealed class Disk:ISaveStorage
+    internal sealed class Disk:ISaveStorage
     {
         internal readonly Dictionary<string,byte[]> Files=[];
         public byte[] Read(string name)=>Files.TryGetValue(name,out var b)?(byte[])b.Clone():throw new FileNotFoundException();
