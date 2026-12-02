@@ -1,4 +1,4 @@
-/* Run the production shadow/rim hooks against a recording GX transport, then
+/* Run the production shadow/lighting hooks against a recording GX transport, then
  * interpret their alpha commands with GX's independent signed-D/byte-A/B/C
  * rules. CPU coverage-cache checks alone cannot observe these GPU commands. */
 #include <stdbool.h>
@@ -127,9 +127,6 @@ static void GX_SetNumTexGens(int count){assert(count>=3&&count<=7);texgens=count
 static void GX_SetTexCoordGen(int coord,int type,int source,int matrix){
     (void)type;(void)matrix;if(coord==GX_TEXCOORD2)packed_texgen_source=source;
 }
-static void GX_SetTexCoordGen2(int coord,int type,int source,int matrix,int normalize,int post){
-    (void)coord;(void)type;(void)source;(void)matrix;(void)normalize;(void)post;
-}
 static void GX_SetTexCoordScaleManually(int coord,int manual,int s,int t){(void)coord;(void)manual;(void)s;(void)t;}
 static void GX_SetTexCoordBias(int coord,int s,int t){(void)coord;(void)s;(void)t;}
 static void GX_LoadTexMtxImm(Mtx matrix,int slot,int type){
@@ -188,11 +185,6 @@ const uint8_t *animaltown_shadows_page(float x,float z,float *origin){
     origin[3]=(float)shadow_page_side;origin[4]=shadow_page_side==SU_SIDE?8:(SU_TERRAIN_HEIGHT-2)/SU_TERRAIN_TEXELS_PER_METRE;origin[5]=shadow_page_side==SU_SIDE?SU_SIDE:SU_TERRAIN_HEIGHT;return shadow_page_missing?NULL:pixels;
 }
 #include "../tools/native-shadow-union-gx.inc"
-static void *batch_model,*batch_material;
-static bool model_batch_vertex_ready;
-#define DND_MODEL_GX_TEST
-#include "../tools/native-rim.inc"
-#undef DND_MODEL_GX_TEST
 
 enum { GX_LIGHT6=64,GX_LIGHT7=128,GX_COLOR1A1=5,GX_COLOR1=1,GX_ALPHA1=3,
        GX_ENABLE=1,GX_DISABLE=0,GX_SRC_REG=0,GX_SRC_VTX=1,GX_LIGHTNULL=0,GX_DF_CLAMP=2,GX_DF_NONE=0,GX_AF_SPOT=2,GX_AF_NONE=0 };
@@ -590,16 +582,15 @@ static void native_shadow_combiner_checks(void){
     assert(tev_orders[5].map==GX_TEXMAP6&&tev_orders[5].coord==GX_TEXCOORD6);
     animaltown_mip_radius=0;path_test_ready=0;material.secondary=NULL;material.effect=&effect;
     shadow_test_mode=3;bindings=1;
-    assert(animaltown_rim_enable(100));
-    town_rim_apply(normal,&effect,false,&bindings);
-    assert(alpha_command_count==3&&bindings==2);verify_alpha_footer(2);
     // A water effect keeps its own constants; tint takes the first free slot.
+    int model_texture_loads=texture_loads;
     environment_test_rgb=0xff9860;effect.uniforms=2;
     GXColor original=konst_colors[1];town_environment_apply(&effect,2);
     assert(alpha_command_count==3&&konst_colors[2].r==255&&konst_colors[2].g==152&&konst_colors[2].b==96);
     assert(!memcmp(&original,&konst_colors[1],sizeof(original)));verify_alpha_footer(2);
     effect.stages[1].dest=128;town_environment_apply(&effect,2);
     assert(alpha_command_count==4);verify_alpha_footer(2);
+    assert(texture_loads==model_texture_loads); // No view-angle lookup texture.
     environment_test_rgb=0xffffff;
     /* Scope/day gates, nearest-source ranking, eye-space transforms and
      * hardware attenuation are independent of static ground coverage. */
@@ -620,12 +611,13 @@ static void native_shadow_combiner_checks(void){
     town_point_channels(GX_SRC_VTX,(GXColor){255,255,255,255});assert(point_channels==2&&point_material_source==GX_SRC_VTX);
     town_point_tev(1,4);assert(alpha_command_count==5);verify_alpha_footer(4);
     town_point_tev(0,4);verify_alpha_footer(4);
+    assert(texture_loads==model_texture_loads);
     /* A point can move through the field without changing any light texels. */
     point_test_data[2]=6;town_points_prepare(normal,view);assert(recorded_points[0].color.r==210);
     point_test_scope=0;town_points_prepare(normal,view);town_point_channels(GX_SRC_REG,(GXColor){0,0,0,0});assert(point_channels==1);
     int previous=alpha_command_count;town_point_tev(1,7);assert(alpha_command_count==previous);
     puts("Shadow GX: four stages, one IA4 binding, two packed sample orders and one outdoor konst-alpha write");
-    puts("Shadow/rim GX: signed-wide alpha, low-byte wrap and exact sea cutout survive appended stages");
+    puts("Shadow/lighting GX: signed-wide alpha, low-byte wrap and exact sea cutout survive appended stages");
     puts("Model lights GX: scope/day gates, nearest two, view transform, diffuse attenuation and alpha preservation passed");
     water_shadow_color_checks();
     shallow_water_shadow_checks();

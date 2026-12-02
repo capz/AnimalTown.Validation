@@ -205,7 +205,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ModelResidencyChecks.cs",
-      "sha256": "41db71ca4d79d29c13f63416ffa3ceb23d5d303c74e127b5635ca0a265fc94a9"
+      "sha256": "cb97deb22dff9c8a1ad0704cb64231bf52572332014af991be11ca90688404b2"
     },
     {
       "path": "tests/AnimalTown.Checks/ModelResidencyDemandChecks.cs",
@@ -217,7 +217,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/OnboardingChecks.cs",
-      "sha256": "1eeeb59cb4cd4483c33bb6e70609b3cd1086896dd7105e1bf79ec58173bab38c"
+      "sha256": "b5714d7a50f29ad3e74694759aaec8bf67cbc5b002e28a8903bcfc8e0e1ff5e8"
     },
     {
       "path": "tests/AnimalTown.Checks/OnlineCredentialChecks.cs",
@@ -273,7 +273,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/RenderDebugChecks.cs",
-      "sha256": "38ace672e1cbe20d65f67a66ea26f8f2db23299febe2c857e30bd1de55c4bbff"
+      "sha256": "041c651d4ed8bceeaada73c3be7ca39c5b0810cc5fbf42f4f87e8a797c672a99"
     },
     {
       "path": "tests/AnimalTown.Checks/ResourceFixtureChecks.cs",
@@ -765,7 +765,7 @@
     },
     {
       "path": "tests/frame-profile-streaming.py",
-      "sha256": "836389bd6e0d414d898b0bc6a96bdbe3546e0e40ea65c4abe18d14d433f73cd5"
+      "sha256": "2f42a7299fc1bd1f107a37f9aeda28e5738a9db709376fad9126782f484607f6"
     },
     {
       "path": "tests/JobMaximumFixture.cs",
@@ -849,7 +849,7 @@
     },
     {
       "path": "tests/native-model-memory-peaks.c",
-      "sha256": "7a9c00f895c9055d43a7e3f252f098c7f7db30714ae856a579e575f7727145f5"
+      "sha256": "1710472f4214ffcf2a191e2ec501834c5cc9af43b2f44243125079e9c1dd837e"
     },
     {
       "path": "tests/native-model-winding.c",
@@ -892,16 +892,12 @@
       "sha256": "486368ffbf2a7301841972fd1fc1e5bb69ff469681b43dfd11b35a4e0a19cc3c"
     },
     {
-      "path": "tests/native-rim-policy.c",
-      "sha256": "c504b48684bfa0953efce5136d5f9766ce9ea47790fbba6c95b88a083d9ae2b8"
-    },
-    {
       "path": "tests/native-shadow-cloud-reuse.inc",
       "sha256": "6bec9ded9e4a65c81b17e7c05c542c85cdd84e701e2d48d82e0554531220566e"
     },
     {
       "path": "tests/native-shadow-combiner.inc",
-      "sha256": "5c8f4af022b10ec5a21165d70dab3cb5a1db3c58b4776130b3c038dc66c0e74e"
+      "sha256": "dd66561cd17515250685ab8325762af13859b08151724e7c68473ee1bcfd70e0"
     },
     {
       "path": "tests/native-shadow-lifecycle.c",
@@ -965,7 +961,7 @@
     },
     {
       "path": "tests/release-publish.ps1",
-      "sha256": "87284050b3448d34f20f4ba893180df16ee5c507e0b721d560dd743b68bb1d2e"
+      "sha256": "1cac392b84724bfc09297875128cb630301794e4e6ddf466601a788160e6a290"
     },
     {
       "path": "tests/residency-trace-sdk/ogc/system.h",
@@ -1041,11 +1037,11 @@
     },
     {
       "path": "tools/iso-smoke.py",
-      "sha256": "2d37f4ace79737a72def43fc120508cada9821a9fa4f9ad97bd6f7f1eed23c19"
+      "sha256": "ad78270c1780c04d2517092af55e43510ecb3e22966f7fe3129df599fd274631"
     },
     {
       "path": "tools/jobs_smoke.py",
-      "sha256": "97a53d3c9bc392744bd85d30e4a1678c130bc7180f43d7ad2e6262992eedfc98"
+      "sha256": "14b003f4e8700433a8837945dedb868e34e524d236a557aeb3fe7f4a59ad7478"
     },
     {
       "path": "tools/online-play-smoke.py",
@@ -1054,6 +1050,10 @@
     {
       "path": "tools/online-review-smoke.py",
       "sha256": "55c72cb20132a17aa2b7b48e34c0c7fdf2a96b81f74c94d1c6fd2ccb21f81f42"
+    },
+    {
+      "path": "tools/path-study.py",
+      "sha256": "d4c1d05bdb099bbd8d8fa07916bc2e262f8e73465743992a03a5d98e71a7513a"
     },
     {
       "path": "tools/profile_wire.py",

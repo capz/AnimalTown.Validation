@@ -12,7 +12,7 @@ ast.parse(Path('tools/iso-smoke.py').read_text())
 menu_source=ast.parse(Path('tools/iso-smoke.py').read_text())
 menu_namespace={'Path':Path,'__file__':str(Path('tools/iso-smoke.py').resolve())}
 exec(compile(ast.Module(body=[node for node in menu_source.body if isinstance(node,ast.FunctionDef) and node.name in ('testing_menu_options','testing_menu_count','testing_menu_row','villager_appearance_models')],type_ignores=[]),'<debug navigation contract>','exec'),menu_namespace)
-assert menu_namespace['villager_appearance_models']()[-4:]==['panda','pig','axolotl','foxjacket']
+assert menu_namespace['villager_appearance_models']()[-4:]==['tiger','chihuahua','wolf','horse']
 assert menu_namespace['testing_menu_count']()==22
 assert menu_namespace['testing_menu_row']('VillagerVisualOption')==menu_namespace['testing_menu_row'](44)==21
 assert menu_namespace['testing_menu_row']('ProfilingModeOption')==menu_namespace['testing_menu_row'](41)==19
@@ -22,6 +22,86 @@ for removed in ('WarmTerrainOption','SmoothSnowOption',40,30,33,43,12,13):
     try:menu_namespace['testing_menu_row'](removed)
     except AssertionError:pass
     else:raise AssertionError('A retired debug control was still navigable')
+
+# Execute the real capture helpers: loading may drop the first read-only input
+# edge, and an older valid trace must never satisfy the current request.
+from types import SimpleNamespace
+import re
+visuals=next(n for n in menu_source.body if isinstance(n,ast.FunctionDef) and n.name=='villager_visuals')
+view_helpers=[n for n in visuals.body if isinstance(n,ast.FunctionDef) and n.name in ('marker','neutral','view')]
+for missing in (False,True):
+    elapsed=[0.0];writes=[];shots=[];requests=[]
+    trace=['ANIMALTOWN JOB VIEW world 0 1024 2048\nANIMALTOWN JOB VIEW END\n']
+    def request_view(button):
+        assert button=='Y';requests.append(button)
+        if not missing and len(requests)==2:
+            trace.append('ANIMALTOWN JOB VIEW world 0 3072 4096\nANIMALTOWN JOB VIEW END\n')
+    def sleep_view(seconds):elapsed[0]+=seconds
+    scope={'re':re,'time':SimpleNamespace(monotonic=lambda:elapsed[0],sleep=sleep_view),
+           'p':SimpleNamespace(poll=lambda:None),'check_runtime_failure':lambda:None,
+           'runtime_log_text':lambda:''.join(trace),'screenshot':shots.append,
+           'os':SimpleNamespace(write=lambda controller,data:writes.append(data)),'controller':1,'tap':request_view}
+    exec(compile(ast.Module(view_helpers,type_ignores=[]),'<actual visual capture acknowledgement>','exec'),scope)
+    try:result=scope['view']()
+    except AssertionError:
+        assert missing and 120<=elapsed[0]<121 and shots==['visuals-timeout.png']
+    else:
+        assert not missing and result=={'room':0,'x':3.0,'z':4.0} and len(requests)==2 and not shots
+    assert b'RELEASE Y\n' in writes[0] and b'RELEASE Y\n' in writes[-1]
+print('Visual capture trace: dropped input retry, fresh-log acknowledgement, neutral controls and bounded timeout passed')
+
+# The old full-speed return oscillated across the 12cm window. Exercise the
+# production steering policy with quantized sticks, SDK deadzones and delayed
+# neutral input, including both sides and diagonal capture approaches.
+import math
+steering={}
+exec(compile(ast.Module([n for n in menu_source.body if isinstance(n,ast.FunctionDef) and n.name in ('villager_return_strength','villager_return_pulse')],type_ignores=[]),'<actual capture steering>','exec'),steering)
+for raw_maximum in (80,100,127):
+    for lag in range(9):
+        for initial in ((.121,0),(-.17,0),(.38,0),(0,-.8),(.42,.42),(1.9,-.2),(2.6,0),(-4.1,.8)):
+            current=dict(zip(('x','z'),initial));origin={'x':0,'z':0};previous=None;fine=False;strength=.35
+            for attempt in range(40):
+                if math.hypot(current['x'],current['z'])<=.12:break
+                if previous is not None and fine:strength=steering['villager_return_strength'](strength,previous,current,origin)
+                x,y,frames,running=steering['villager_return_pulse'](-current['x'],-current['z'],strength)
+                assert 0<=x<=1 and 0<=y<=1 and 1<=frames<=15
+                raw_x=round((x-.5)*2*raw_maximum)/80;raw_z=round((.5-y)*2*raw_maximum)/80
+                length=math.hypot(raw_x,raw_z);magnitude=max(0,(min(1,length)-.15)/.85)
+                previous=current;fine=not running
+                count=math.ceil(frames/2)+lag
+                scale=(.16 if running else .085)*1.05*count*magnitude/length if magnitude>=.18 else 0
+                current={'x':round((current['x']+raw_x*scale)*1024)/1024,'z':round((current['z']+raw_z*scale)*1024)/1024}
+            else:raise AssertionError(('Capture steering failed to settle',raw_maximum,lag,initial,current))
+print('Visual capture steering: strict 12cm return, quantized gates/deadzones and delayed input convergence passed')
+
+# Exercise the production creation selector with a dropped page-load edge.
+# Observed choices, rather than a guessed number of key presses, must control
+# the final saved appearance. Both wrap directions retain the ten-item catalog.
+selection_node=next(n for n in menu_source.body if isinstance(n,ast.FunctionDef) and n.name=='select_onboarding_species')
+for initial,target,drop_first in ((9,6,True),(9,0,False),(0,9,False),(0,6,False),(7,7,False)):
+    elapsed=[0.0];current=[initial];buttons=[]
+    trace=[f'ANIMALTOWN SETUP LOOK {initial} fixture\n']
+    def select_tap(button):
+        buttons.append(button);elapsed[0]+=1
+        if drop_first and len(buttons)==1:return
+        current[0]=(current[0]+(1 if button=='D_RIGHT' else -1))%10
+        trace.append(f'ANIMALTOWN SETUP LOOK {current[0]} fixture\n')
+    scope={'Path':Path,'__file__':str(Path('tools/iso-smoke.py').resolve()),
+           'time':SimpleNamespace(monotonic=lambda:elapsed[0],sleep=lambda seconds:elapsed.__setitem__(0,elapsed[0]+seconds)),
+           'p':SimpleNamespace(poll=lambda:None),'check_runtime_failure':lambda:None,'runtime_log_text':lambda:''.join(trace)}
+    exec(compile(ast.Module([selection_node],type_ignores=[]),'<actual acknowledged creation selection>','exec'),scope)
+    scope['select_onboarding_species'](target,select_tap)
+    assert current[0]==target
+    if drop_first:assert buttons==['D_LEFT']*4
+    if (initial,target)==(9,0):assert buttons==['D_RIGHT']
+    if (initial,target)==(0,9):assert buttons==['D_LEFT']
+    if initial==target:assert not buttons
+elapsed=[0.0];scope['time']=SimpleNamespace(monotonic=lambda:elapsed[0],sleep=lambda seconds:elapsed.__setitem__(0,elapsed[0]+seconds))
+scope['runtime_log_text']=lambda:'ANIMALTOWN SETUP LOOK 9 fixture\n'
+try:scope['select_onboarding_species'](6,lambda button:elapsed.__setitem__(0,elapsed[0]+1))
+except AssertionError:assert 120<=elapsed[0]<122
+else:raise AssertionError('Creation accepted an unacknowledged selection')
+print('Creation selection: dropped input retry, actual saved choice, both page wraps and bounded failure passed')
 
 # Old capture commands may retain --warm-terrain, but automatic prefetch must
 # not cause a title-menu detour, config write or extra controller input.
@@ -529,6 +609,7 @@ population_marker='ANIMALTOWN MODEL POPULATION mask 3 actors 2\n'
 ready='ANIMALTOWN READY version native bytes 123\n'
 population=model_population(boot+population_marker+ready,0)
 assert population['species']==[0,1] and population['actors']==2
+assert model_population(boot+'ANIMALTOWN MODEL POPULATION mask 513 actors 2\n'+ready,9)['species']==[0,9]
 model_cold='ANIMALTOWN MODEL COLD 1 aram bytes 4096 native budget bytes 64 max advance us 838\n'
 model_warm='ANIMALTOWN MODEL WARM 1 aram bytes 4096 max advance us 838 readiness waits 0 portal wait ticks 0\n'
 cycled=boot+model_cold+model_warm+model_cold

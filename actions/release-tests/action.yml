@@ -122,12 +122,13 @@ runs:
         assert lod['eligibilityEnforced'], 'Candidate used an exploratory LOD cook instead of the release gate'
         assert {row['species'] for row in lod['models']}==species, 'Missing cooked LOD evidence'
         assert all(row['report']['Triangles']<=row['report']['SourceTriangles']*(1-lod['minimumTriangleReduction']) for row in lod['models'] if row['runtimeEligible']), 'An enabled geometric LOD missed its measured useful-reduction gate'
-        assert {row['species'] for row in memory['model']}==species, 'Missing startup admission bounds'
+        playable=species|{'tiger','chihuahua','wolf','horse'}
+        assert {row['species'] for row in memory['model']}==playable, 'Missing startup admission bounds'
         poses=[row for row in native if row['kind']=='animatedCorrespondence']
         assert len(poses)==6, 'Missing native pose correspondence checks'
         assert all(row['animatedMaximumNormalizedError']<=row['maximumAllowedNormalizedError']+1e-6 for row in poses), 'LOD animation exceeded its sampled error budget'
-        assert len([row for row in native if row['kind']=='selectedStartup'])==6, 'Missing selected-player startup allocation checks'
-        assert (root/'disc/villager-memory.bin').stat().st_size==160, 'Unexpected startup memory catalog'
+        assert len([row for row in native if row['kind']=='selectedStartup'])==len(playable), 'Missing selected-player startup allocation checks'
+        assert (root/'disc/villager-memory.bin').stat().st_size==16+24*len(playable), 'Unexpected startup memory catalog'
         PY
     - name: Keep visual residency validation diagnostics
       if: always() && steps.candidate.outcome == 'success'
@@ -202,7 +203,7 @@ runs:
       shell: bash
       run: |
         mkdir -p out/villager-visuals
-        timeout --kill-after=30s 25m docker run --rm --init --shm-size=512m --user "$(id -u):$(id -g)" \
+        timeout --kill-after=30s 35m docker run --rm --init --shm-size=512m --user "$(id -u):$(id -g)" \
           --mount "type=bind,src=$PWD,dst=/work" -w /work \
           animaltown-dolphin-test python3 tools/iso-smoke.py \
           "out/AnimalTown-$BUILD_VERSION.nkit.iso" out/villager-visuals --villager-visuals
@@ -317,7 +318,7 @@ runs:
         docker run --rm --init --shm-size=512m --user "$(id -u):$(id -g)" \
           --mount "type=bind,src=$PWD,dst=/work" -w /work \
           animaltown-dolphin-test python3 tools/iso-smoke.py \
-          "out/AnimalTown-$BUILD_VERSION.nkit.iso" out/save-and-quit --save-and-quit
+          "out/AnimalTown-$BUILD_VERSION.nkit.iso" out/save-and-quit --save-and-quit --season winter
         SCENARIO
     - name: Keep Save & Quit diagnostics
       if: always() && steps.dolphin.outcome == 'success' && steps.selection.outputs.save_quit == 'true'
