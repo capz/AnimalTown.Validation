@@ -426,8 +426,8 @@ internal static class ModelResidencyChecks
             "alternating pre-draw and focused draw demand keeps saved-camera species cold and preserves terrain-cache headroom");
         check(state.X==x&&state.Z==z,"both residency opportunities leave saved player coordinates unchanged");
         manager.RequireForView(state,doors,Clock.Timestamp,1,true);
-        for(int i=0;i<5&&!manager.AllReady;i++){Pump(manager);Drain(manager);}
-        check(manager.AllReady&&manager.Restores==4,"explicit UV inspection still restores and pins the complete shared model set");
+        for(int i=0;i<5&&models.Any(model=>!model.IsResident);i++){Pump(manager);Drain(manager);}
+        check(models.All(model=>model.IsResident)&&manager.Restores==4,"explicit UV inspection still restores and pins the complete registered fixture cohort");
         manager.RequireForView(state,doors,Clock.Timestamp,0);
         check(manager.Required(2)&&!manager.Required(1),"leaving water inspection resumes demand from the saved player camera");
         manager.Stop();
@@ -530,10 +530,10 @@ internal static class ModelResidencyChecks
         // Exercise every profile species, including spaniel which was formerly
         // last in the loader. The same production order/factory reserves one
         // player before any later model is admitted, without a second late copy.
-        for(int selected=0;selected<6;selected++){
+        for(int selected=0;selected<VillagerSpecies.Count;selected++){
             Clock.Timestamp=0;Aram.Reset();var state=State();state.Species=selected;var doors=new PortalSystem();var manager=new ModelResidency();
-            var cohort=new Model[6];var seen=new bool[6];ModelInstance? player=null;
-            for(int progress=0;progress<6;progress++){
+            var cohort=new Model[VillagerSpecies.Count];var seen=new bool[VillagerSpecies.Count];ModelInstance? player=null;
+            for(int progress=0;progress<VillagerSpecies.Count;progress++){
                 FinishStartup(manager,state,doors,progress);
                 int species=ModelStartup.SpeciesAt(selected,progress);
                 check(!seen[species]&&(progress!=0||species==selected),"selected species loads first and each shared species loads once");seen[species]=true;
@@ -543,12 +543,12 @@ internal static class ModelResidencyChecks
                 var reserved=ModelStartup.ReservePlayer(selected,species,model);if(reserved!=null)player=reserved;
                 if(progress==0)check(player!=null&&player.Budget==512*1024&&!manager.AllReady,"player reservation does not wait for the unregistered cohort");
             }
-            FinishStartup(manager,state,doors,6);
+            FinishStartup(manager,state,doors,VillagerSpecies.Count);
             check(player!=null&&cohort[selected].InstanceCreations==2&&cohort.Where((_,i)=>i!=selected).All(x=>x.InstanceCreations==1),
-                "startup creates exactly seven instances and never repeats final player allocation");
+                "startup creates one instance per fixture cohort plus the reserved player without repeating its allocation");
             check(cohort[selected].RetentionCalls==1&&!cohort[selected].SupportsAramResidency&&cohort.Where((_,i)=>i!=selected).All(x=>x.RetentionCalls==0&&x.SupportsAramResidency),
                 "only the permanently pinned selected shared species is compacted before its instances");
-            check(cohort[selected].IsResident&&cohort.Where((_,i)=>i!=selected).All(x=>!x.IsResident)&&manager.Demotions==5,
+            check(cohort[selected].IsResident&&cohort.Where((_,i)=>i!=selected).All(x=>!x.IsResident)&&manager.Demotions==VillagerSpecies.Count-1,
                 "startup protects the selected shared model while reclaiming every genuinely unused species");
             check(Clock.Timestamp<ModelResidency.WarmGraceUs&&manager.ReadyForSpace(state,doors,state.Space),"startup bypasses dwell without exposing a cold drawable actor");
             manager.Require(state,doors,Clock.Timestamp);Pump(manager);
