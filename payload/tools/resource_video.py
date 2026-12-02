@@ -12,22 +12,29 @@ from profile_wire import QualificationAssembler,QualificationError,resource_live
 from resource_windows import WindowError,require
 
 FRAME_BYTES=640*480*3
+BAND_TOP=368
+BAND_BYTES=640*16*3
 
 
 def telemetry_band(frame):
-    require(len(frame)==FRAME_BYTES,'Recording is not a complete 640x480 RGB frame')
+    require(len(frame) in (FRAME_BYTES,BAND_BYTES),'Recording is not a complete RGB frame or telemetry band')
+    first_row=370 if len(frame)==FRAME_BYTES else 370-BAND_TOP
     words=[0]*16
     for bit in range(256):
-        at=((370+bit//64*4)*640+bit%64*10+5)*3
+        at=((first_row+bit//64*4)*640+bit%64*10+5)*3
         if frame[at]>128:words[bit//16]|=1<<(bit%16)
     return words
 
 
-def rgb_frames(path,*,timeout_seconds=600,decoder='ffmpeg'):
+def rgb_frames(path,*,timeout_seconds=600,decoder='ffmpeg',telemetry_only=False):
     """Bound the decoder and its pipe reads, including a stalled child."""
     require(timeout_seconds>0,'Video decoder deadline is invalid')
+    # Decode every original presentation. Only the pixel band used by the wire
+    # crosses the pipe; no frame selection or timing conversion is performed.
+    frame_bytes=BAND_BYTES if telemetry_only else FRAME_BYTES
+    filters='scale=640:480:flags=neighbor'+(',crop=640:16:0:368' if telemetry_only else '')
     command=[decoder,'-nostdin','-v','error','-threads','1','-i',str(path),'-map','0:v:0',
-             '-vf','scale=640:480:flags=neighbor','-fps_mode','passthrough',
+             '-vf',filters,'-fps_mode','passthrough',
              '-pix_fmt','rgb24','-f','rawvideo','-']
     with tempfile.TemporaryFile() as errors:
         process=subprocess.Popen(command,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=errors)
@@ -38,12 +45,12 @@ def rgb_frames(path,*,timeout_seconds=600,decoder='ffmpeg'):
             while True:
                 require(time.monotonic()<deadline,'Original video decoder exceeded its deadline')
                 try:block=os.read(process.stdout.fileno(),1024*1024)
-                except BlockingIOError:time.sleep(.01);continue
+                except BlockingIOError:time.sleep(.001);continue
                 except InterruptedError:continue
                 if not block:break
                 pending.extend(block)
-                while len(pending)>=FRAME_BYTES:
-                    frame=bytes(pending[:FRAME_BYTES]);del pending[:FRAME_BYTES];yield frame
+                while len(pending)>=frame_bytes:
+                    frame=bytes(pending[:frame_bytes]);del pending[:frame_bytes];yield frame
             require(not pending,'Original video ended with a partial decoded frame')
             try:status=process.wait(timeout=min(5,max(.01,deadline-time.monotonic())))
             except subprocess.TimeoutExpired as error:raise WindowError('Video decoder did not finish') from error
@@ -79,7 +86,7 @@ def video_packets(inputs,recordings):
     frozen={};live={};invalid=[];unrecognized=[];decoded_count=0
     for path in paths:
         available=locations[path.name];count=0
-        for frame in rgb_frames(path):
+        for frame in rgb_frames(path,telemetry_only=True):
             decoded_count+=1;require(decoded_count<=1000000,'Excessive original video frame count')
             require(count<len(available),'Decoder created frames absent from the original AVI chunks')
             location=available[count];count+=1

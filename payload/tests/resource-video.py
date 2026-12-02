@@ -11,7 +11,7 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from profile_wire import crc
 from resource_provenance import Inputs
-from resource_video import FRAME_BYTES,telemetry_band,video_packets,rgb_frames
+from resource_video import FRAME_BYTES,BAND_TOP,BAND_BYTES,telemetry_band,video_packets,rgb_frames
 from resource_windows import WindowError
 
 spec=importlib.util.spec_from_file_location('window_fixtures',Path(__file__).with_name('resource-windows.py'))
@@ -29,7 +29,9 @@ def pixels(words):
 class VideoChecks(unittest.TestCase):
     def test_pixel_band_and_short_frame(self):
         words=[(index*53)&65535 for index in range(16)]
-        self.assertEqual(telemetry_band(pixels(words)),words)
+        frame=pixels(words)
+        self.assertEqual(telemetry_band(frame),words)
+        self.assertEqual(telemetry_band(frame[BAND_TOP*640*3:BAND_TOP*640*3+BAND_BYTES]),words)
         with self.assertRaises(WindowError):telemetry_band(b'partial')
 
     @unittest.skipUnless(shutil.which('ffmpeg'),'Run the actual codec roundtrip in the existing Dolphin image')
@@ -49,6 +51,10 @@ class VideoChecks(unittest.TestCase):
             subprocess.run(['ffmpeg','-nostdin','-v','error','-f','rawvideo','-pixel_format','rgb24',
                             '-video_size','640x480','-framerate','60','-i',str(source),
                             '-c:v','ffv1','-pix_fmt','bgr0','-an',str(video)],check=True,timeout=60)
+            bands=list(rgb_frames(video,telemetry_only=True))
+            self.assertEqual(len(bands),len(values))
+            self.assertTrue(all(len(band)==BAND_BYTES for band in bands))
+            self.assertEqual([telemetry_band(band) for band in bands],values)
             # The verifier must not search for other candidate recordings.
             (root/'unlisted.avi').write_bytes(b'Not a recording')
             receipt={'file':video.name,'bytes':video.stat().st_size,'sha256':hashlib.sha256(video.read_bytes()).hexdigest()}
