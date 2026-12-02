@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from profile_wire import (crc, QualificationAssembler, QualificationError,
-                          qualification_report, qualification_p95_comparison, memory_report, qualification_log_packet)
+                          qualification_report, qualification_p95_comparison, memory_report, qualification_log_packet, resource_live_packet)
 
 
 def data(bucket=133):
@@ -27,8 +27,8 @@ def data(bucket=133):
             8: [1, 79, 3, 4096, 8192, 12288, 1, 2, 3, 0, 0, 0, 512, 4200, 0, 0]}
 
 
-def packet(kind, offset, words):
-    result = [0x4151, 1, 0x5678, 0x1234, 101, 0, kind, offset, len(words)]
+def packet(kind, offset, words, schema=1):
+    result = [0x4151, schema, 0x5678, 0x1234, 101, 0, kind, offset, len(words)]
     result += [half for word in words for half in (word & 65535, word >> 16)]
     result += [0] * (15 - len(result))
     return result + [crc(result)]
@@ -36,11 +36,14 @@ def packet(kind, offset, words):
 
 def packets(records=None):
     records = data() if records is None else records
+    schema = 2 if 9 in records else 1
+    canonical = sum(map(len, records.values()))
+    count = sum((len(words)+2)//3 for words in records.values())
     checksum = crc([half for words in records.values() for word in words for half in (word & 65535, word >> 16)])
-    result = [packet(1, 0, [1, 645, checksum])]
+    result = [packet(1, 0, [schema, canonical, checksum], schema)]
     for kind, words in records.items():
-        result += [packet(kind, at, words[at:at + 3]) for at in range(0, len(words), 3)]
-    return result + [packet(255, 0, [218, 645, checksum])]
+        result += [packet(kind, at, words[at:at + 3], schema) for at in range(0, len(words), 3)]
+    return result + [packet(255, 0, [count, canonical, checksum], schema)]
 
 
 def assemble(values):
@@ -55,6 +58,44 @@ def report(records=None):
 
 
 class FrozenEvidenceChecks(unittest.TestCase):
+    def test_schema2_observations_and_legacy_compatibility(self):
+        records=data();obs=[0]*64;obs[:6]=[1,1151,0,101,1,101];obs[6]=1000;obs[8]=4000000;obs[12]=1;obs[13]=1
+        obs[14:18]=[32*65536,33*65536,30*65536,31*65536]
+        obs[18:30]=[32*65536,32*65536,10*65536,10*65536,40*65536,40*65536,32*65536,32*65536,0,0,20*65536,20*65536]
+        obs[30:34]=[111,111,3,3];obs[43]=obs[44]=255;records[9]=obs
+        values=packets(records);self.assertEqual(len(values),242)
+        actual=qualification_report(assemble(values));self.assertTrue(actual['valid']);self.assertEqual(actual['schema'],2)
+        self.assertEqual(actual['observations']['player_bounds']['x_max'],33)
+        self.assertEqual(actual['observations']['camera_eye_bounds']['minimum'],[32,10,40])
+        self.assertTrue(actual['observations']['complete_camera_coverage'])
+        obs[59]=5<<16|0x2222;obs[13]|=16
+        cold=report(records)['observations']
+        self.assertTrue(cold['complete_scene_coverage']);self.assertFalse(cold['complete_camera_coverage'])
+        self.assertEqual(cold['missing_camera_scenes'],5);self.assertEqual(cold['draw_count_bounds'],{'npc_min':2,'npc_max':2,'remote_min':2,'remote_max':2})
+        obs[59]=0
+        self.assertEqual(report()['schema'],1)
+        with self.assertRaisesRegex(QualificationError,'Missing qualification data'):
+            assemble([value for value in values if value[6:8]!=[9,63]]).records()
+        changed=copy.deepcopy(values);changed[1][1]=1;changed[1][15]=crc(changed[1][:15])
+        with self.assertRaisesRegex(QualificationError,'Mixed qualification wire'):
+            assemble(changed)
+        obs[5]=100
+        with self.assertRaisesRegex(QualificationError,'scene sequence'):
+            report(records)
+
+    def test_live_world_and_camera_acknowledgements(self):
+        value=packet(0x90,0,[0x008f0000|2<<8|7<<10|3<<13,(-2*65536)&0xffffffff,3*65536])
+        value[0]=0x4152;value[15]=crc(value[:15]);actual=resource_live_packet(value)
+        self.assertEqual((actual['kind'],actual['player_x'],actual['player_z'],actual['local_slot'],actual['roster_mask'],actual['remote_draw_mask']),('world',-2,3,2,7,3))
+        self.assertEqual(actual['flags'],0x8f) # 128: actual visible terrain complete; no inferred readiness.
+        for kind,name in ((0x91,'camera_eye'),(0x92,'camera_target')):
+            value=packet(kind,0,[1*65536,2*65536,3*65536]);value[0]=0x4152;value[15]=crc(value[:15])
+            self.assertEqual(resource_live_packet(value)['coordinates'],[1,2,3]);self.assertEqual(resource_live_packet(value)['kind'],name)
+        self.assertIsNone(resource_live_packet(packets()[0]))
+        bad=value.copy();bad[9]^=1
+        with self.assertRaisesRegex(QualificationError,'CRC'):resource_live_packet(bad)
+        bad=value.copy();bad[6]=0x93;bad[15]=crc(bad[:15])
+        with self.assertRaises(QualificationError):resource_live_packet(bad)
     def test_log_record_shape(self):
         value=packets()[0]
         line='[OSREPORT] ANIMALTOWN QUALIFICATION PACKET '+' '.join(f'{word:04x}' for word in value)

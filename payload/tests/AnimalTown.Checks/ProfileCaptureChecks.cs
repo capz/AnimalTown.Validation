@@ -3,6 +3,7 @@ internal static class ProfileCaptureChecks
 {
     internal static void Run(Action<bool,string> check)
     {
+        HandshakeObservations(check);
         var capture=new ProfileCapture(42);var packet=new int[32];var memory=new int[32];packet[16]=333;packet[28]=125;memory[7]=100;
         capture.Record(65535,33333,packet,memory);capture.Record(65536,33334,packet,memory);
         check(capture.Words[0]==65535&&capture.Words[16]==65536&&capture.Session==42,"capture preserves 32-bit identity across old video sequence wrap");
@@ -62,6 +63,36 @@ internal static class ProfileCaptureChecks
         before=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<ProfileQualificationExport.PacketCount;i++)ProfileQualificationExport.WritePacket(q,heap,memory,source,network,101,i,crc,wire);
         check(GC.GetAllocatedBytesForCurrentThread()==before&&wire[6]==255&&wire[15]==ProfileCapture.Crc(65535,wire,15),"all frozen packets reuse caller storage and end with a checked receipt");
+        check(q.ObservationWord(3)==101&&q.ObservationWord(4)==1&&q.ObservationWord(5)==101&&(q.ObservationWord(1)&ProfileCapture.ObservationComplete)!=0&&q.ObservationWord(2)==0,
+            "scene count/sequence and actual observations cover every frozen gameplay frame");
+        check(q.ObservationWord(12)==1&&q.ObservationWord(30)==q.ObservationWord(31)&&q.ObservationWord(32)==3&&q.ObservationWord(35)==0,
+            "room, winter/snow and actual submission all/any masks retain the full window");
+        var observed=new ProfileCapture(8);observed.BeginObservationWindow(1000);SampleScene(observed,1);before=GC.GetAllocatedBytesForCurrentThread();
+        for(uint i=2;i<1000;i++)SampleScene(observed,i);
+        check(GC.GetAllocatedBytesForCurrentThread()==before,"scene, camera, roster and public protocol scalar rollups allocate no per-frame objects");
+        var last=observed.ObservationWord(5);observed.EndObservationWindow(2000);observed.Freeze();SampleScene(observed,1001);observed.ObserveAdapterBegin(1001,3000);
+        check(observed.ObservationWord(5)==last&&observed.ObservationWord(60)==0,"freeze also makes observation and adapter metadata immutable");
+        observed=new ProfileCapture(1);observed.BeginObservationWindow(1000);observed.ObserveAdapterBegin(0,999);
+        check((observed.ObservationWord(2)&ProfileCapture.ObservationClockInvalid)!=0,"adapter work before the capture start anchor cannot qualify initial setup");
+        observed=new ProfileCapture(1);observed.ObserveScene(1,0,0,0,0,true,0,1,2,0,0,0,0,1,0);observed.ObserveScene(3,0,0,0,0,true,0,1,2,0,0,0,0,1,0);
+        check((observed.ObservationWord(2)&ProfileCapture.ObservationSequenceInvalid)!=0,"missing connection observation or skipped scene sequence is disclosed");
+        observed=new ProfileCapture(1);observed.ObserveScene(1,0,0,0,0,true,0,1,2,0,0,0,0,1,3);
+        observed.ObserveSceneConnection(1,true,19,2,1,true,7,true,13,123,101,13,123,true,0x501,19,2);
+        check(observed.ObservationWord(46)==1&&observed.ObservationWord(55)==1&&observed.ObservationWord(52)==0x501&&observed.ObservationWord(36)==7,
+            "only validated public upgrade/Pong and current-connection roster evidence is recorded");
+        observed.ObserveScene(2,0,0,0,0,true,0,1,2,0,0,0,0,1,3);
+        observed.ObserveSceneConnection(2,true,20,2,2,false,7,false,0,0,0,0,0,false,0,0,0);
+        check(observed.ObservationWord(42)==1&&observed.ObservationWord(58)==1&&observed.ObservationWord(39)==1&&(observed.ObservationWord(2)&ProfileCapture.ObservationProtocolInvalid)!=0,
+            "reconnect/epoch changes and missing current roster/protocol evidence cannot look continuously steady");
+        observed=new ProfileCapture(1);check(ProfileQualificationExport.WriteLivePacket(observed,7,0x90,0x00010300,unchecked((uint)(-2*65536)),3*65536,wire)&&wire[0]==0x4152&&wire[15]==ProfileCapture.Crc(65535,wire,15),
+            "live waypoint packets retain session, completed sequence and signed coordinates with CRC");
+        observed=new ProfileCapture(1);observed.Record(1,0,packet,memory);
+        observed.ObserveScene(1,0,4,0,0,false,0,0,0,0,0,0,0,0,0);
+        observed.ObserveSceneConnection(1,false,0,255,0,false,0,false,0,0,0,0,0,false,0,0,0);observed.Freeze();
+        check(observed.ObservationWord(59)>>16==1&&(observed.ObservationWord(1)&ProfileCapture.ObservationComplete)!=0&&observed.ObservationWord(2)==0,
+            "loading presentations preserve complete scene coverage and explicitly count their absent world camera");
+        observed=new ProfileCapture(1);observed.ObserveScene(1,0,0,0,0,false,0,0,0,0,0,0,0,0,0);
+        check((observed.ObservationWord(2)&ProfileCapture.ObservationCameraMissing)!=0,"a missing world camera remains invalid rather than looking like a loading sample");
     }
     const string Identity="ANIMALTOWN-CONTENT-1\n0123456789abcdef0123456789abcdef01234567\nfixture\n";
     static int[] Heap()=>new[]{2,3,1048576,6291456,6291456,5000000,4000000,1703936,1703936,16777216,8388608,0,123,4,1,2097152};
@@ -69,10 +100,35 @@ internal static class ProfileCaptureChecks
     static ProfileCapture Fixture()
     {
         var q=new ProfileCapture(0x12345678,1);var packet=new int[32];var memory=new int[32];
-        q.ObservePresentation(100,50);q.Record(1,0,packet,memory);
-        for(uint i=2;i<=101;i++){q.ObservePresentation(99+i,49+i);q.Record(i,33333,packet,memory);}
+        q.BeginObservationWindow(1000);q.ObservePresentation(100,50);q.Record(1,0,packet,memory);SampleScene(q,1);
+        for(uint i=2;i<=101;i++){q.ObservePresentation(99+i,49+i);q.Record(i,33333,packet,memory);SampleScene(q,i);}
         q.ObserveHeap(Heap());q.ObserveOnline(200,0,0);q.ObserveService(10,0);q.ObserveAllocationWindow(0,true);
-        q.ObserveNetworkMaximum(100);q.ObservePresentationPhase(1);q.Freeze();return q;
+        q.ObserveNetworkMaximum(100);q.ObservePresentationPhase(1);q.EndObservationWindow(4000000);q.Freeze();return q;
+    }
+    static void SampleScene(ProfileCapture capture,uint sequence)
+    {
+        capture.ObserveScene(sequence,0,0,32*65536+(int)sequence,30*65536,true,32*65536,10*65536,40*65536,32*65536,0,20*65536,111,3,0);
+        capture.ObserveSceneConnection(sequence,false,0,255,0,false,0,false,0,0,0,0,0,false,0,0,0);
+    }
+    sealed class Mask : AnimalTown.Online.IOnlineMaskSource
+    {readonly uint value;internal Mask(uint value){this.value=value;}public uint NextMask()=>value;}
+    static void HandshakeObservations(Action<bool,string> check)
+    {
+        var upgrade=new AnimalTown.Online.OnlineWebSocketUpgrade("https://town.example",new Mask(123));
+        check(upgrade.RequestProtocolLength==0&&!upgrade.ResponseValidated,"configured protocol constants do not masquerade as transmitted/validated observations");
+        upgrade.ObserveRequestSent();
+        string request=System.Text.Encoding.ASCII.GetString(upgrade.Request);string key=request.Split("Sec-WebSocket-Key: ")[1].Split("\r\n")[0];
+        string response="HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "+AnimalTown.Online.OnlineWebSocketUpgrade.AcceptKey(key)+"\r\nSec-WebSocket-Protocol: animaltown.v1\r\n\r\n";
+        byte[] bytes=System.Text.Encoding.ASCII.GetBytes(response);
+        check(upgrade.ReadResponse(bytes,bytes.Length,out _)==AnimalTown.Online.OnlineFrameRead.Complete&&upgrade.ResponseValidated&&upgrade.ResponseStatus==101&&
+            upgrade.RequestProtocolLength==13&&upgrade.ResponseProtocolLength==13&&upgrade.RequestProtocolHash==upgrade.ResponseProtocolHash,
+            "successful actual upgrade validates and retains only public status/subprotocol observations");
+        byte[] invalid=System.Text.Encoding.ASCII.GetBytes(response.Replace("animaltown.v1","other"));upgrade.ReadResponse(invalid,invalid.Length,out _);
+        check(!upgrade.ResponseValidated&&upgrade.ResponseProtocolHash==0,"an invalid response cannot retain an earlier valid handshake stamp");
+        var other=new AnimalTown.Online.OnlineWebSocketUpgrade("https://different.example",new Mask(456));other.ObserveRequestSent();
+        check(other.RequestProtocolHash==upgrade.RequestProtocolHash,"public protocol fingerprint excludes hostname and nonce material");
+        int at=System.Text.Encoding.ASCII.GetString(other.Request).IndexOf("animaltown.v1",StringComparison.Ordinal);other.Request[at]=(byte)'x';other.ObserveRequestSent();
+        check(other.RequestProtocolHash!=upgrade.RequestProtocolHash,"request observation reads actual sent-buffer bytes rather than the protocol constant");
     }
     internal static void WritePackets(string path)
     {
