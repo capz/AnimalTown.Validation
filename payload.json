@@ -449,11 +449,11 @@
     },
     {
       "path": "tests/AnimalTown.JobSmoke/AnimalTown.JobSmoke.csproj",
-      "sha256": "dc4867637362ec37f0463fb2d280dd1014ebb8227eaea045650e6017dbdf4901"
+      "sha256": "beea6101cf67d7bca9569862d1f3242af1e14c7b1a7ed5b06eb6e1c59d207627"
     },
     {
       "path": "tests/AnimalTown.JobSmoke/OnlineCheckpointSmoke.cs",
-      "sha256": "184c95476d91ee596eecc92e646e6f125ef3fcd31c01c67a05bc30dd33b230d5"
+      "sha256": "deb6f16c9117f6f5ab1a4f2b962f1f9d241736fbd1f2b6c7b4ad24d272ef009c"
     },
     {
       "path": "tests/AnimalTown.JobSmoke/packages.lock.json",
@@ -461,7 +461,7 @@
     },
     {
       "path": "tests/AnimalTown.JobSmoke/Program.cs",
-      "sha256": "865037b0a9da9c10079192e6bf005d53c924d807e4294356c0f0d014ce02785a"
+      "sha256": "5cd430109b5b2af1e585db6e297e34850224fffd30c4ab2ad418ea3baf4f3008"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/AnimalTown.MemoryChecks.csproj",
@@ -493,7 +493,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/AnimalTown.OnlineChecks.csproj",
-      "sha256": "45eb37a07978b74c969a4b3b5cd4f3b0141fec98b0278f9ed194c1e38acfb7c0"
+      "sha256": "464d4bbb445e15ceb0988c3353b740146fc88a35f84f861898611953dad6f283"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/BackendRestartChecks.cs",
@@ -537,7 +537,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/Program.cs",
-      "sha256": "5103e5788e0b4bdf73305927c4e4d3636959050fa19536041732af1394f0e977"
+      "sha256": "36ca8e21623b3ba16b6ecc8e82429166e7645a91b1cb55b1699b670deae7e7f0"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
@@ -566,6 +566,10 @@
     {
       "path": "tests/AnimalTown.OnlineChecks/ResourceTargetControl.cs",
       "sha256": "c16d55db3a9f62b79e14ead1b9c76f3c07001df794aa2e253c9f0949a44a531f"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/SparseSnowReturnChecks.cs",
+      "sha256": "41ff37d34eb901aa389834ffa8116e9fc7a0aa7db17eec6befc081504e65ea8e"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1",
@@ -809,11 +813,11 @@
     },
     {
       "path": "tests/native-jobs.c",
-      "sha256": "89dadc3b4e96ba092b147c307395998bb82951086274d7171b7cc609ed416a52"
+      "sha256": "2dfaef747139fecc5f1a11c51e119c3b8ff6d36aecca5907c7db4d4a30366c6e"
     },
     {
       "path": "tests/native-jobs.py",
-      "sha256": "7eb6bdaaf9d9d4aed8d4a300213bc10450f6fbc155beb5e3f7a52c2f53cc6757"
+      "sha256": "f900cb6352215882836da235f5306e02d048dfb9ba9f2e9f49f36fa86305a1f1"
     },
     {
       "path": "tests/native-launch-arguments.c",
@@ -978,6 +982,10 @@
     {
       "path": "tests/server-integration.ps1",
       "sha256": "1995a23073ce2f963349f228437f609540889657cda2bc8922042358f05df785"
+    },
+    {
+      "path": "tests/SparseSnowReturnFixture.cs",
+      "sha256": "e8abac403f26d3146d07a28d5aee151caf3c1a00c1a22dd0f3b32891943e554c"
     },
     {
       "path": "tests/test-network-profile-patch.py",
