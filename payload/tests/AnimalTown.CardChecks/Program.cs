@@ -268,6 +268,7 @@ VideoOptionsChecks.Run(Check);
 EdgeSmoothingStorageChecks.Run(Check);
 CardSelectionChecks.Run(Check);
 OnlineRecoveryChecks.Run(Check);
+OnlineHomeRestoreChecks.Run(Check);
 CardReferenceRoutingChecks.Run(Check);
 // Retire only the older record-store checkpoint, after publishing a second
 // verified copy of the unchanged current directory. No larger backing is needed.

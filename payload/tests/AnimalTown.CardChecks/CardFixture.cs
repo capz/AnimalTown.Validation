@@ -4,6 +4,11 @@ using Dolphin.Storage;
 
 internal static class BuildInfo {internal const string Version="0.20.0",Commit="0123456789ab";}
 internal static class LoadingScreen {internal static void Pulse(){}}
+// TownSession's online home/projection lifecycle is production code. Transport
+// is outside this host card fixture and supplies no behavior here.
+internal sealed class OnlinePlayVisit {}
+internal static class OnlinePlay
+{internal static bool CloseLastResident(AnimalTown.DevConfig config,TownSession session,bool eraseTown=false)=>throw new PlatformNotSupportedException("Online closure UI is outside host card checks");}
 internal static class NativeCalendar
 {internal static int Read()=>1118;internal static int CardError()=>0;internal static int CardMountError()=>-3;internal static int CardRecoveryError()=>0;}
 internal static class RuntimeOptions {internal static int Mode;internal static void Apply(int mode){Mode=mode;}}

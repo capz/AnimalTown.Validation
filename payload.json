@@ -17,11 +17,11 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/AnimalTown.CardChecks.csproj",
-      "sha256": "44144a47b0cafbe8f63096d7850a5111b3d91d05f89c0c7a5ad7405855fa4a5f"
+      "sha256": "f08791b03daa83e74219f81f4420836450558c5e5ea511a5eaf8493d37fe26ac"
     },
     {
       "path": "tests/AnimalTown.CardChecks/CardFixture.cs",
-      "sha256": "bad51b5b73519357a25327a655d86b26ab047b6ec2f8d17f8e4a1cd0afa31be0"
+      "sha256": "29c13734f82736c5d54e0915413fb1216c068d9cafa7a6808413182217aa9e69"
     },
     {
       "path": "tests/AnimalTown.CardChecks/CardReferenceRoutingChecks.cs",
@@ -36,6 +36,10 @@
       "sha256": "a227a44d824eb6565c408c1cab1ef5d88b837926524f8a3d241dc822eb7a4c92"
     },
     {
+      "path": "tests/AnimalTown.CardChecks/OnlineHomeRestoreChecks.cs",
+      "sha256": "880674c76d998d712a73028e80b3b9a7ce2cdd91cfe2578ab7dd3d2910945338"
+    },
+    {
       "path": "tests/AnimalTown.CardChecks/OnlineRecoveryChecks.cs",
       "sha256": "07e64c84009849ee39b568746e03ddfdb50c0dc2ff6dcb8272c33f49246378c5"
     },
@@ -45,7 +49,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/Program.cs",
-      "sha256": "524b5b433050abdfb39d11eb15e4ac072bd32cd11293dc8a16d1f91c9a852e82"
+      "sha256": "ccf5819b98f2a7d479099dc11504ab1b254a850af472adc63d9355a3f4e61883"
     },
     {
       "path": "tests/AnimalTown.CardChecks/VideoOptionsChecks.cs",
