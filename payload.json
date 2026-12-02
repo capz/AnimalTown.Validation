@@ -9,7 +9,7 @@
     },
     {
       "path": "docs/performance/avi_guest_clock.py",
-      "sha256": "95e164002b4f97ea21e67ecc383bc713fa8caa9713383d66cfe6f4f6545e75b3"
+      "sha256": "33a29c8ce3b0f73d735870dd31bbba20a2ae8bef0fa75bc2f076f76370370d5f"
     },
     {
       "path": "docs/performance/check_guest_clock.py",
@@ -956,8 +956,20 @@
       "sha256": "fe9e4d98b268ecd7404a3f9ff8a8e2ac14857be5d0216c46bc5a16d3c3ef7b72"
     },
     {
+      "path": "tests/resource-joins.py",
+      "sha256": "377799ebd80e5275406d9b268fd933e6d4334fb5622965cbbdb67cd874c2946d"
+    },
+    {
       "path": "tests/resource-provenance.py",
       "sha256": "f4c2600f189a8c990156ab14784663229cc918e7913eae9f803cdc04041abd1b"
+    },
+    {
+      "path": "tests/resource-video.py",
+      "sha256": "9eb99d5d33d3279166f52524551afd25f834916b572d6069f6c3acfe2af1bd82"
+    },
+    {
+      "path": "tests/resource-windows.py",
+      "sha256": "8862ac7d12d787e439f4393d74607835e1ab8317ed7143798d8021841cad7865"
     },
     {
       "path": "tests/server-integration.ps1",
@@ -1036,8 +1048,20 @@
       "sha256": "10bd418b93835fecdf11e93b86acac32112cbcaf9994e4634d2e6e000172e53d"
     },
     {
+      "path": "tools/resource_join.py",
+      "sha256": "2d4fd7dfbb9cf3401d86e763775ba26e563a66f29d8557497868def8301c77c3"
+    },
+    {
       "path": "tools/resource_provenance.py",
       "sha256": "1242eb513af34af60f18600d5daced82efbd832298d3d00b1dd6a29991249679"
+    },
+    {
+      "path": "tools/resource_video.py",
+      "sha256": "36065296392211290457ac39b6b3f36f21accf9f8efa71b48921f408245c7670"
+    },
+    {
+      "path": "tools/resource_windows.py",
+      "sha256": "23800d74ae09ffd3c3bdd321d6dcce910a43bc2d968fe99e6f9d82aed4e43893"
     },
     {
       "path": "tools/verify-online-resources.py",
