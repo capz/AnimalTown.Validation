@@ -538,13 +538,11 @@ def verify_protocol(inputs, records):
 
 
 def verify_pair(specification, base, expected):
-    """Return verified joins and an explicitly incomplete target decision.
-
-    Current owning receipts bind an ISO to source/main/version, but do not bind
-    a capture session to observed protocol, continuous roster, camera or route.
-    Those producer extensions are required before this function may pass the
-    performance gate. There is deliberately no command-line bypass for them.
-    """
+    """Dispatch session-bound evidence; legacy schema1 remains incomplete."""
+    if schema(specification, 2):
+        # Lazy import keeps the original build verifier usable independently.
+        from resource_sessions import verify_session_pair
+        return verify_session_pair(specification, base, expected)
     inputs = Inputs(base)
     try:
         require(schema(specification, 1), 'Unknown resource evidence input schema')

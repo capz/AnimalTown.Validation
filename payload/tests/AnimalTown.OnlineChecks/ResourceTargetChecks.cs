@@ -7,6 +7,12 @@ internal static class ResourceTargetChecks
 {
     internal static void Run(Action<bool,string> check)
     {
+        var budget=new ResourceTargetBudget();var history=new List<int>();
+        check(ResourceTargetBudget.MaximumUpgrades==2+2*ResourceTargetBudget.MaximumPrepares,"complete protocol history accommodates both initial humans plus both replacements per preparation");
+        for(int i=0;i<ResourceTargetBudget.MaximumPrepares;i++)if(!budget.TryPrepare())throw new Exception("prepare budget ended early");
+        check(!budget.TryPrepare()&&!budget.TryPrepare()&&budget.Prepares==127,"the 128th explicit preparation is refused without resetting or extending its budget");
+        for(int i=0;i<ResourceTargetBudget.MaximumUpgrades;i++){if(!budget.TryUpgrade())throw new Exception("upgrade budget ended early");history.Add(i);}
+        check(!budget.TryUpgrade()&&budget.Upgrades==256&&history.SequenceEqual(Enumerable.Range(0,256)),"history keeps all 256 ordered upgrade records and refuses overflow without trimming");
         ResourceTargetRequest Parse(string json)=>ResourceTargetRequest.Parse(Encoding.UTF8.GetBytes(json),10);
         var stage=Parse("{\"schema\":1,\"id\":1,\"operation\":\"stage\",\"companion\":1}");
         check(stage.Operation=="stage"&&stage.Companion==1,"resource staging accepts one explicitly selected companion");

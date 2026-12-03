@@ -38,3 +38,6 @@ jobs:
       - name: Check resource collection failure boundaries
         shell: pwsh
         run: python -B payload/tests/resource-target.py
+      - name: Check complete session resource gate and edited evidence
+        shell: pwsh
+        run: python -B payload/tests/resource-sessions.py && python -B payload/tests/resource-session-graph.py

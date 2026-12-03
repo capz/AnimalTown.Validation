@@ -5,19 +5,35 @@ build receipts. It never accepts a precomputed frame report as the source of
 measurements. It decodes the original frozen packet log and joins its embedded
 full source SHA to the actual NKit/Depot files and their build identities.
 
-The current driver does **not** produce session-bound protocol, continuous
-roster, camera and route receipts. Until that owning producer is extended,
-`qualification_provenance_verified` remains false, `comparison.result` remains
-`inconclusive`, and the CLI exits 2. Numerical percentile bounds and zero
-allocations within the native window are diagnostics; neither passes the gate.
-There is no option to waive these missing observations.
+Schema2 consumes the target collector's session-bound reports and independently
+decodes every explicitly listed original AVI presentation. A pass requires the
+complete fixed sample plan, original source/video agreement, matched conditions,
+the existing independent C# card proof, and the complete packaged-build joins.
+Missing or contradictory evidence remains `inconclusive`; the CLI exits2 for
+every result other than `pass`. Legacy schema1 remains readable and deliberately
+inconclusive. Synthetic verifier tests do not establish target qualification.
 
 ## Explicit inputs
 
-Supply a schema1 JSON object with `build`, `baseline` and `online` objects.
+Supply a schema2 JSON object with `build`, `baseline_report` and `online_report`.
 Paths are relative to that JSON file, or explicit absolute file paths. The
 checker reads only the supplied files; it does not search repositories,
 directories, services or accounts.
+
+```json
+{
+  "schema": 2,
+  "build": {"iso": "AnimalTown.nkit.iso", "other_required_fields": "see table"},
+  "baseline_report": "baseline/resource-run.json",
+  "online_report": "online/resource-run.json"
+}
+```
+
+The build example is abbreviated; all table fields below are mandatory. Each
+run report resolves its own file references relative to its report's directory.
+The outer specification resolves build/report references relative to itself.
+Explicit absolute paths are also accepted, including recordings retained by the
+collector. No capture metrics supplied by the report can replace original bytes.
 
 `build` requires these fields:
 
@@ -37,13 +53,15 @@ directories, services or accounts.
 | `validation_receipt` | `out/validation/validation-harness.json` |
 | `validation_manifest` | Selected validation checkout's `payload.json` |
 
-Each run requires `build_receipt` using the existing schema1
-`online-play-build.json` fields, `qualification_log`, nonempty `recordings`
-(an array of explicit capture paths), `fixture`, `canonical`, and
-`configurations`. Fixture/canonical files must be disposable test inputs. Their
-bytes are only hashed, never decoded or copied to the report. Credentials and
-raw memory cards are not required. The fixture/recording fields do not make
-these files exist in the current driver; absent inputs remain incomplete.
+Each `resource-run.json` uses the collector's schema1 with a unique run ID,
+role, exact ISO/build receipt, prepared fixture/canonical/public record hashes,
+configuration file hashes, every capture START and EVENT, all attempted windows,
+controller/companion journals, original native logs, and nonempty original AVI
+references including lengths and SHA256. A failed, collecting, omitted or reused
+capture cannot be selected away. Window packet-log bytes must equal their
+session's exact lines in the original native output. Full source SHA and every
+canonical frozen word must also agree with the independent original-video decode.
+Credentials and raw memory cards are not required or retained by this checker.
 
 `configurations` maps exactly `Dolphin.ini`, `GFX.ini`, `GCPadNew.ini`,
 `Logger.ini`, `AnimalTown-Debug` and `AnimalTown-Video` to their actual files.
@@ -51,13 +69,60 @@ All configuration values must match. Only the directory prefixes of
 `Core.MemcardAPath`/`MemcardBPath` may differ between runs; their expected card
 filenames and every device/timing setting remain checked.
 
-Optional `online.protocol` names `request`, `response` and `pong_header` files.
-These must contain the actual public, sanitized HTTP upgrade and twelve-byte
-AnimalTown Pong header. The checker validates the nonce/accept pairing,
-negotiated `animaltown.v1` and wire version1. Authorization/cookie headers are
-rejected. Declaring a protocol name in JSON is insufficient. The current
-fixture must be extended to save these observations and bind them to a capture
-session; merely supplying compatible protocol bytes does not close that gap.
+OBS64 records the actual source-observed negotiated HTTP101/subprotocol and
+Pong fields on every scene, current epoch/connection generation, fresh roster,
+and remote renderer submissions. Original live packets corroborate every source
+scene sequence except exactly the documented final manual-freeze presentation
+lag; interior gaps or reordered/replayed scenes fail. Cached camera packets keep
+their own source sequence and individual original cursor/screenshot range.
+
+Every claimed export contains all 242 frozen packets, matching the native log,
+and a contiguous original-video export cycle of only that frozen identity.
+Reported cursor ordinals/chunk offsets, observed index wraps, packet words and
+screenshot hashes must agree with their individual original ranges. Loading
+pulses or unrelated same-session video outside the capture cannot provide the
+required measured duration.
+
+The fixed full plan is `dense-winter-fixed-v1`: four 60-guest-second segments for
+each of `steady-dense-1`, `steady-dense-2` and `steady-dense-3`, then twenty-one
+60-second `extended-dense` segments. Every interval from every declared segment
+is pooled; minimum counts are 6000 per steady group and 36000 extended. Each
+group independently requires a conservative added-p95 upper bound <=1000us;
+overflow or an overlapping uncertainty bound remains inconclusive. The shorter
+development plan cannot pass. This is an aggregate of consecutive fixed samples,
+with separately measured renewal/setup between segments, not an uninterrupted
+single connection claim.
+
+`pairing`, `maximum-sync`, `wss-setup`, `cold-rooms` and the explicit fenced
+`reconnect` remain separate. Pairing START precedes the first real adapter work.
+Maximum sync includes ordered native upload COMMIT, verified download,
+publication/readback and a subsequent acknowledged Ready journal, with actual
+checkpoint length. Renewal includes the actual unchanged credential deadline;
+gameplay cannot extend beyond it. Every WSS setup is retained and owner source
+connection generations advance. Optional explicit `positioning` windows stay
+outside the static samples. Portal entry and its nested settled acknowledgement
+retain at least100 further actual source scenes before another portal edge;
+WSS handoff exit baselines use only output before the unique original world-sync
+boundary, rather than consuming later expiry events. The host collector and
+verifier allow at most 127 explicit companion preparation operations and retain
+all 256 possible upgrade records (two initial connections plus two replacements
+per preparation). Their limits are checked together; exhaustion remains an
+explicit collection failure, never a request to trim history or retry a sample.
+
+Winter proof requires actual town/rendered winter, snow-enabled terrain, ready
+models and complete visible terrain. Snowfall is optional. Actual weather masks
+must match corresponding segments. A changing snow/rain submission bit within
+one static segment remains inconclusive because these counters do not establish
+its particle distribution. Pooled weather masks cannot conceal different sample
+workloads. Player/camera bounds also match per segment.
+
+The existing separate C# process verifies exported private cards before cleanup.
+The gate requires its successful invocation/exit status and hashed public receipt,
+then cross-joins fixture/canonical/checkpoint identities and the final native
+Ready journal to the fixture's acknowledged fingerprint. An editable outer
+`passed` boolean cannot replace that proof. The public prepared record set,
+canonical bytes, configurations, original videos/logs and owning receipts survive
+private cleanup; B5 does not reload deleted cards or credential-bank bytes.
 
 ## Invocation and integration
 
@@ -83,17 +148,31 @@ must show exact native TLS session evidence. Both captures require gameplay
 phase, complete presentation/native allocation coverage and the original heap
 and save-reserve limits. Counter errors, contradictory maxima and incomplete
 native accounting cannot be rescued by editable zero-allocation summaries.
+Whole-network/libogc native ownership and the largest physical MEM1 allocation
+remain explicitly unknown. This gate establishes Dolphin evidence only;
+physical DOL-015 qualification remains unestablished.
+
+Collection may run in Tests before final packaging receipts exist. Retain the
+collector's exact tested ISO identity then defer the full build/session gate
+until actual NKit, Depot and build receipts exist. Invoke the command above in
+the existing FFmpeg-capable target environment after packaging and require exit0
+**before publication**. Do not make Tests depend on later Build packaging, swap
+the tested ISO, infer expected revisions from the candidate report, or treat a
+development/incomplete collector result as the release gate.
 
 Suggested external test command:
 
 ```text
 python -B tests/resource-provenance.py
+python -B tests/resource-sessions.py
+python -B tests/resource-session-graph.py
 ```
 
-Add this to the existing external profiling/self-test entry after review.
-This bundle does not change source validation selection, the current readers,
-release publication, Dockerfiles or emulator scenarios. Physical DOL-015
-qualification remains separate.
+The existing self-test workflow runs these on both installer platforms. The
+full graph uses actual synthetic build/packet/file joins and substitutes only
+the independently tested AVI decoder boundary. The video tests also perform an
+actual FFV1 roundtrip when FFmpeg is installed; an unavailable codec truthfully
+skips that test. Neither test fixture is a target performance observation.
 
 ## Recording and controller producer foundation
 
