@@ -19,6 +19,7 @@ START = re.compile(r'ANIMALTOWN QUALIFICATION START ([0-9a-fA-F]{8}) ([0-9a-fA-F
 EVENT = re.compile(r'ANIMALTOWN QUALIFICATION EVENT' + r' ([0-9a-fA-F]{8})' * 6)
 PROFILES = {'development': (600, 3600), 'full': (6000, 36000)}
 FROZEN_PRESENTATIONS = 242 * 2 + 16
+MAXIMUM_PREPARES = 127
 
 
 def sha256(path):
@@ -225,6 +226,10 @@ class ResourceRun:
         record = {'request': request, 'recording_before': self.inputs.cursor(), 'status': 'pending'}
         self.report.setdefault('companion_commands', []).append(record)
         self.persist()
+        if operation == 'prepare' and sum(row['request']['operation'] == 'prepare' for row in self.report['companion_commands']) > MAXIMUM_PREPARES:
+            record.update(status='rejected', failure_kind='ResourcePreparationLimit')
+            self.persist()
+            raise AssertionError('Resource preparation limit reached; complete history is retained')
         save(self.fixture / 'request.json', request)
         def accepted():
             path = self.fixture / 'ack.json'

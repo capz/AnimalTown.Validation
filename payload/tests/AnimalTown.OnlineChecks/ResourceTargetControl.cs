@@ -3,6 +3,17 @@ using System.Text.Json;
 using AnimalTown;
 using AnimalTown.Online;
 
+// Host collector only. Two initial companions and at most two replacements
+// per explicit prepare fit without dropping any public protocol history.
+internal sealed class ResourceTargetBudget
+{
+    internal const int MaximumPrepares=127,MaximumUpgrades=2+2*MaximumPrepares;
+    internal int Prepares {get;private set;}
+    internal int Upgrades {get;private set;}
+    internal bool TryPrepare(){if(Prepares>=MaximumPrepares)return false;Prepares++;return true;}
+    internal bool TryUpgrade(){if(Upgrades>=MaximumUpgrades)return false;Upgrades++;return true;}
+}
+
 internal sealed record ResourceTargetRequest(long Id,string Operation,int Companion=-1,int Point=-1,int Building=-1,int Seconds=-1)
 {
     internal string Fingerprint=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(this))).ToLowerInvariant();

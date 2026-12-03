@@ -17,7 +17,7 @@
     },
     {
       "path": "docs/performance/resource-evidence.md",
-      "sha256": "941be3428e9db4c90ab11c23786cfc16a3273df7b5aee538eb5f28792587dea2"
+      "sha256": "5a48656ccff56fa4851da738785c47a79c895472f6bccd691e95c6f1eb9bbfd6"
     },
     {
       "path": "tests/AnimalTown.CardChecks/AnimalTown.CardChecks.csproj",
@@ -561,15 +561,15 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/ResourceDolphinTargetFixture.cs",
-      "sha256": "744175844f104c72c13d3b1a8c70b32ca20a79fe64fe8d66e1648813f0655ab2"
+      "sha256": "36b334df58af95def5b1cd690bc2d18e47f2895cebf3bf5fd92b06e6cb131851"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/ResourceTargetChecks.cs",
-      "sha256": "1267a98366f441870b6e6ae6e0b6d3ccfa26f3578d5a7b83ce575bed7b8844b4"
+      "sha256": "de87feadd4b4785ff95f4474998552240d673b11a4131c9d5738036a5228223d"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/ResourceTargetControl.cs",
-      "sha256": "c16d55db3a9f62b79e14ead1b9c76f3c07001df794aa2e253c9f0949a44a531f"
+      "sha256": "9ddc505b625c01e68e09b133b329f2ab88f1d440bacb0d4d1d5794897033da73"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/SparseSnowReturnChecks.cs",
@@ -984,8 +984,16 @@
       "sha256": "f4c2600f189a8c990156ab14784663229cc918e7913eae9f803cdc04041abd1b"
     },
     {
+      "path": "tests/resource-session-graph.py",
+      "sha256": "8a5d44700ea03546147374384fd59e4fe86c188b2b7d78934e2e8432a840db3f"
+    },
+    {
+      "path": "tests/resource-sessions.py",
+      "sha256": "3e5bfea192a51cbaf3cd2511a2288417d7eb529e7afe6c29bed4922d89220907"
+    },
+    {
       "path": "tests/resource-target.py",
-      "sha256": "04e8b6fe1d01b26294a3c98090b45ac0a1880ebf88a658fc430adebfc5ea3950"
+      "sha256": "e6e88d345dacc0c5a315e8b7633164f09a9ef3ed0852af24661c65bb8ff8b7af"
     },
     {
       "path": "tests/resource-video.py",
@@ -1081,7 +1089,11 @@
     },
     {
       "path": "tools/resource_provenance.py",
-      "sha256": "1242eb513af34af60f18600d5daced82efbd832298d3d00b1dd6a29991249679"
+      "sha256": "7c79112331f759f088a5400b168f69d43aed30caf06eadd37263225385bf5106"
+    },
+    {
+      "path": "tools/resource_sessions.py",
+      "sha256": "f441d01fb4b3e1c8f7f852806f17acb4195f7593ba01657736dbfe9a3e3f8fb2"
     },
     {
       "path": "tools/resource_video.py",
@@ -1093,11 +1105,11 @@
     },
     {
       "path": "tools/resource-target-smoke.py",
-      "sha256": "2ba0969584797cf298c3cfa0aab25bff6f9d1f6f1d9f7303df389d427bab04ea"
+      "sha256": "42a1e4f5d110d735efc93f435a781e6acb4e465df1275bd1b5d9922d0f32ae61"
     },
     {
       "path": "tools/verify-online-resources.py",
-      "sha256": "04f946a9e41b1d763ef25c94018299b9003fb865920188fe1e4ee274a959cbe6"
+      "sha256": "980a5329a3de25173d232822658cf077a38ef342f51c5e0f56738b6107d8b694"
     }
   ]
 }
