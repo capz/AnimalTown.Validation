@@ -981,7 +981,7 @@
     },
     {
       "path": "tests/resource-target.py",
-      "sha256": "04e8b6fe1d01b26294a3c98090b45ac0a1880ebf88a658fc430adebfc5ea3950"
+      "sha256": "9d47a2a1df95bf240d912a5872354d9f7c4858218d3d36935aca1c3bb4d0d998"
     },
     {
       "path": "tests/resource-video.py",
@@ -1089,7 +1089,7 @@
     },
     {
       "path": "tools/resource-target-smoke.py",
-      "sha256": "2ba0969584797cf298c3cfa0aab25bff6f9d1f6f1d9f7303df389d427bab04ea"
+      "sha256": "0b71e1287da1f4da6e018843ff6dcceaf1c17d11417bcb4f1a303728a5685ec8"
     },
     {
       "path": "tools/verify-online-resources.py",
