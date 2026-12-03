@@ -1,4 +1,4 @@
-"""Verify supplied artifacts/receipts; missing driver observations remain incomplete."""
+"""Verify original build/session/video evidence; missing proof stays inconclusive."""
 import argparse
 import json
 from pathlib import Path
@@ -7,7 +7,7 @@ from resource_provenance import EvidenceError, json_bytes, verify_pair
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('inputs', type=Path, help='Explicit artifact paths in a schema1 JSON file')
+    parser.add_argument('inputs', type=Path, help='Explicit artifact paths and run reports in a schema2 JSON file; legacy schema1 stays inconclusive')
     for name in ('source', 'main', 'harness'):
         parser.add_argument('--expected-' + name, required=True)
     parser.add_argument('--expected-harness-manifest-sha256', required=True,

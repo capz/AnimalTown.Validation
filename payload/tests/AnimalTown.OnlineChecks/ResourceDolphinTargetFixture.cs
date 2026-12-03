@@ -107,7 +107,7 @@ static partial class DolphinTargetFixture
         WriteCard(owner.Card,Path.Combine(output,"baseline","card"));WriteCard(owner.Card,Path.Combine(output,"online","card"));
         string database=Environment.GetEnvironmentVariable("ANIMALTOWN_TEST_CONNECTION")??throw new Exception("Resource fixture requires its disposable database");
         await using var connection=new NpgsqlConnection(database);await connection.OpenAsync();
-        var actors=new ResourceCompanion?[2];var upgrades=new List<ResourceUpgrade>();bool joined=false,seenOwnerActive=false,returned=false,fenced=false,reconnected=false,stopRequested=false;
+        var actors=new ResourceCompanion?[2];var upgrades=new List<ResourceUpgrade>();var budget=new ResourceTargetBudget();bool joined=false,seenOwnerActive=false,returned=false,fenced=false,reconnected=false,stopRequested=false;
         long activeRevision=0,lastCommand=0;string lastFingerprint="",lastFileHash="";JsonElement? lastAck=null;Guid fence=Guid.Empty,priorConnection=Guid.Empty;
         async Task<ResourceCompanion> Connect(Player guest,int index,bool renew=false)
         {
@@ -139,7 +139,7 @@ static partial class DolphinTargetFixture
                 await using(var query=new NpgsqlCommand("SELECT generation FROM devices WHERE id=$1 AND player=$2",connection))
                 {query.Parameters.AddWithValue(guest.Device);query.Parameters.AddWithValue(guest.Id);deviceGeneration=(long)(await query.ExecuteScalarAsync()??throw new ResourceControlError("resource-device-missing"));}
                 var upgrade=new ResourceUpgrade((int)socket.HttpStatusCode,socket.SubProtocol,hello[0],header.Type.ToString(),header.Epoch,header.Sequence,Hash(guest.Visit.ToByteArray()),deviceGeneration);
-                if(upgrades.Count>=64)throw new ResourceControlError("resource-upgrade-limit");upgrades.Add(upgrade);
+                if(!budget.TryUpgrade())throw new ResourceControlError("resource-upgrade-limit");upgrades.Add(upgrade);
                 guest.Socket=socket;guest.Client=new(socket,header.Epoch,0,(byte)header.Sequence);guest.Client.StartHeartbeat();await guest.Client.Snapshot();
                 long deadline=Environment.TickCount64+15000;while(guest.Client.Position.X==0){if(Environment.TickCount64>=deadline)throw new ResourceControlError("resource-pose-timeout");await guest.Client.Receive();}
                 setupDeadline.Token.ThrowIfCancellationRequested();
@@ -167,6 +167,7 @@ static partial class DolphinTargetFixture
             if(request.Operation=="prepare")
             {
                 if(!joined||returned)throw new ResourceControlError("prepare-not-active");
+                if(!budget.TryPrepare())throw new ResourceControlError("resource-prepare-limit");
                 var remaining=await LeaseSeconds();
                 for(int i=0;i<2;i++)if(remaining[i]<request.Seconds)
                 {
@@ -235,7 +236,7 @@ static partial class DolphinTargetFixture
                     // Replacement is an explicit between-window prepare action.
                     // Expiry during measurement remains an observable failure.
                 }
-                void PublishStatus()=>WriteJson(Path.Combine(output,"status.json"),new{schema=1,ready=true,kind="resource-target",physical_hardware=false,target_qualified=false,fixture_sha256=inputs.FixtureHash,canonical_sha256=inputs.CanonicalHash,checkpoint_sha256=inputs.CheckpointHash,town=owner.Town,generation,renewed=generation>1,gate,joined,seen_owner_active=seenOwnerActive,returned,revision,fingerprint,actors=roster.Count,roster,companions=Observations(),upgrades=upgrades.ToArray(),same_companion_memberships=upgrades.Select(u=>u.slot).Distinct().Count()==2&&upgrades.GroupBy(u=>u.slot).All(g=>g.Select(u=>u.membership_sha256).Distinct(StringComparer.Ordinal).Count()==1),fenced,reconnected,last_command_id=lastCommand,stop_requested=stopRequested});
+                void PublishStatus()=>WriteJson(Path.Combine(output,"status.json"),new{schema=1,ready=true,kind="resource-target",physical_hardware=false,target_qualified=false,fixture_sha256=inputs.FixtureHash,canonical_sha256=inputs.CanonicalHash,checkpoint_sha256=inputs.CheckpointHash,town=owner.Town,generation,renewed=generation>1,gate,joined,seen_owner_active=seenOwnerActive,returned,revision,fingerprint,actors=roster.Count,roster,companions=Observations(),upgrades=upgrades.ToArray(),prepare_count=budget.Prepares,maximum_prepares=ResourceTargetBudget.MaximumPrepares,maximum_upgrades=ResourceTargetBudget.MaximumUpgrades,same_companion_memberships=upgrades.Select(u=>u.slot).Distinct().Count()==2&&upgrades.GroupBy(u=>u.slot).All(g=>g.Select(u=>u.membership_sha256).Distinct(StringComparer.Ordinal).Count()==1),fenced,reconnected,last_command_id=lastCommand,stop_requested=stopRequested});
                 PublishStatus();
                 string requestPath=Path.Combine(output,"request.json");
                 if(File.Exists(requestPath))

@@ -110,26 +110,26 @@ try{
     Reject {Copy-DaylightEvidence $capture $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'A mislabeled phase must not ship'
     $visuals=Join-Path $directory 'villager-visuals';New-Item -ItemType Directory -Path $visuals|Out-Null
     $evidence|ConvertTo-Json|Set-Content (Join-Path $visuals 'villager-visuals-build.json')
-    $swaps=@(6..17|ForEach-Object{@{actor=0;appearance=$_}})+@(@{actor=1;appearance=6})
+    $swaps=@(6..21|ForEach-Object{@{actor=0;appearance=$_}})+@(@{actor=1;appearance=6})
     $visualReport=@{scenario='villager-visuals';passed=$true;committed_records_unchanged=$true;swaps=$swaps}
     $visualReport|ConvertTo-Json -Depth 4|Set-Content (Join-Path $visuals 'villager-visuals-report.json')
     foreach($swap in $swaps){foreach($stage in @('selected','applied','world')){
         [IO.File]::WriteAllBytes((Join-Path $visuals "visuals-$stage-$($swap.actor)-$($swap.appearance).png"),[byte[]]@(137,80,78,71,13,10,26,10))
     }}
-    Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64) 18
-    Assert (@(Get-ChildItem (Join-Path $reports 'scenarios/villager-visuals') -File).Count -eq 41) 'All twelve additional appearances, NPC swap, unchanged-save report and exact build identity ship together'
-    $visualReport.swaps=@($swaps|Where-Object{$_.appearance -lt 14})
+    Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64) 22
+    Assert (@(Get-ChildItem (Join-Path $reports 'scenarios/villager-visuals') -File).Count -eq 53) 'All sixteen additional appearances, NPC swap, unchanged-save report and exact build identity ship together'
+    $visualReport.swaps=@($swaps|Where-Object{$_.appearance -lt 18})
     $visualReport|ConvertTo-Json -Depth 4|Set-Content (Join-Path $visuals 'villager-visuals-report.json')
-    Reject {Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64) 18} 'Old eight-appearance reports cannot omit the four additions'
-    $visualReport.swaps=@($swaps|ForEach-Object{if($_.appearance -eq 17){@{actor=0;appearance=16}}else{$_}})
+    Reject {Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64) 22} 'Old reports cannot omit the four newest additions'
+    $visualReport.swaps=@($swaps|ForEach-Object{if($_.appearance -eq 21){@{actor=0;appearance=20}}else{$_}})
     $visualReport|ConvertTo-Json -Depth 4|Set-Content (Join-Path $visuals 'villager-visuals-report.json')
-    Reject {Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64) 18} 'A duplicated axolotl capture cannot stand in for the jacket fox'
+    Reject {Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64) 22} 'A duplicated wolf capture cannot stand in for the horse'
     $visualReport.swaps=$swaps
     $visualReport|ConvertTo-Json -Depth 4|Set-Content (Join-Path $visuals 'villager-visuals-report.json')
-    Reject {Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('c'*64) 18} 'Stale visual captures from another executable must not ship'
+    Reject {Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('c'*64) 22} 'Stale visual captures from another executable must not ship'
     $visualReport.committed_records_unchanged=$false
     $visualReport|ConvertTo-Json -Depth 4|Set-Content (Join-Path $visuals 'villager-visuals-report.json')
-    Reject {Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64) 18} 'Visual evidence that changed committed records must not ship'
+    Reject {Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64) 22} 'Visual evidence that changed committed records must not ship'
     $video=Join-Path $directory 'video';$videoReports=Join-Path $directory 'video-reports'
     New-Item -ItemType Directory -Path $video,$videoReports|Out-Null
     foreach($group in @('smoothing','options','unsupported')){New-Item -ItemType Directory -Path (Join-Path $video $group)|Out-Null}
