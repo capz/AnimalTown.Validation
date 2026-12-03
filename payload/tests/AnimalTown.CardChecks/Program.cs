@@ -231,27 +231,12 @@ travelAwayRepository.Save(travelAway);
 SaveCards.Initialize();
 var visitingSession=TownSession.Load();
 int hostWrites=travelHomeCard.Writes,visitorWrites=travelAwayCard.Writes;
-visitingSession.RefreshVisitors();
+visitingSession.RefreshVisitors(checkpointTime);
 Check(visitingSession.State.Town.Jobs.TownId==123456&&
-    visitingSession.State.NpcVisitor(5)?.Identity==travelAway.Town.Jobs.Npc(0)&&visitingSession.State.NpcVisitor(5)?.Name=="Juniper"&&
-    visitingSession.State.NpcVisitor(6)?.Identity==travelAway.Town.Jobs.Npc(1)&&visitingSession.State.NpcVisitor(6)?.Name=="Marigold"&&
-    visitingSession.State.NpcSpecies(6)==travelAway.ResidentSpecies(1),
-    "two NPC residents from Slot B visit the selected Slot A town using their saved identities and appearance");
-Check(visitingSession.State.Name==travelHome.Name&&visitingSession.State.NpcVisitor(5)?.Name!=travelAway.Profiles[0].Name&&
-    visitingSession.State.NpcVisitor(6)?.Name!=travelAway.Profiles[1].Name,
-    "loading NPC visitors keeps the local player controlled and leaves foreign player profiles off the autonomous roster");
+    visitingSession.State.Name==travelHome.Name&&!visitingSession.State.NpcPresent(5)&&!visitingSession.State.NpcPresent(6),
+    "inserting a distinct roster offers a travel opportunity without synthesizing visitors");
 Check(SaveCards.Device==4&&travelHomeCard.Writes==hostWrites&&travelAwayCard.Writes==visitorWrites,
     "loading visitors leaves both cards and the selected slot untouched");
-MemoryCard.Slots.Remove(5);
-visitingSession.RefreshVisitors();
-Check(!visitingSession.State.NpcPresent(5)&&!visitingSession.State.NpcPresent(6),"missing source card leaves both visitor slots empty");
-var interruptedVisitorCard=new MemoryCard(5);
-Check(interruptedVisitorCard.CreateRecords("AnimalTown",32,1234,new byte[16384])==0,"interrupted source archive fixture");
-int interruptedWrites=interruptedVisitorCard.Writes;
-visitingSession.RefreshVisitors();
-Check(interruptedVisitorCard.Writes==interruptedWrites&&!visitingSession.State.NpcPresent(5)&&!visitingSession.State.NpcPresent(6),
-    "visitor loading never initializes an interrupted source archive");
-MemoryCard.Slots[5]=travelAwayCard;
 bool travelSwapRefused=false;
 int awayWrites=travelAwayCard.Writes;
 try{CardSaveStorage.SaveTravelCheckpoint(travelAwayRepository,travelHome);}
@@ -264,6 +249,32 @@ var checkpointRepository=new SaveRepository(new CardSaveStorage(travelHomeCard,b
 CardSaveStorage.SaveTravelCheckpoint(checkpointRepository,travelHome);
 var travelReloaded=checkpointRepository.Load()!;
 Check(travelReloaded.Town.Jobs.Watermark==checkpointTime+1&&travelReloaded.Wallet==travelHome.Wallet&&travelHomeCard.Files.Count==1,"trip saves changed progress without migrating profiles or settings");
+travelHomeCard.Capacity=80;
+travelReloaded.Tutorial=7;travelAway.Tutorial=7;travelAway.Profiles[1].Tutorial=7;
+checkpointRepository.Save(travelReloaded);travelAwayRepository.Save(travelAway);
+long visitAt=checkpointTime+60;
+for(int day=0;day<40;day++,visitAt+=86400){
+    travelReloaded=new AnimalTown.Jobs.OfflineTownTravel(checkpointRepository,travelAwayRepository).ReconcileNpcVisits(123456,visitAt);
+    if(travelReloaded.Town.Jobs.IncomingVisit(123457)!=null)break;
+}
+var scheduled=travelReloaded.Town.Jobs.IncomingVisit(123457)??throw new Exception("The fixture needs an autonomous arrival");
+visitingSession=TownSession.Load();
+hostWrites=travelHomeCard.Writes;visitorWrites=travelAwayCard.Writes;
+MemoryCard.Slots.Remove(5);
+visitingSession.RefreshVisitors(visitAt);
+Check(visitingSession.State.NpcVisitor(5)?.Identity==scheduled.Guest.Identity&&
+    visitingSession.State.NpcVisitor(5)?.Name==travelAway.Town.Residents[scheduled.Guest.Slot].Name&&
+    visitingSession.State.NpcSpecies(5)==travelAway.ResidentSpecies(scheduled.Guest.Slot)&&!visitingSession.State.NpcPresent(6),
+    "one committed NPC visit keeps its identity and appearance when the source card is absent");
+Check(travelHomeCard.Writes==hostWrites&&travelAwayCard.Writes==visitorWrites&&visitingSession.State.Name==travelHome.Name,
+    "loading a committed visit performs no writes and keeps the local player in control");
+var interruptedVisitorCard=new MemoryCard(5);
+Check(interruptedVisitorCard.CreateRecords("AnimalTown",32,1234,new byte[16384])==0,"interrupted source archive fixture");
+int interruptedWrites=interruptedVisitorCard.Writes;
+visitingSession.RefreshVisitors(scheduled.ReturnAt);
+Check(interruptedVisitorCard.Writes==interruptedWrites&&!visitingSession.State.NpcPresent(5),
+    "scheduled expiry neither needs the source card nor writes to its replacement");
+MemoryCard.Slots[5]=travelAwayCard;
 VideoOptionsChecks.Run(Check);
 EdgeSmoothingStorageChecks.Run(Check);
 CardSelectionChecks.Run(Check);
