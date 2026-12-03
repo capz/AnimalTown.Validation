@@ -589,7 +589,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineSmoke/NativeFrame.cs",
-      "sha256": "a09aed8fb8b733a8cf6e27cbb007a01eb3a513a3765ca26ab8b94d5f0bb4f98a"
+      "sha256": "3af1248267b0874c2881dae87989d486b6dedef4b0d33d6eec863d329b3ecc47"
     },
     {
       "path": "tests/AnimalTown.OnlineSmoke/packages.lock.json",
