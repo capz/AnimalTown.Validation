@@ -42,7 +42,7 @@ internal static class OnboardingChecks
     }
     internal static void Run(Action<bool,string> check)
     {
-        DraftChecks(check);PlotChecks(check);CommitChecks(check);FailureChecks(check);FreshFailureChecks(check);EmptyTownChecks(check);
+        DraftChecks(check);NewSpeciesChecks(check);PlotChecks(check);CommitChecks(check);FailureChecks(check);FreshFailureChecks(check);EmptyTownChecks(check);
         Console.WriteLine("Onboarding: private drafts, zero-allocation plot previews, discard, strict card guards, preserved profiles and every interrupted-write phase passed");
     }
     private static void DraftChecks(Action<bool,string> check)
@@ -58,7 +58,7 @@ internal static class OnboardingChecks
         check(!ReferenceEquals(s.Town.Residents[0],source.Town.Residents[0])&&!ReferenceEquals(s.Profiles[0],source.Profiles[0])&&!ReferenceEquals(s.Town.Ground[0],source.Town.Ground[0])&&!ReferenceEquals(s.Town.Placed[0],source.Town.Placed[0]),"onboarding isolates mutable NPC, profile, plant and furniture records");
         foreach(string name in new[]{"","   ","12345678901234567","Alex\n","Alex_","Élan"})check(!draft.SetName(name),"onboarding rejects blank, oversized or unsupported keyboard names");
         check(draft.SetName(" Alex ")&&s.Name=="Alex"&&OnboardingDraft.ValidName("abcdefghijklmnop"),"onboarding accepts and trims supported names up to sixteen characters");
-        draft.SetSpecies(5);bool badSpecies=false;try{draft.SetSpecies(6);}catch(ArgumentOutOfRangeException){badSpecies=true;}check(badSpecies&&s.Species==5,"appearance remains within the six supported species");
+        draft.SetSpecies(5);bool badSpecies=false;try{draft.SetSpecies(VillagerSpecies.Count);}catch(ArgumentOutOfRangeException){badSpecies=true;}check(badSpecies&&s.Species==5,"appearance remains within the supported playable catalog");
         check(draft.PlaceHome(60,80)&&s.HousePlaced&&s.Town.HouseX==60,"home selection changes only the draft");
         draft.ClearHome();check(!s.HousePlaced&&draft.PlaceHome(90,80),"review can remove and reposition an uncommitted home");
         var restored=draft.Restore();check(SaveCodec.Encode(restored).SequenceEqual(baseline)&&ReferenceEquals(restored.Town.Tiles,source.Town.Tiles),"discard restores the pre-selection snapshot without rerolling or allocating terrain");
@@ -66,6 +66,22 @@ internal static class OnboardingChecks
         using var resume=new OnboardingDraft(source,1,true);
         check(!resume.IsNewProfile&&resume.State.Name=="Resume"&&resume.State.Species==3&&resume.State.Wallet==922&&resume.State.Pockets[0]==12&&resume.State.Town.Residents[0].Friendship==19,"an unfinished resident resumes existing identity, possessions and relationships");
         check(Refuses(()=>new OnboardingDraft(source,0,true)),"a completed resident never enters new-villager onboarding");
+    }
+    private static void NewSpeciesChecks(Action<bool,string> check)
+    {
+        for(int species=6;species<VillagerSpecies.Count;species++){
+            var source=Town();var disk=new Storage();var repository=new SaveRepository(disk);repository.Save(source);
+            byte[] baseline=SaveCodec.Encode(source);using var draft=Ready(source);draft.SetSpecies(species);
+            check(SaveCodec.Encode(draft.Restore()).SequenceEqual(baseline),"discarding a new species preserves the original town");
+            draft.Commit(repository,true);var saved=repository.Load()!;
+            check(saved.Species==species&&saved.Profiles[2].Species==species&&saved.Name=="Alex"&&saved.HousePlaced,"new playable species survives verified onboarding commit and reload");
+            var snapshot=SaveCodec.Decode(SaveCodec.Encode(saved));
+            check(snapshot.Species==species&&snapshot.Profiles[0].Species==4&&snapshot.Profiles[1].Species==3,"snapshot reload preserves new and original species IDs independently");
+            var selection=new VillagerAppearanceSelection();int appearance=VillagerSpecies.Appearance(species);
+            check(selection.Current(saved,0)==appearance&&VillagerAppearance.Models[appearance]==VillagerSpecies.Models[species]&&selection.Used(saved,appearance),"saved species resolves its own visual and excludes it from unused debug choices");
+            saved.SelectProfile(0);saved.SelectProfile(2);
+            check(saved.Species==species&&SaveCodec.Encode(source).SequenceEqual(baseline),"profile switching retains the new look without mutating the source graph");
+        }
     }
     private static void PlotChecks(Action<bool,string> check)
     {

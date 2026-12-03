@@ -162,7 +162,7 @@ def press_presented(button,clock):
             if p.poll() is not None:raise AssertionError('Emulator stopped during title checkpoint input')
             if time.monotonic()>deadline:raise AssertionError('Guest did not present during title checkpoint input')
             time.sleep(.05)
-    os.write(controller,b'RELEASE A\nRELEASE B\nRELEASE START\nRELEASE D_UP\nRELEASE D_DOWN\n')
+    os.write(controller,b'RELEASE A\nRELEASE B\nRELEASE START\nRELEASE D_UP\nRELEASE D_DOWN\nRELEASE D_LEFT\nRELEASE D_RIGHT\n')
     frames(8);os.write(controller,f'PRESS {button}\n'.encode());frames(12)
     os.write(controller,f'RELEASE {button}\n'.encode());frames(12)
 
@@ -280,6 +280,57 @@ def villager_appearance_models():
     return models
 
 
+def select_onboarding_species(target,tap):
+    """Follow acknowledged creation choices, including page-load input stalls."""
+    import re
+    source=(Path(__file__).resolve().parents[1]/'shared/AnimalTown.Domain/VillagerSpecies.cs').read_text()
+    match=re.search(r'\bModels\s*=\s*\{([^}]+)\}',source)
+    if not match:raise AssertionError('Cannot locate playable villager catalog')
+    count=len(re.findall(r'"([^"]+)"',match[1]))
+    if not 0<=target<count:raise ValueError('Invalid creation species')
+    deadline=time.monotonic()+120
+    while time.monotonic()<deadline:
+        check_runtime_failure()
+        if p.poll() is not None:raise AssertionError('Game exited during creation selection')
+        choices=re.findall(r'ANIMALTOWN SETUP LOOK (\d+) \S+',runtime_log_text())
+        if not choices:raise AssertionError('Creation look page has not been prepared')
+        current=int(choices[-1])
+        if not 0<=current<count:raise AssertionError('Invalid acknowledged creation species')
+        if current==target:return
+        button='D_RIGHT' if (target-current)%count<=(current-target)%count else 'D_LEFT'
+        offset=len(runtime_log_text());tap(button)
+        # A complete edge may be discarded while a portrait page is loading.
+        # Only a fresh game acknowledgement advances the observed selection.
+        retry_at=min(deadline,time.monotonic()+3)
+        while time.monotonic()<retry_at:
+            check_runtime_failure()
+            if re.search(r'ANIMALTOWN SETUP LOOK (\d+) \S+',runtime_log_text()[offset:]):break
+            time.sleep(.1)
+    raise AssertionError('Creation did not acknowledge the requested species')
+
+
+def villager_return_strength(strength,previous,current,origin):
+    import math
+    moved=math.hypot(current['x']-previous['x'],current['z']-previous['z'])
+    if moved<.002:return min(.35,strength+.015)
+    before=(origin['x']-previous['x'],origin['z']-previous['z'])
+    after=(origin['x']-current['x'],origin['z']-current['z'])
+    if before[0]*after[0]+before[1]*after[1]<0:return max(.19,strength*.8)
+    return strength
+
+def villager_return_pulse(dx,dz,strength):
+    import math
+    distance=math.hypot(dx,dz)
+    if distance<=0:raise ValueError('Return pulse needs a direction')
+    running=distance>2
+    amount=1 if running else strength
+    # Coarse AVI clocks can acknowledge several guest frames at once. Slow
+    # walking plus feedback damping keeps the final correction below the
+    # capture window, even with stick deadzones and delayed neutral input.
+    speed=5.04 if running else 2.6775*.25
+    frames=max(1,math.ceil(min(.25,distance/speed*.5)*60000/1001))
+    return .5+dx/distance*amount*.5,.5-dz/distance*amount*.5,frames,running
+
 def villager_visuals():
     """Real menu/model/animation swaps, with a disposable town and saved records."""
     import re,math
@@ -308,12 +359,18 @@ def villager_visuals():
             time.sleep(.2)
         screenshot('visuals-timeout.png');raise AssertionError('Missing visual marker: '+pattern)
     def neutral():
-        os.write(controller,b'RELEASE B\nRELEASE L\nRELEASE R\nSET MAIN .5 .5\n')
+        os.write(controller,b'RELEASE B\nRELEASE Y\nRELEASE L\nRELEASE R\nSET MAIN .5 .5\n')
     def view():
-        neutral();offset=len(runtime_log_text());os.write(controller,b'PRESS L\nPRESS R\n')
-        try:tap('Y')
-        finally:neutral()
-        marker('ANIMALTOWN JOB VIEW END',offset)
+        offset=len(runtime_log_text())
+        def request():
+            neutral();os.write(controller,b'PRESS L\nPRESS R\n')
+            try:tap('Y')
+            finally:neutral()
+        request()
+        # A terrain/scene loading boundary can discard an input edge while
+        # presentations continue. Retry this read-only trace until acknowledged;
+        # retain the original log offset so an old view cannot satisfy it.
+        marker('ANIMALTOWN JOB VIEW END',offset,retry=request)
         state=re.search(r'ANIMALTOWN JOB VIEW (\S+) (-?\d+) (-?\d+) (-?\d+)',runtime_log_text()[offset:])
         if not state or state[1]!='world' or int(state[2])!=0:
             raise AssertionError('Visual captures need the actual outdoor world')
@@ -323,12 +380,16 @@ def villager_visuals():
         # Keep the real movement exercise in the cleared home area. Repeated
         # one-way walking otherwise accumulates until tree canopies hide the
         # last appearances, despite all model swaps succeeding.
-        for _ in range(20):
+        strength=.35;previous=None;fine=False
+        for _ in range(40):
             current=view();dx,dz=origin['x']-current['x'],origin['z']-current['z'];distance=math.hypot(dx,dz)
             if distance<=.12:return
-            start=clock.frames();target=start+math.ceil(min(.35,distance/5.04)*60000/1001)
+            if previous is not None and fine:strength=villager_return_strength(strength,previous,current,origin)
+            x,y,frames,running=villager_return_pulse(dx,dz,strength)
+            previous=current;fine=not running
+            start=clock.frames();target=start+frames
             deadline=time.monotonic()+60
-            os.write(controller,f'SET MAIN {.5+dx/distance*.5} {.5-dz/distance*.5}\nPRESS B\n'.encode())
+            os.write(controller,(f'SET MAIN {x} {y}\n'+('PRESS B\n' if running else 'RELEASE B\n')).encode())
             try:
                 while clock.frames()<target:
                     check_runtime_failure()
@@ -1695,6 +1756,10 @@ def memory_cards():
     """Real slot selection, retained choice and optional saving on disposable cards."""
     import hashlib
     import re
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'docs/performance'))
+    from avi_guest_clock import AviGuestClock
+    clock=AviGuestClock(user/'Dump/Frames',track_presentations=True)
+    def tap(button):press_presented(button,clock)
     mode=sys.argv[sys.argv.index('--save-cards')+1]
     if mode not in ('slot-b','choose-b','without-saving','no-card'):raise ValueError('Unknown card scenario')
     paths=[root/'MemoryCardA.USA.raw',root/'MemoryCardB.USA.raw']
@@ -1735,13 +1800,26 @@ def memory_cards():
             'remembered_choice':chosen,'discovery_read_only':True,'passed':False}
     if mode in ('slot-b','without-saving'):
         press('A');wait_onboarding('name','memory-card-name.png');press('A');press('START')
-        wait_onboarding('look','memory-card-look.png');press('A')
+        wait_onboarding('look','memory-card-look.png')
+        # Exercise the approved second page and both wrap directions through
+        # the real creation UI before saving/starting a new playable species.
+        for index,name in enumerate(('tiger','chihuahua','wolf','horse')):
+            select_onboarding_species(6+index,tap)
+            screenshot('memory-card-look-'+name+'.png')
+        select_onboarding_species(0,tap);screenshot('memory-card-look-wrapped-original.png')
+        select_onboarding_species(9,tap);screenshot('memory-card-look-wrapped-horse.png')
+        selected_species=6 if mode=='slot-b' else 7
+        select_onboarding_species(selected_species,tap);tap('A')
         wait_onboarding('home','memory-card-home.png');press('A')
         wait_onboarding('review','memory-card-review.png');press('A')
         if mode=='slot-b':
             after=wait_saved_after(None,paths[1]);report['saved_sequence']=after['sequence']
+            if after['profiles'][after['active']]['species']!=selected_species:raise AssertionError('New playable look was not saved to the selected card')
             if committed_card_sequence(paths[0]):raise AssertionError('Slot B town was saved to Slot A')
         wait_onboarding('world','memory-card-world.png')
+        if f'ANIMALTOWN PLAYER MODEL READY {selected_species} ' not in runtime_log_text():raise AssertionError('Creation did not load the selected new villager model')
+        report['new_playable_species']=selected_species
+        report['new_looks_browsed']=['tiger','chihuahua','wolf','horse']
         save_menu();screenshot('memory-card-save-menu.png')
         if mode=='without-saving':
             # This normally persists independent user options, even in menus.
@@ -1968,6 +2046,13 @@ def save_and_quit():
     import re
     card=root/'MemoryCardA.USA.raw'
     before,_=start_game(prefix='quit-initial')
+    # Repeat actual tile crossings before saving. In the pinned winter run,
+    # these produce sparse recovery stamps, exercising the PPC checkpoint path.
+    try:
+        for _ in range(2):
+            for x in (.7,.3):
+                os.write(controller,f'SET MAIN {x} .5\n'.encode());time.sleep(2)
+    finally:os.write(controller,b'SET MAIN .5 .5\n')
     title_marker='ANIMALTOWN TITLE READY'
     title_count=runtime_log_text().count(title_marker)
     press('D_DOWN')
@@ -2406,11 +2491,13 @@ def aram_model_population(text,player_species):
     marker=markers[0];match=re.fullmatch(r'ANIMALTOWN MODEL POPULATION mask (\d+) actors (\d+)',marker[0])
     if match is None:raise AssertionError('Malformed actual model population marker')
     mask,actors=map(int,match.groups());ready=current.find('ANIMALTOWN READY ')
-    if (not 0<mask<64 or not 1<=actors<=8 or mask.bit_count()>actors or
-            not 0<=player_species<6 or not mask&(1<<player_species) or ready<0 or marker.start()>=ready):
+    # Stable playable catalog: six originals plus the four 2026-12-01 additions.
+    count=10
+    if (not 0<mask<(1<<count) or not 1<=actors<=8 or mask.bit_count()>actors or
+            not 0<=player_species<count or not mask&(1<<player_species) or ready<0 or marker.start()>=ready):
         raise AssertionError('Invalid or late actual model population roster')
     return {'session_start':session,'mask':mask,'actors':actors,
-            'species':[species for species in range(6) if mask&(1<<species)]}
+            'species':[species for species in range(count) if mask&(1<<species)]}
 
 def aram_actor_view(text,population,fresh_defaults=False):
     """Read live actors, keeping saved-home records separate from visitors."""
@@ -2946,7 +3033,7 @@ DumpCodec = ffv1
 [Hacks]
 EFBToTextureEnable = False
 ''')
-if '--profile' in sys.argv or '--interaction-profile' in sys.argv or '--runtime-profile' in sys.argv or '--terrain-scroll' in sys.argv or '--lighting' in sys.argv or '--actor-shadows' in sys.argv or '--movement-profile' in sys.argv or '--stream-travel' in sys.argv or '--submissions' in sys.argv or '--aram-residency' in sys.argv or '--player-chat' in sys.argv or '--jobs' in sys.argv or '--villager-visuals' in sys.argv or '--online-play' in sys.argv or '--resource-play' in sys.argv:
+if '--profile' in sys.argv or '--interaction-profile' in sys.argv or '--runtime-profile' in sys.argv or '--terrain-scroll' in sys.argv or '--lighting' in sys.argv or '--actor-shadows' in sys.argv or '--movement-profile' in sys.argv or '--stream-travel' in sys.argv or '--submissions' in sys.argv or '--aram-residency' in sys.argv or '--player-chat' in sys.argv or '--jobs' in sys.argv or '--villager-visuals' in sys.argv or '--online-play' in sys.argv or '--resource-play' in sys.argv or '--save-cards' in sys.argv:
     config=user/'Config'/'Dolphin.ini'
     config.write_text(config.read_text()+'\n[Movie]\nDumpFrames = True\nDumpFramesSilent = True\n')
     config=user/'Config'/'GFX.ini'
@@ -3287,7 +3374,7 @@ with (root/'emulator.log').open('w') as log:
             os.write(controller,b'SET C 0.9 0.5\n');time.sleep(2);os.write(controller,b'SET C 0.5 0.5\n');time.sleep(1);screenshot('lighting-indoor-camera.png')
             press('L');time.sleep(1);press('A');time.sleep(7);building_view('lighting-exited.png',False)
             press('X');screenshot('lighting-menu.png');press('B')
-            # A normal water/material pass immediately follows the model rim.
+            # A normal water/material pass follows ordinary villager lighting.
             os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(15);screenshot('lighting-water.png')
         elif '--terrain-scroll' in sys.argv:
             start_game(True)

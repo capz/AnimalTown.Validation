@@ -230,8 +230,8 @@ def run(context):
         modes=re.findall(r'ANIMALTOWN AASTUDY MODE (\d+) (\S+)',c.runtime_log_text())
         if not modes:
             offset=len(c.runtime_log_text());chord('D_RIGHT')
-            wait_log(r'ANIMALTOWN AASTUDY MODE 0 480-rim100',offset)
-        elif modes[-1]!=('0','480-rim100'):
+            wait_log(r'ANIMALTOWN AASTUDY MODE 0 480-no-rim',offset)
+        elif modes[-1]!=('0','480-no-rim'):
             raise AssertionError('The job capture is no longer in the requested AA-off mode')
         guest(2)
         offset=len(c.runtime_log_text());started=time.monotonic();chord('D_LEFT')
