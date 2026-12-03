@@ -23,6 +23,17 @@ class CollectorChecks(unittest.TestCase):
         words[-1] = profile_wire.crc(words[:-1])
         return 'ANIMALTOWN QUALIFICATION PACKET ' + ' '.join(f'{word:04x}' for word in words)
 
+    def test_preparation_overflow_retains_rejected_attempt_before_any_backend_write(self):
+        run=object.__new__(target.ResourceRun)
+        run.request_id=127;run.inputs=types.SimpleNamespace(cursor=lambda:{})
+        run.report={'companion_commands':[{'request':{'operation':'prepare'}} for _ in range(127)]}
+        persisted=[];run.persist=lambda:persisted.append(json.loads(json.dumps(run.report)))
+        with self.assertRaisesRegex(AssertionError,'preparation limit'):
+            run.command('prepare',seconds=300)
+        self.assertEqual(len(run.report['companion_commands']),128)
+        self.assertEqual(run.report['companion_commands'][-1]['status'],'rejected')
+        self.assertEqual(run.report['companion_commands'][-1]['failure_kind'],'ResourcePreparationLimit')
+        self.assertEqual(persisted[-1],run.report)
     def test_marker_offsets_are_original_utf8(self):
         line = 'ANIMALTOWN QUALIFICATION START 0000002a fffffffe 89abcdef 12345678'
         text = 'snow \u96ea\r\n' + line + '\r\n'
