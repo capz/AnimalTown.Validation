@@ -19,6 +19,7 @@ START = re.compile(r'ANIMALTOWN QUALIFICATION START ([0-9a-fA-F]{8}) ([0-9a-fA-F
 EVENT = re.compile(r'ANIMALTOWN QUALIFICATION EVENT' + r' ([0-9a-fA-F]{8})' * 6)
 PROFILES = {'development': (600, 3600), 'full': (6000, 36000)}
 FROZEN_PRESENTATIONS = 242 * 2 + 16
+PORTAL_SETTLE_SCENES = 100
 
 
 def sha256(path):
@@ -122,6 +123,31 @@ def packet_log(text, session):
             lines.append(line if line.endswith('\n') else line + '\n')
             keys.add(tuple(packet))
     return ''.join(lines), len(keys)
+
+
+def setup_handoff(text, marker):
+    from profile_wire import QualificationAssembler, qualification_log_packet
+    if [value for value in starts(text) if value['log_byte_offset'] == marker['log_byte_offset']] != [marker]:
+        raise AssertionError('Setup START does not match its original log location')
+    offset, exits, connected = 0, 0, False
+    sync = []
+    for line in text.splitlines(keepends=True):
+        if offset > marker['log_byte_offset']:
+            if START.search(line):
+                raise AssertionError('Another capture START precedes the setup frozen handoff')
+            packet = qualification_log_packet(line)
+            if packet is not None and packet[2] | packet[3] << 16 == marker['session']:
+                QualificationAssembler().add(packet)
+                if len(sync) != 1 or not sync[0][1]:
+                    raise AssertionError('Setup lacks one ordered original WORLD SYNC READY boundary')
+                return {'world_sync_ready': sync[0][0], 'world_exits_before_sync': sync[0][2]}
+            if 'ANIMALTOWN ONLINE WORLD SYNC READY' in line:
+                for _ in range(line.count('ANIMALTOWN ONLINE WORLD SYNC READY')):
+                    sync.append(({'line': line.rstrip('\r\n'), 'log_byte_offset': offset}, connected, exits))
+            if re.search(r'ANIMALTOWN ONLINE (RECONNECT|CONNECT) BEGIN', line): connected = True
+        exits += line.count('ANIMALTOWN ONLINE WORLD EXIT')
+        offset += len(line.encode('utf-8'))
+    raise AssertionError('Setup lacks its original same-session frozen packet boundary')
 
 
 def progress(current, previous):
@@ -250,7 +276,7 @@ class ResourceRun:
             if observed is None or observed['room'] != 0 or math.hypot(observed['x'] - goal['prepared_target_x'], observed['z'] - goal['prepared_target_z']) > .28:
                 self.command('stage', companion=index)
 
-    def sample(self, room=None, fresh=None):
+    def sample(self, room=None, fresh=None, *, seconds=180):
         def observed():
             before = self.inputs.cursor()
             name = 'resource-live.png'
@@ -277,7 +303,7 @@ class ResourceRun:
                                         for kind, evidence in zip(('camera_eye', 'camera_target'), cameras)},
                     'recording_before': before, 'recording_after': self.inputs.cursor(),
                     'screenshot': {'file': preserved, 'sha256': sha256(self.root / preserved)}}
-        return self.wait(observed, 'live scene packet', 180)
+        return self.wait(observed, 'live scene packet', seconds)
 
     def start_window(self, name, **metadata):
         row = self.new_window(name)
@@ -414,14 +440,13 @@ class ResourceRun:
                 self.press('A');continued = True
             return packet_log(text, session)[1] >= 242
         self.wait(frozen, 'setup handoff frozen before gameplay', 1200)
-        tail = self.c['runtime_log_text']().split(row['start_marker']['line'], 1)[-1]
-        if not re.search(r'ANIMALTOWN ONLINE (RECONNECT|CONNECT) BEGIN', tail):
-            raise AssertionError('Setup capture did not precede the actual connection boundary')
+        row.update(setup_handoff(self.c['runtime_log_text'](), row['start_marker']))
+        self.persist()
         self.wait(lambda: self.c['runtime_log_text']().count('ANIMALTOWN READY ') > previous_ready,
                   'ordinary loaded world before frozen pixel export', 600)
         self.finish_window(automatic=True)
         self.position_ready = False
-        self.handled_world_exits = self.c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD EXIT')
+        self.handled_world_exits = row['world_exits_before_sync']
 
     def credential_remaining(self):
         self.persist()
@@ -504,12 +529,38 @@ class ResourceRun:
                 ack = self.sample(goal['room'])
                 ack['goal'] = dict(goal); ack['portal_only'] = True
                 self.current['waypoint_acks'].append(ack)
+                self.persist()
+                self.settle_portal(ack)
                 last_room = goal['room']
             else:
                 self.walk(goal, .10 if goal['name'] == 'return-dense-view' else .28)
         self.settle_dense()
         self.finish_window()
         self.position_ready = True
+
+    def settle_portal(self, entry):
+        # At commit, the offline door has 36-18 transition ticks and a 30-tick
+        # cooldown left. Simulation is 30 Hz; ordinary retraced scenes are at
+        # most 60 Hz. This conservative progress is not portal-ready telemetry:
+        # the next ordinary A must still produce its actual destination ACK.
+        session = self.current['start_marker']['session']
+        world = entry['world'];previous = first = world['sequence']
+        if world['session'] != session:
+            raise AssertionError('Portal entry belongs to another capture')
+        deadline = time.monotonic() + 180
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0: raise TimeoutError('Portal did not settle through actual source scenes')
+            settled = self.sample(fresh=previous, seconds=remaining)
+            observed = settled['world']
+            if observed['session'] != session or observed['room'] != world['room']:
+                raise AssertionError('Portal settling changed its capture or destination room')
+            progress(observed['sequence'], previous);previous = observed['sequence']
+            if progress(previous, first) < PORTAL_SETTLE_SCENES: continue
+            settled.update(goal=dict(entry['goal']), portal_only=True, min_scene_delta=PORTAL_SETTLE_SCENES)
+            entry['settled'] = settled
+            self.persist()
+            return settled
 
     def settle_dense(self):
         goal = next(point for point in self.fixture_data['route'] if point['name'] == 'dense-view')

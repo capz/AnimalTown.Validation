@@ -15,6 +15,14 @@ target = importlib.util.module_from_spec(spec);spec.loader.exec_module(target)
 
 
 class CollectorChecks(unittest.TestCase):
+    @staticmethod
+    def frozen_packet_line(session=42):
+        import profile_wire
+        total = sum(profile_wire.QUALIFICATION_LAYOUTS[2].values())
+        words = [0x4151, 2, session, 0, 77, 0, 1, 0, 3, 2, 0, total, 0, 0, 0, 0]
+        words[-1] = profile_wire.crc(words[:-1])
+        return 'ANIMALTOWN QUALIFICATION PACKET ' + ' '.join(f'{word:04x}' for word in words)
+
     def test_marker_offsets_are_original_utf8(self):
         line = 'ANIMALTOWN QUALIFICATION START 0000002a fffffffe 89abcdef 12345678'
         text = 'snow \u96ea\r\n' + line + '\r\n'
@@ -28,6 +36,53 @@ class CollectorChecks(unittest.TestCase):
         event, = target.events('x ANIMALTOWN QUALIFICATION EVENT 00000003 12345678 001a62ec 00000004 89abcdef 12345678\n')
         self.assertEqual((event['kind'], event['session'], event['a'], event['b']), (3, 0x12345678, 1729260, 4))
         self.assertEqual(event['clock_us'], 0x1234567889abcdef)
+
+    def test_setup_handoff_retains_original_prefix_and_excludes_later_expiry(self):
+        marker = 'ANIMALTOWN QUALIFICATION START 0000002a 00000000 00000000 00000000'
+        ready = 'ANIMALTOWN ONLINE WORLD SYNC READY'
+        prefix = 'snow \u96ea\r\nANIMALTOWN ONLINE WORLD EXIT\r\n' + marker + '\r\nANIMALTOWN ONLINE CONNECT BEGIN\r\n'
+        text = prefix + ready + '\r\n' + self.frozen_packet_line() + '\r\nANIMALTOWN ONLINE WORLD EXIT\r\n' + ready + '\r\n'
+        boundary = target.setup_handoff(text, target.starts(text)[0])
+        self.assertEqual(boundary['world_exits_before_sync'], 1)
+        self.assertEqual(boundary['world_sync_ready'], {'line': ready, 'log_byte_offset': len(prefix.encode())})
+
+    def test_setup_handoff_rejects_missing_ambiguous_stale_or_reordered_boundaries(self):
+        marker = 'ANIMALTOWN QUALIFICATION START 0000002a 00000000 00000000 00000000'
+        ready, connect = 'ANIMALTOWN ONLINE WORLD SYNC READY', 'ANIMALTOWN ONLINE CONNECT BEGIN'
+        packet = self.frozen_packet_line()
+        invalid = ([marker, connect, packet], [marker, connect, ready, ready, packet],
+                   [ready, marker, connect, packet], [marker, ready, connect, packet],
+                   [connect, marker, ready, packet], [marker, connect, packet, ready],
+                   [marker, connect, ready], [marker, connect, ready, self.frozen_packet_line(7)],
+                   [marker, connect, ready, marker.replace('0000002a', '0000002b'), packet])
+        for lines in invalid:
+            with self.subTest(lines=lines), self.assertRaises(AssertionError):
+                text = '\n'.join(lines) + '\n';target.setup_handoff(text, target.starts(text)[0])
+        text = '\n'.join([marker, connect, ready, packet]) + '\n'
+        wrong = {**target.starts(text)[0], 'log_byte_offset': 1}
+        with self.assertRaisesRegex(AssertionError, 'original log location'): target.setup_handoff(text, wrong)
+        corrupt = text.replace(packet, packet[:-4] + ('0000' if packet[-4:] != '0000' else '0001'))
+        with self.assertRaises(ValueError): target.setup_handoff(corrupt, target.starts(corrupt)[0])
+
+    def test_setup_does_not_consume_a_world_exit_arriving_during_frozen_export(self):
+        run = object.__new__(target.ResourceRun)
+        marker = 'ANIMALTOWN QUALIFICATION START 0000002a 00000000 00000000 00000000'
+        lines = ['ANIMALTOWN ONLINE WORLD EXIT'];run.c = {'runtime_log_text': lambda: '\n'.join(lines) + '\n'}
+        def start(name):
+            lines.extend([marker, 'ANIMALTOWN ONLINE RECONNECT BEGIN', 'ANIMALTOWN ONLINE WORLD SYNC READY',
+                          self.frozen_packet_line(), 'ANIMALTOWN READY 1'])
+            run.current = {'start_marker': target.starts(run.c['runtime_log_text']())[0]}
+            return run.current
+        run.start_window = start;run.persist = lambda: None
+        def wait(predicate, *unused):
+            result = predicate();self.assertTrue(result);return result
+        run.wait = wait
+        def exported(**unused):
+            lines.extend(['ANIMALTOWN ONLINE WORLD EXIT', 'ANIMALTOWN ONLINE WORLD SYNC READY']);run.current = None
+        run.finish_window = exported
+        with patch.object(target, 'packet_log', return_value=('', 242)): run.setup('renewal')
+        self.assertEqual(run.handled_world_exits, 1)
+        self.assertGreater(run.c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD EXIT'), run.handled_world_exits)
 
     def test_sequence_requires_forward_progress_including_wrap(self):
         self.assertEqual(target.progress(1, 0xfffffffe), 3)
@@ -159,6 +214,71 @@ class CollectorChecks(unittest.TestCase):
         self.assertEqual(len(run.current['waypoint_acks']), 1)
         run.sample = lambda *args: {'world': {'sequence': 3, 'session': 7, 'player_x': 1, 'player_z': 2}}
         with self.assertRaises(AssertionError): run.walk({'name': 'wrong-session', 'room': 0, 'x': 1, 'z': 2})
+
+    def test_portal_settling_keeps_entry_and_independent_later_ack_evidence(self):
+        run = object.__new__(target.ResourceRun);entry = {'world': {'session': 42, 'sequence': 10, 'room': 18},
+            'goal': {'name': 'inside-3', 'room': 18, 'building': 3}, 'portal_only': True, 'screenshot': {'file': 'entry.png'}}
+        run.current = {'start_marker': {'session': 42}, 'waypoint_acks': [entry]};run.persist = lambda: None
+        samples = iter([{'world': {'session': 42, 'sequence': value, 'room': 18}, 'screenshot': {'file': f'scene-{value}.png'},
+                         'camera_evidence': {'original': value}} for value in (11, 109, 110)])
+        requested = []
+        def sample(**keywords):
+            requested.append(keywords);return next(samples)
+        run.sample = sample
+        with patch.object(target.time, 'monotonic', return_value=0): settled = run.settle_portal(entry)
+        self.assertEqual([request['fresh'] for request in requested], [10, 11, 109])
+        self.assertTrue(all(request['seconds'] == 180 for request in requested))
+        self.assertEqual(settled['world']['sequence'], 110);self.assertEqual(settled['min_scene_delta'], 100)
+        self.assertEqual(settled['goal'], entry['goal']);self.assertTrue(settled['portal_only'])
+        self.assertEqual(entry['world']['sequence'], 10);self.assertEqual(entry['screenshot']['file'], 'entry.png')
+        self.assertEqual(entry['settled']['camera_evidence'], {'original': 110})
+        self.assertEqual(run.current['waypoint_acks'], [entry])
+
+    def test_portal_settling_rejects_stale_reversed_wrong_capture_or_room_and_is_bounded(self):
+        for sequence, session, room in ((10, 42, 18), (9, 42, 18), (110, 7, 18), (110, 42, 0)):
+            run = object.__new__(target.ResourceRun);entry = {'world': {'session': 42, 'sequence': 10, 'room': 18}}
+            run.current = {'start_marker': {'session': 42}, 'waypoint_acks': [entry]};run.persist = lambda: None
+            run.sample = lambda **unused: {'world': {'session': session, 'sequence': sequence, 'room': room}}
+            with self.subTest(sequence=sequence, session=session, room=room), self.assertRaises((ValueError, AssertionError)):
+                run.settle_portal(entry)
+            self.assertNotIn('settled', entry)
+        run.sample = lambda **unused: self.fail('Expired settling cannot request another observation')
+        with patch.object(target.time, 'monotonic', side_effect=[0, 181]), self.assertRaises(TimeoutError): run.settle_portal(entry)
+
+    def test_cold_room_next_portal_waits_for_nested_settled_ack_without_reordering_route(self):
+        run = object.__new__(target.ResourceRun)
+        route = [{'name': 'dense-view', 'room': 0}, {'name': 'inside-3', 'room': 18, 'building': 3},
+                 {'name': 'exit-3', 'room': 0, 'building': 3}, {'name': 'return-dense-view', 'room': 0}]
+        run.fixture_data = {'route': route};run.persist = lambda: None
+        run.start_window = lambda *unused: setattr(run, 'current', {'start_marker': {'session': 42}, 'waypoint_acks': []})
+        def walk(goal, *unused): run.current['waypoint_acks'].append({'goal': goal})
+        run.walk = walk;pressed = []
+        def press(button):
+            self.assertTrue(all('settled' in ack for ack in run.current['waypoint_acks'] if ack.get('portal_only')))
+            pressed.append(button)
+        run.press = press
+        samples = iter([{'world': {'session': 42, 'sequence': sequence, 'room': room}}
+                        for sequence, room in ((10, 18), (109, 18), (110, 18), (111, 0), (211, 0))])
+        run.sample = lambda *args, **keywords: next(samples)
+        run.settle_dense = lambda: None;run.finish_window = lambda: None
+        run.cold_rooms()
+        self.assertEqual(pressed, ['A', 'A'])
+        self.assertEqual([ack['goal'] for ack in run.current['waypoint_acks']], route)
+        self.assertEqual([ack['settled']['world']['sequence'] for ack in run.current['waypoint_acks'] if ack.get('portal_only')], [110, 211])
+        self.assertTrue(run.position_ready)
+
+    def test_cold_room_failed_settling_retains_entry_ack_before_failure(self):
+        run = object.__new__(target.ResourceRun);goal = {'name': 'inside-3', 'room': 18, 'building': 3}
+        run.fixture_data = {'route': [goal]};saved = []
+        run.start_window = lambda *unused: setattr(run, 'current', {'start_marker': {'session': 42}, 'waypoint_acks': []})
+        run.press = lambda *unused: None
+        entry = {'world': {'session': 42, 'sequence': 10, 'room': 18}, 'screenshot': {'file': 'entry.png'}}
+        run.sample = lambda *unused: entry
+        run.persist = lambda: saved.append(len(run.current['waypoint_acks']))
+        def failed(*unused): raise TimeoutError('No later source scene')
+        run.settle_portal = failed
+        with self.assertRaises(TimeoutError): run.cold_rooms()
+        self.assertEqual(saved, [1]);self.assertEqual(run.current['waypoint_acks'], [entry]);self.assertNotIn('settled', entry)
 
     def test_cached_camera_packets_keep_individual_original_ranges_and_images(self):
         with tempfile.TemporaryDirectory(prefix='animaltown-resource-camera-check-') as folder:
