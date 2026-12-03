@@ -74,6 +74,22 @@ CRC-valid frozen packet-index wraps in the same capture. The retained pixel and
 recording acknowledgements show a full Complete-driven export cycle even if
 loading pulses contribute extra AVI frames. This guard does not replace B5's
 independent complete 242-packet assembly from the original recording.
+Setup retains exactly one ordered `WORLD SYNC READY` line and its original UTF-8
+byte offset between this capture's START and first valid same-session frozen
+packet. Its `world_exits_before_sync` counts only the original prefix before
+that handoff. A new world exit during frozen export remains pending for the
+next setup capture; missing or ambiguous handoff evidence fails the attempt.
+After every cold-room transition, the original entry waypoint ACK is retained
+before waiting for at least 100 later source scenes in the same capture and room.
+The later packet, image, camera evidence and recording cursors are nested in
+`entry.settled`, with `min_scene_delta: 100`; prepared top-level route order is
+unchanged. The source simulates at 30 Hz and ordinary retraced world rendering
+is at most 60 Hz. At the portal's commit tick 18, its 36-tick transition and
+30-tick cooldown leave 48 ticks; 100 admitted scene advances conservatively span
+50 ticks. This is settling before another ordinary A press, not direct portal
+readiness telemetry or a timing qualification. Loading, source progress or
+admission failures remain failures; the next actual room ACK still decides
+whether the next portal succeeded. Wall time bounds failure waiting only.
 Live screenshots steer the controller only. B5 must independently decode those
 observations from the original recording and join session/sequence/source clocks.
 Each cached camera packet has its own immutable image and original before/after
