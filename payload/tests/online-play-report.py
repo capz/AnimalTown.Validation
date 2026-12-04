@@ -146,7 +146,7 @@ class OnlineReportChecks(unittest.TestCase):
         self.assertTrue(self.read()['passed'])
 
     def guest(self,slot='B'):
-        run='12345678-1234-4234-8234-123456789abc'
+        run='12345678123442348234123456789abc'
         report={'scenario':'online-play','online_mode':'guest-return','console_role':'guest','physical_hardware':False,
                 'gameplay_passed':True,'fixture_run_id':run,'selected_card_slot':slot,'selected_profile':1,'local_slot':2,
                 'remote_slots_drawn':[0,1],'distinct_destination':True,'ordered_return_journal':True,
@@ -219,6 +219,16 @@ class OnlineReportChecks(unittest.TestCase):
         for args in (['--online-play-card-slot','B'],['--online-play-mode','other'],['--online-play-mode'],
                      ['--online-play-mode','guest-return','--online-play-mode','owner']):
             with self.subTest(args=args),self.assertRaises(ValueError):ONLINE.online_mode(args)
+
+    def test_guest_picker_uses_actual_stored_profile_and_canonical_fixture_run(self):
+        self.assertEqual(ONLINE.guest_profile_steps(1),[])
+        self.assertEqual(ONLINE.guest_profile_steps(0),['D_RIGHT'])
+        self.assertEqual(ONLINE.guest_profile_steps(3),['D_RIGHT','D_RIGHT'])
+        for value in (True,-1,4,None):
+            with self.subTest(value=value),self.assertRaises(ValueError):ONLINE.guest_profile_steps(value)
+        self.assertEqual(ONLINE.guest_run_id('12345678123442348234123456789abc'),'12345678123442348234123456789abc')
+        for value in (None,'not-a-run','12345678-1234-4234-8234-123456789abc'):
+            with self.subTest(value=value),self.assertRaises(ValueError):ONLINE.guest_run_id(value)
 
     def test_guest_control_requires_current_serialized_run_bound_ack(self):
         run='12345678-1234-4234-8234-123456789abc';inputs=types.SimpleNamespace(cursor=lambda:{'presentations':7})

@@ -45,6 +45,16 @@ def guest_identity(value,run,slot):
     return value
 
 
+def guest_profile_steps(initial):
+    if type(initial) is not int or not 0<=initial<4:raise ValueError('Malformed stored picker selection')
+    return ['D_RIGHT']*((1-initial)%4)
+
+
+def guest_run_id(value):
+    if type(value) is not str or uuid.UUID(value).hex!=value:raise ValueError('Malformed console guest run identity')
+    return value
+
+
 def guest_return_order(text,start,revision):
     """Use actual durable journal transitions, after the return was requested."""
     phases=[]
@@ -58,6 +68,7 @@ def guest_return_order(text,start,revision):
 
 
 def guest_receipt(report,verification):
+    guest_run_id(report.get('fixture_run_id'))
     if (report.get('online_mode')!='guest-return' or type(verification.get('schema')) is not int or
             verification.get('schema')!=1 or verification.get('kind')!='console-guest' or
             verification.get('role')!='guest' or verification.get('local_slot')!=2 or
@@ -124,11 +135,11 @@ def run_guest(c,fixture,mode,slot):
     sys.path.insert(0,str(Path(c['__file__']).resolve().parents[1]/'docs/performance'))
     from avi_guest_clock import AviGuestClock
     root=c['root'];public=json.loads((fixture/'fixture-public.json').read_text())
-    run=public.get('run_id')
-    if type(run) is not str or str(uuid.UUID(run))!=run:raise ValueError('Malformed console guest run identity')
+    run=guest_run_id(public.get('run_id'))
     guest_identity(public,run,slot)
-    if type(public.get('picker_initial_profile')) is not int or public.get('picker_initial_profile')!=0 or type(public.get('friend_choice_index')) is not int or public.get('friend_choice_index')!=0:
-        raise AssertionError('Guest fixture must exercise the ordinary profile and friend choice')
+    profile_steps=guest_profile_steps(public.get('picker_initial_profile'))
+    if type(public.get('friend_choice_index')) is not int or public.get('friend_choice_index')!=0:
+        raise AssertionError('Guest fixture must have its one ordinary friend choice')
     selected=root/('MemoryCard'+slot+'.USA.raw');other=root/('MemoryCard'+('B' if slot=='A' else 'A')+'.USA.raw')
     import hashlib
     other_before=hashlib.sha256(other.read_bytes()).digest()
@@ -169,14 +180,18 @@ def run_guest(c,fixture,mode,slot):
         wait(loaded,label+'-rendered',180);shot(label)
     control=GuestControl(fixture,run,wait,inputs);report['companion_controls']=control.receipts
     try:
-        report['card_sequence_before']=c['committed_card_sequence'](selected)
+        before=c['committed_card_sequence'](selected,details=True)
+        if not before or before.get('active')!=public['picker_initial_profile']:
+            raise AssertionError('Stored card and advertised picker selection differ')
+        report['card_sequence_before']=before['sequence']
         press('A')
         wait(lambda:'ANIMALTOWN SAVE CARD CHOOSER' in c['runtime_log_text'](),'two-card-choice')
         if slot=='B':press('D_DOWN')
         press('A');c['wait_profiles']()
         if 'ANIMALTOWN SAVE CARD SELECTED '+str(4 if slot=='A' else 5) not in c['runtime_log_text']():
             raise AssertionError('The ordinary picker did not select the guest home card')
-        press('D_RIGHT');press('A');world(1,'private-home')
+        for button in profile_steps:press(button)
+        press('A');world(1,'private-home')
         press('A');press('Z')
         wait(lambda:'ANIMALTOWN ONLINE LINK SAVED' in c['runtime_log_text'](),'sdk-renewal',600)
         press('A');wait(lambda:'ANIMALTOWN ONLINE MENU READY' in c['runtime_log_text'](),'online-menu')
