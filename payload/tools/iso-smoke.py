@@ -3038,6 +3038,15 @@ if '--online-play' in sys.argv or '--resource-play' in sys.argv:
     if not os.environ.get('GITHUB_ACTIONS'):raise RuntimeError('Public online target qualification runs on the independent CI runner')
     from dolphin_network import online_core_settings
     config=user/'Config'/'Dolphin.ini';config.write_text(config.read_text().replace('SkipIPL = True','SkipIPL = True\n'+online_core_settings()))
+if '--online-play' in sys.argv:
+    import importlib.util
+    guest_spec=importlib.util.spec_from_file_location('online_role_options',str(Path(__file__).with_name('online-play-smoke.py')))
+    guest_module=importlib.util.module_from_spec(guest_spec);guest_spec.loader.exec_module(guest_module)
+    online_target_mode,online_target_slot=guest_module.online_mode(sys.argv)
+    if online_target_mode!='owner':
+        if any(not (root/('MemoryCard'+slot+'.USA.raw')).is_file() for slot in ('A','B')):
+            raise ValueError('Console guest qualification requires both explicit private cards')
+        config=user/'Config'/'Dolphin.ini';config.write_text(config.read_text().replace('SlotB = 255','SlotB = 1'))
 if '--save-cards' in sys.argv:
     mode=sys.argv[sys.argv.index('--save-cards')+1]
     config=user/'Config'/'Dolphin.ini';text=config.read_text()

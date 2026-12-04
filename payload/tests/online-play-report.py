@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 import importlib.util
 import io
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -143,6 +144,104 @@ class OnlineReportChecks(unittest.TestCase):
         completed=subprocess.run([sys.executable,str(MODULE_PATH),'--finalize-report',str(self.report_path),str(self.verification_path),'0'],capture_output=True,text=True)
         self.assertEqual(completed.returncode,0,completed.stderr)
         self.assertTrue(self.read()['passed'])
+
+    def guest(self,slot='B'):
+        run='12345678-1234-4234-8234-123456789abc'
+        report={'scenario':'online-play','online_mode':'guest-return','console_role':'guest','physical_hardware':False,
+                'gameplay_passed':True,'fixture_run_id':run,'selected_card_slot':slot,'selected_profile':1,'local_slot':2,
+                'remote_slots_drawn':[0,1],'distinct_destination':True,'ordered_return_journal':True,
+                'ready_after_ack':True,'returned_home_world':True,'other_card_unchanged':True}
+        report.update({name:True for name in ('sdk_https','sdk_wss','three_humans','remote_actors_drawn','sdk_movement','published_and_acknowledged')})
+        receipt=dict(VERIFIED,schema=1,kind='console-guest',role='guest',local_slot=2,run_id=run,selected_card_slot=slot,selected_profile=1)
+        receipt.update({name:True for name in ('selected_card_origin','untouched_other_card','private_inventory','home_seed','resident_ids','distinct_destination')})
+        receipt['untouched_other_card_scope']='logical-records'
+        raw=self.root/('MemoryCard'+('A' if slot=='B' else 'B')+'.USA.raw');raw.write_bytes(b'Explicit synthetic unselected-card image')
+        private=self.root/'private-inputs';private.mkdir(exist_ok=True)
+        (private/'other-card.sha256').write_text(hashlib.sha256(raw.read_bytes()).hexdigest())
+        self.write(report);self.verification_path.write_text(json.dumps(receipt));return report,receipt
+
+    def test_guest_slot_b_exports_selected_and_other_cards_before_its_oracle(self):
+        self.guest();seen=[]
+        self.finish(extract=lambda path:seen.append(path.name) or {})
+        self.assertEqual(seen,['MemoryCardB.USA.raw','MemoryCardA.USA.raw'])
+        self.assertEqual([call.args[0].name for call in self.export.call_args_list],['private-records','private-other-records'])
+        self.assertFalse(self.read()['passed']);self.finalize();self.assertTrue(self.read()['passed'])
+
+    def test_guest_raw_other_card_must_still_match_after_clean_shutdown(self):
+        self.guest();(self.root/'MemoryCardA.USA.raw').write_bytes(b'Changed while emulator stopped')
+        with self.assertRaisesRegex(AssertionError,'unselected raw card changed'):self.finish()
+        self.assertTrue(self.read()['shutdown_passed']);self.assertFalse(self.read()['other_card_unchanged'])
+        self.assertFalse(self.read()['card_exported']);self.export.assert_not_called()
+
+    def test_guest_receipt_cannot_substitute_other_run_card_or_profile(self):
+        for field,value in (('run_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),('selected_card_slot','A'),('selected_profile',0),('local_slot',0),('role','owner')):
+            with self.subTest(field=field):
+                _,receipt=self.guest();self.finish();receipt[field]=value
+                self.verification_path.write_text(json.dumps(receipt))
+                with self.assertRaises(AssertionError):self.finalize()
+                self.assertFalse(self.read()['passed'])
+
+    def test_guest_requires_every_additional_oracle_and_actual_visit_fact(self):
+        for field in ('selected_card_origin','untouched_other_card','private_inventory','home_seed','resident_ids','distinct_destination'):
+            with self.subTest(field=field):
+                _,receipt=self.guest();self.finish();receipt.pop(field);self.verification_path.write_text(json.dumps(receipt))
+                with self.assertRaises(AssertionError):self.finalize()
+                self.assertFalse(self.read()['passed'])
+        for field,value in (('local_slot',0),('remote_slots_drawn',[1,2]),('distinct_destination',False),
+                            ('ordered_return_journal',False),('ready_after_ack',False),('other_card_unchanged',False)):
+            with self.subTest(field=field):
+                self.guest();self.finish();report=self.read();report[field]=value;self.write(report)
+                with self.assertRaises(AssertionError):self.finalize()
+                self.assertFalse(self.read()['passed'])
+        for field in ('sdk_https','sdk_wss','three_humans','remote_actors_drawn','sdk_movement','published_and_acknowledged'):
+            with self.subTest(field=field):
+                self.guest();self.finish();report=self.read();report.pop(field);self.write(report)
+                with self.assertRaises(AssertionError):self.finalize()
+                self.assertFalse(self.read()['passed'])
+
+    def test_guest_role_cannot_be_removed_to_use_owner_finalization(self):
+        self.guest();self.finish();report=self.read();report.pop('online_mode');report.pop('console_role');self.write(report)
+        with self.assertRaises(AssertionError):self.finalize()
+        self.assertFalse(self.read()['passed'])
+
+    def test_guest_return_journal_requires_exact_revision_and_transition_order(self):
+        text='ANIMALTOWN ONLINE JOURNAL phase 0 revision 8\n'
+        start=len(text)
+        for phase in (3,4,0):text+='ANIMALTOWN ONLINE JOURNAL phase '+str(phase)+' revision 9\n'
+        self.assertTrue(ONLINE.guest_return_order(text,start,9))
+        self.assertFalse(ONLINE.guest_return_order(text,start,8))
+        self.assertFalse(ONLINE.guest_return_order(text,text.index('phase 4'),9))
+        self.assertFalse(ONLINE.guest_return_order(text.replace('phase 4','phase 2'),start,9))
+
+    def test_online_role_selection_preserves_owner_defaults_and_rejects_bad_options(self):
+        self.assertEqual(ONLINE.online_mode([]),('owner','A'))
+        self.assertEqual(ONLINE.online_mode(['--online-play-mode','guest-return','--online-play-card-slot','B']),('guest-return','B'))
+        for args in (['--online-play-card-slot','B'],['--online-play-mode','other'],['--online-play-mode'],
+                     ['--online-play-mode','guest-return','--online-play-mode','owner']):
+            with self.subTest(args=args),self.assertRaises(ValueError):ONLINE.online_mode(args)
+
+    def test_guest_control_requires_current_serialized_run_bound_ack(self):
+        run='12345678-1234-4234-8234-123456789abc';inputs=types.SimpleNamespace(cursor=lambda:{'presentations':7})
+        def wait(predicate,label,seconds):
+            request=json.loads((self.root/'control.json').read_text())
+            (self.root/'ack.json').write_text(json.dumps(dict(schema=1,kind='console-guest-control-ack',
+                run_id=run,id=request['id'],op=request['op'],accepted=True,companions=[])))
+            return predicate()
+        control=ONLINE.GuestControl(self.root,run,wait,inputs)
+        first=control.command('stage',companion=0);second=control.command('stop')
+        self.assertEqual((first['id'],second['id']),(1,2));self.assertEqual(len(control.receipts),2)
+        def stale(predicate,label,seconds):return predicate()
+        control.wait=stale
+        with self.assertRaises(AssertionError):
+            # A different old acknowledgement is not this preceding request.
+            (self.root/'ack.json').write_text(json.dumps(dict(first,run_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')))
+            control.command('fence')
+
+    def test_guest_control_refuses_unknown_commands_before_writing(self):
+        control=ONLINE.GuestControl(self.root,'12345678-1234-4234-8234-123456789abc',Mock(),Mock())
+        for op,fields in (('teleport',{'x':1,'z':2}),('stage',{'companion':2}),('walk',{'companion':0,'point':'unknown'}),('enter-room',{'companion':0,'building':1}),('fence',{'companion':0})):
+            with self.subTest(op=op),self.assertRaises(ValueError):control.command(op,**fields)
+        self.assertFalse((self.root/'control.json').exists())
 
 
 if __name__=='__main__':unittest.main()

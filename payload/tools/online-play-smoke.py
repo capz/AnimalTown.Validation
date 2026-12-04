@@ -8,6 +8,224 @@ import sys
 import time
 import struct
 import zlib
+import uuid
+import math
+
+ONLINE_MODES=('owner','guest-return','guest-rooms','guest-reconnect')
+GUEST_POINTS=('outdoor-stage','house-approach','house-inside','house-exit','shop-approach','shop-inside','shop-exit')
+
+
+def online_mode(arguments):
+    def option(name,default):
+        if name not in arguments:return default
+        at=arguments.index(name)
+        if at+1>=len(arguments) or arguments.count(name)!=1:raise ValueError('Invalid online target option')
+        return arguments[at+1]
+    mode=option('--online-play-mode','owner');slot=option('--online-play-card-slot','A')
+    if mode not in ONLINE_MODES or slot not in ('A','B') or mode=='owner' and slot!='A':
+        raise ValueError('Invalid online target role or selected card')
+    return mode,slot
+
+
+def ready_journal(records,revision):
+    banks=[]
+    for name in ('AnimalTown-Online0','AnimalTown-Online1'):
+        data=records.get(name,b'')
+        if len(data)==512 and struct.unpack_from('<I',data)[0]==0x31564e4f and zlib.crc32(data[:-4])==struct.unpack_from('<I',data,508)[0]:
+            banks.append((struct.unpack_from('<I',data,4)[0],struct.unpack_from('<I',data,8)[0],struct.unpack_from('<q',data,12)[0]))
+    return bool(banks) and max(banks)[1:]==(0,revision)
+
+
+def guest_identity(value,run,slot):
+    if (type(value) is not dict or type(value.get('schema')) is not int or value.get('schema')!=1 or value.get('kind')!='console-guest' or
+            value.get('run_id')!=run or value.get('selected_card_slot')!=slot or
+            type(value.get('selected_profile')) is not int or value.get('selected_profile')!=1 or value.get('expected_local_slot')!=2 or
+            value.get('physical_hardware') is not False):
+        raise AssertionError('Console guest fixture identity changed')
+    return value
+
+
+def guest_return_order(text,start,revision):
+    """Use actual durable journal transitions, after the return was requested."""
+    phases=[]
+    for phase,current in re.findall(r'ANIMALTOWN ONLINE JOURNAL phase (\d+) revision (\d+)',text[start:]):
+        if int(current)==revision:phases.append(int(phase))
+    at=0
+    for phase in phases:
+        if phase==(3,4,0)[at]:at+=1
+        if at==3:return True
+    return False
+
+
+def guest_receipt(report,verification):
+    if (report.get('online_mode')!='guest-return' or type(verification.get('schema')) is not int or
+            verification.get('schema')!=1 or verification.get('kind')!='console-guest' or
+            verification.get('role')!='guest' or verification.get('local_slot')!=2 or
+            verification.get('run_id')!=report.get('fixture_run_id') or
+            verification.get('selected_card_slot')!=report.get('selected_card_slot') or
+            verification.get('selected_profile')!=1):
+        raise AssertionError('Guest card verification belongs to another selected home')
+    for name in ('selected_card_origin','untouched_other_card','private_inventory','home_seed','resident_ids','distinct_destination'):
+        if verification.get(name) is not True:raise AssertionError('Guest home oracle did not verify: '+name)
+    if verification.get('untouched_other_card_scope')!='logical-records':raise AssertionError('Unselected-card oracle scope is missing')
+    for name in ('sdk_https','sdk_wss','three_humans','remote_actors_drawn','sdk_movement','published_and_acknowledged'):
+        if report.get(name) is not True:raise AssertionError('Guest gameplay observation is missing: '+name)
+    if (report.get('local_slot')!=2 or report.get('selected_profile')!=1 or
+            report.get('remote_slots_drawn')!=[0,1] or report.get('distinct_destination') is not True or
+            report.get('ordered_return_journal') is not True or report.get('ready_after_ack') is not True or
+            report.get('returned_home_world') is not True or report.get('other_card_unchanged') is not True):
+        raise AssertionError('Guest visit or return observations are incomplete')
+
+
+def guest_pose(status):
+    pose=status.get('console',{})
+    if pose.get('slot')!=2 or pose.get('selected_profile')!=1 or any(type(pose.get(axis)) not in (int,float) or not math.isfinite(pose[axis]) for axis in ('x','z')):
+        raise AssertionError('Missing actual console guest pose')
+    return pose
+
+
+class GuestControl:
+    """One fixture-owned request at a time; no arbitrary pose/room assignment."""
+    def __init__(self,fixture,run,wait,inputs):
+        self.fixture,self.run,self.wait,self.inputs=fixture,run,wait,inputs
+        self.sequence=0;self.receipts=[];self.last=None
+
+    def command(self,operation,**fields):
+        allowed={'stage':{'companion'},'walk':{'companion','point'},'enter-room':{'companion','building'},
+                 'exit-room':{'companion'},'fence':set(),'stop':set()}
+        if operation not in allowed or set(fields)!=allowed[operation]:raise ValueError('Unknown guest fixture control')
+        if 'companion' in fields and (type(fields['companion']) is not int or fields['companion'] not in (0,1)):
+            raise ValueError('Invalid managed companion slot')
+        if 'building' in fields and (type(fields['building']) is not int or fields['building'] not in (0,7)):
+            raise ValueError('Invalid guest fixture portal')
+        if 'point' in fields and fields['point'] not in GUEST_POINTS:raise ValueError('Unknown guest fixture waypoint')
+        self.sequence+=1
+        request=dict(schema=1,id=self.sequence,run_id=self.run,op=operation,**fields)
+        row={'request':request,'before':self.inputs.cursor()};self.receipts.append(row)
+        temporary=self.fixture/'control.json.tmp'
+        temporary.write_text(json.dumps(request)+'\n');temporary.replace(self.fixture/'control.json')
+        def accepted():
+            path=self.fixture/'ack.json'
+            if not path.exists():return None
+            ack=json.loads(path.read_text())
+            if self.last is not None and ack==self.last:return None
+            if (type(ack.get('schema')) is not int or ack.get('schema')!=1 or ack.get('kind')!='console-guest-control-ack' or ack.get('run_id')!=self.run or
+                    type(ack.get('id')) is not int or ack.get('id')!=self.sequence or ack.get('op')!=operation or ack.get('accepted') is not True):
+                raise AssertionError('Stale or rejected guest fixture acknowledgement')
+            return ack
+        ack=self.wait(accepted,'managed-'+operation,180)
+        row.update(ack=ack,after=self.inputs.cursor());self.last=ack
+        return ack
+
+
+def run_guest(c,fixture,mode,slot):
+    if mode!='guest-return':raise ValueError('Guest room and reconnect acceptance are not installed yet')
+    from resource_capture import PresentedInputs
+    sys.path.insert(0,str(Path(c['__file__']).resolve().parents[1]/'docs/performance'))
+    from avi_guest_clock import AviGuestClock
+    root=c['root'];public=json.loads((fixture/'fixture-public.json').read_text())
+    run=public.get('run_id')
+    if type(run) is not str or str(uuid.UUID(run))!=run:raise ValueError('Malformed console guest run identity')
+    guest_identity(public,run,slot)
+    if type(public.get('picker_initial_profile')) is not int or public.get('picker_initial_profile')!=0 or type(public.get('friend_choice_index')) is not int or public.get('friend_choice_index')!=0:
+        raise AssertionError('Guest fixture must exercise the ordinary profile and friend choice')
+    selected=root/('MemoryCard'+slot+'.USA.raw');other=root/('MemoryCard'+('B' if slot=='A' else 'A')+'.USA.raw')
+    import hashlib
+    other_before=hashlib.sha256(other.read_bytes()).digest()
+    private=root/'private-inputs';private.mkdir(exist_ok=True)
+    with (private/'other-card.sha256').open('x') as stream:stream.write(other_before.hex())
+    (private/'other-card.sha256').chmod(0o600)
+    clock=AviGuestClock(c['user']/'Dump/Frames',track_presentations=True)
+    report={'scenario':'online-play','online_mode':mode,'console_role':'guest','fixture_run_id':run,
+            'selected_card_slot':slot,'selected_profile':1,'passed':False,'gameplay_passed':False,
+            'shutdown_passed':False,'card_exported':False,'card_verification_passed':False,
+            'physical_hardware':False,'target':'Dolphin / broadband adapter HLE','screenshots':[]}
+    def status():return guest_identity(json.loads((fixture/'status.json').read_text()),run,slot)
+    def alive():
+        c['check_runtime_failure']()
+        if c['p'].poll() is not None:raise AssertionError('Dolphin stopped during the console guest visit')
+        if re.search(r'ANIMALTOWN ONLINE (LINK|FLOW|RETURN|PUBLICATION) FAILED',c['runtime_log_text']()):
+            raise AssertionError('The actual console guest operation failed')
+    inputs=PresentedInputs(c['controller'],clock,alive,180)
+    report['controller_actions']=inputs.actions
+    def press(button):inputs.chord((button,),hold=4,release=4)
+    def shot(name):
+        name='online-play-guest-'+name+'.png';c['screenshot'](name);report['screenshots'].append(name)
+    def wait(predicate,label,seconds=240,activate=False):
+        deadline=time.monotonic()+seconds
+        while time.monotonic()<deadline:
+            alive()
+            value=predicate()
+            if value:return value
+            if activate and 'ANIMALTOWN ONLINE WORLD SYNC READY' not in c['runtime_log_text']():press('A')
+            else:time.sleep(.25)
+        shot('failure-'+label)
+        raise TimeoutError('Console guest did not reach '+label)
+    def world(count,label):
+        wait(lambda:c['runtime_log_text']().count('ANIMALTOWN READY ')>=count,label)
+        def loaded():
+            c['screenshot']('online-play-guest-loading.png')
+            return c['onboarding_signature'](c['rgb']('online-play-guest-loading.png'),'world')
+        wait(loaded,label+'-rendered',180);shot(label)
+    control=GuestControl(fixture,run,wait,inputs);report['companion_controls']=control.receipts
+    try:
+        report['card_sequence_before']=c['committed_card_sequence'](selected)
+        press('A')
+        wait(lambda:'ANIMALTOWN SAVE CARD CHOOSER' in c['runtime_log_text'](),'two-card-choice')
+        if slot=='B':press('D_DOWN')
+        press('A');c['wait_profiles']()
+        if 'ANIMALTOWN SAVE CARD SELECTED '+str(4 if slot=='A' else 5) not in c['runtime_log_text']():
+            raise AssertionError('The ordinary picker did not select the guest home card')
+        press('D_RIGHT');press('A');world(1,'private-home')
+        press('A');press('Z')
+        wait(lambda:'ANIMALTOWN ONLINE LINK SAVED' in c['runtime_log_text'](),'sdk-renewal',600)
+        press('A');wait(lambda:'ANIMALTOWN ONLINE MENU READY' in c['runtime_log_text'](),'online-menu')
+        press('D_DOWN');press('A')  # The approved Visit a friend row, never Open gate.
+        wait(lambda:status().get('joined') is True and status().get('actors')==3,'three-humans',900,True)
+        current=status();console=guest_pose(current)
+        if console.get('slot')!=2 or current.get('distinct_destination') is not True:
+            raise AssertionError('The console did not join a different town as guest slot 2')
+        world(2,'guest-town')
+        wait(lambda:all(re.search(r'ANIMALTOWN ONLINE ACTOR DRAW slot '+str(remote)+r' species ',c['runtime_log_text']()) for remote in (0,1)),
+             'owner-and-other-guest-rendered')
+        report.update(local_slot=2,remote_slots_drawn=[0,1],remote_actors_drawn=True,distinct_destination=True,
+                      sdk_https=True,sdk_wss=True,three_humans=True)
+        shot('remote-owner-and-guest')
+        initial=(console['x'],console['z'])
+        def moved():
+            pose=guest_pose(status())
+            return math.hypot(pose['x']-initial[0],pose['z']-initial[1])>.3
+        for _ in range(60):
+            if moved():break
+            inputs.move(.5,.1,3)
+        wait(moved,'accepted-guest-movement',45)
+        report['sdk_movement']=True
+        # A first normal return isolates the selected-home oracle before portal
+        # and reconnect extensions are allowed to add further expectations.
+        returning_at=len(c['runtime_log_text']())
+        press('START')
+        for _ in range(3):press('D_DOWN')
+        press('A')
+        wait(lambda:status().get('returned') is True,'publication-and-server-ack',600)
+        revision=status()['revision']
+        if type(revision) is not int or revision<=0 or not guest_return_order(c['runtime_log_text'](),returning_at,revision):
+            raise AssertionError('Guest return lacks Publishing, read-back Published and acknowledged Ready order')
+        report['ordered_return_journal']=True
+        wait(lambda:ready_journal(c['options_card_files'](selected),revision),'selected-card-ready-after-ack',90)
+        report['ready_after_ack']=True
+        wait(lambda:c['runtime_log_text']().count('ANIMALTOWN ONLINE MENU READY')>=2,'returned-menu')
+        press('B');world(3,'returned-private-home')
+        report['card_sequence_after']=c['committed_card_sequence'](selected)
+        if report['card_sequence_after']<=report['card_sequence_before']:
+            raise AssertionError('Guest return did not publish its selected home')
+        if hashlib.sha256(other.read_bytes()).digest()!=other_before:raise AssertionError('The unselected card changed during the guest visit')
+        control.command('stop')
+        report.update(returned_home_world=True,published_and_acknowledged=True,gameplay_passed=True)
+    except Exception as error:
+        report.update(failure_stage='gameplay',failure_kind=type(error).__name__)
+        raise
+    finally:
+        write_report(root/'online-play-report.json',report)
 
 
 def frame_clock_context(clock):
@@ -34,6 +252,8 @@ def frame_clock_context(clock):
 
 def run(context):
     c=context;root=c['root'];fixture=Path(sys.argv[sys.argv.index('--online-play-fixture')+1]).resolve()
+    mode,slot=online_mode(sys.argv)
+    if mode!='owner':return run_guest(c,fixture,mode,slot)
     sys.path.insert(0,str(Path(c['__file__']).resolve().parents[1]/'docs/performance'))
     from avi_guest_clock import AviGuestClock
     clock=AviGuestClock(c['user']/'Dump/Frames',track_presentations=True)
@@ -185,7 +405,20 @@ def finish(context,shutdown):
             raise AssertionError('Online card verification requires a clean emulator shutdown')
         report['shutdown_passed']=True;stage='card_export'
         from jobs_smoke import write_records
-        write_records(root/'private-records',c['options_card_files'](root/'MemoryCardA.USA.raw'))
+        slot=report.get('selected_card_slot','A')
+        if slot not in ('A','B'):raise AssertionError('Invalid selected online card')
+        if report.get('console_role')=='guest':
+            import hashlib
+            report['other_card_unchanged']=False
+            other='B' if slot=='A' else 'A'
+            original=(root/'private-inputs/other-card.sha256').read_text()
+            if not re.fullmatch('[0-9a-f]{64}',original) or hashlib.sha256((root/('MemoryCard'+other+'.USA.raw')).read_bytes()).hexdigest()!=original:
+                raise AssertionError('The unselected raw card changed before clean shutdown completed')
+            report['other_card_unchanged']=True
+        write_records(root/'private-records',c['options_card_files'](root/('MemoryCard'+slot+'.USA.raw')))
+        if report.get('console_role')=='guest':
+            other='B' if slot=='A' else 'A'
+            write_records(root/'private-other-records',c['options_card_files'](root/('MemoryCard'+other+'.USA.raw')))
         report['card_exported']=True
     except Exception as error:
         report.setdefault('failure_stage',stage);report['failure_kind']=type(error).__name__
@@ -216,6 +449,11 @@ def finalize_report(report_path,verification_path,verification_exit_code):
         for field in ('passed','home_identity','private_wallet','ready_journal','acknowledged_fingerprint'):
             if verification.get(field) is not True:raise AssertionError('Canonical home-card receipt did not verify: '+field)
         if verification.get('physical_hardware') is not False:raise AssertionError('Dolphin card verification cannot claim physical qualification')
+        mode=report.get('online_mode','owner')
+        if mode not in ONLINE_MODES:raise AssertionError('Unknown online qualification mode')
+        if mode!='owner' or report.get('console_role')=='guest' or verification.get('kind')=='console-guest':
+            if mode=='owner' or report.get('console_role')!='guest':raise AssertionError('Guest proof cannot be finalized as an owner scenario')
+            guest_receipt(report,verification)
         report['card_verification_passed']=True;report['passed']=True
     except Exception as error:
         report.setdefault('failure_stage','card_verification');report['failure_kind']=type(error).__name__
