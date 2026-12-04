@@ -474,5 +474,70 @@ class OnlineReportChecks(unittest.TestCase):
         self.assertEqual(console_shop,['shop-approach','shop-approach','shop-aisle-south','shop-aisle-north','shop-visible-console',
                                       'shop-aisle-north','shop-aisle-south','shop-exit','shop-approach'])
 
+    def test_actual_producer_catalog_prepares_originals_but_synthetic_video_stays_inconclusive(self):
+        # Exercise the real two components together. This graph intentionally
+        # has invalid AVI/PNG content, never a successful target/verifier stand-in.
+        fixture_path=MODULE_PATH.parents[1]/'tests/guest-cases.py'
+        spec=importlib.util.spec_from_file_location('guest_producer_pair_fixture',fixture_path)
+        fixtures=importlib.util.module_from_spec(spec);spec.loader.exec_module(fixtures)
+        import guest_cases as guest
+        fixture=fixtures.GuestEvidenceFixture(self.root);runs=[]
+        for case in fixture.catalog['cases']:
+            key=case['mode']+'-'+case['slot'].lower();original=fixture.runs[key];root=self.root/key
+            status=json.loads((root/original['protocol_status']['file']).read_text())
+            proof=dict(VERIFIED,schema=1,kind='console-guest',role='guest',run_id=case['run_id'],
+                       local_slot=2,selected_profile=1,selected_card_slot=case['slot'],target_qualified=False,
+                       untouched_other_card_scope='logical-records',checkpoint_sha256='d'*64)
+            proof.update({name:True for name in ('selected_card_origin','untouched_other_card','private_home_loaded',
+                         'private_inventory','home_seed','resident_ids','distinct_destination')})
+            inputs=root/'assembly-inputs';inputs.mkdir()
+            (inputs/'status.json').write_text(json.dumps(status));(inputs/'card-verification.json').write_text(json.dumps(proof))
+            text='ANIMALTOWN VIDEO 0 0 output 640x480\n'
+            windows=[]
+            for index,capture in enumerate(original['captures'],1):
+                text+='ANIMALTOWN QUALIFICATION START '+format(index,'08x')+' 00000001 00000001 00000000\n'
+                window=json.loads(json.dumps(capture));window.update(id=index,name=capture['label'],status='collected',
+                    start_marker={'session':index,'sequence':1,'clock_us':1})
+                # The actual reused B4 producer emits two-field screenshots.
+                def b4_refs(value):
+                    if type(value) is list:return [b4_refs(item) for item in value]
+                    if type(value) is not dict:return value
+                    return {name:({'file':item['file'],'sha256':item['sha256']} if name=='screenshot' else b4_refs(item)) for name,item in value.items()}
+                windows.append(b4_refs(window))
+            markers,derivation=guest.native_marker_export(text,fixture.manifest)
+            native=root/original['native_markers']['file'];native.write_bytes(markers)
+            original['native_markers']=ONLINE.guest_file(native,root);original['marker_derivation']=derivation
+            movement=original['movement']
+            report={'scenario':'online-play','online_mode':case['mode'],'console_role':'guest','fixture_run_id':case['run_id'],
+                    'physical_hardware':False,'selected_card_slot':case['slot'],'selected_profile':1,'local_slot':2,
+                    'remote_slots_drawn':[0,1],'shutdown':CLEAN,'build_receipt':original['build_receipt'],
+                    'fixture_public':original['fixture_public'],'windows':windows,'reconnect':original['reconnect'],
+                    'originals':{name:original[name] for name in ('native_markers','marker_derivation','recordings',
+                               'configurations','dolphin_package','controller_journal','control_journal')},
+                    'movement':{'before':self.pose(1,10),'after':self.pose(2,10.5),
+                        'status_before':{'reference':movement['before_status']},'status_after':{'reference':movement['after_status']},
+                        'recording_before':movement['recording_before'],'recording_after':movement['recording_after'],'input_actions':[0]},
+                    'return_recording':{name:original['return'][name] for name in ('recording_before','recording_after')},
+                    'return_marker_start':0,'return_marker_end':len(markers)}
+            report.update({name:True for name in ('passed','gameplay_passed','shutdown_passed','card_exported','card_verification_passed',
+                         'sdk_https','sdk_wss','three_humans','remote_actors_drawn','sdk_movement','published_and_acknowledged',
+                         'distinct_destination','ordered_return_journal','ready_after_ack','returned_home_world','other_card_unchanged')})
+            (root/'online-play-report.json').write_text(json.dumps(report))
+            runs.append(ONLINE.write_guest_run(root,inputs,root/original['build_receipt']['file']))
+        build_map=self.root/'producer-build-map.json';build_map.write_text(json.dumps(fixture.catalog['build']))
+        catalog=self.root/'producer-guests.json';ONLINE.write_guest_catalog(build_map,catalog,runs)
+        prepared=guest.prepare_guest_summary(json.loads(catalog.read_text()),self.root,fixture.expected)
+        self.assertEqual(prepared['summary']['qualification_decision'],'not-evaluated')
+        self.assertEqual(len(prepared['summary']['cases']),6)
+        self.assertTrue(all('MemoryCard' not in row['file'] and 'assembly-inputs' not in row['file'] for row in prepared['inventory']['files']))
+        result=self.root/'producer-strict-result.json'
+        command=[sys.executable,str(MODULE_PATH.with_name('verify-online-guests.py')),str(catalog),'--output',str(result)]
+        for name,value in fixture.expected.items():
+            option='camera-fov' if name=='camera_fov_degrees' else name.replace('_','-')
+            command+=['--expected-'+option,str(value)]
+        completed=subprocess.run(command,capture_output=True,text=True)
+        self.assertEqual(completed.returncode,2,completed.stderr)
+        self.assertFalse(json.loads(result.read_text())['qualification_provenance_verified'])
+
 
 if __name__=='__main__':unittest.main()

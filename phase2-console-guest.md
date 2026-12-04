@@ -80,6 +80,12 @@ identities and identical frozen build identities. It emits no acceptance flag;
 the strict original-evidence CLI receives expected identities from owning build
 state separately. No glob, latest attempt or report-selected identity is used.
 
+The focused compatibility test runs the actual producer and preparation API on
+all six deliberately nonqualifying fixture cases. It checks the closed original
+inventory, including nested B4 screenshot receipts, then requires the actual
+strict CLI to reject their invalid recordings. This does not substitute a
+successful verifier or establish a target result.
+
 ## Required final consumer wiring
 
 Manual invocations do not close Phase 2. Bundle 6 must explicitly adopt the

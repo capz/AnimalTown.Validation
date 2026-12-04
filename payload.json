@@ -989,7 +989,7 @@
     },
     {
       "path": "tests/online-play-report.py",
-      "sha256": "bc59086c1ef08bcea74695b0a18e10ec1fd7c00ec5121be25b7744385d396354"
+      "sha256": "ee3f91bac6149cf661178e4e0b5fbbecc439b7ad65492499a6008ef80689cc57"
     },
     {
       "path": "tests/profile-capture-size.py",
