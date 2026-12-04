@@ -28,6 +28,11 @@ if(args.Length>0&&args[0]=="--people-model-checks")
     if(args.Length!=1)throw new ArgumentException("People model checks require no extra arguments");
     OnlineModerationChecks.Run(Check);Console.WriteLine($"{checks} People model checks passed.");return;
 }
+if(args.Length>0&&args[0]=="--gameplay-return-checks")
+{
+    if(args.Length!=1)throw new ArgumentException("Gameplay return checks require no extra arguments");
+    GuestGameplayReturnChecks.Run(Check);Console.WriteLine($"{checks} gameplay return oracle checks passed.");return;
+}
 if(args.Length>0&&args[0]=="--chat-identity-checks")
 {
     if(args.Length!=1)throw new ArgumentException("Chat identity checks require no extra arguments");
@@ -96,6 +101,7 @@ foreach(byte[] invalid in new[]{new byte[]{0x81,0},new byte[]{0xc2,0},new byte[]
 IdlePollingChecks.Run(Check);
 CodecChecks.Run(Check);
 ChatIdentityChecks.Run(Check);
+GuestGameplayReturnChecks.Run(Check);
 foreach(string? invalid in new string?[]{null,"","0","61","99999999999999999","-1","1.5","1e2","tomorrow","60\r\n"," 1","１"})
 {
     var retry=new OnlineHttpRetry();Check(!retry.TryWait(429,invalid,out _),"Malformed or unbounded HTTP retry delays are rejected");
