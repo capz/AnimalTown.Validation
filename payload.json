@@ -17,11 +17,11 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/AnimalTown.CardChecks.csproj",
-      "sha256": "f08791b03daa83e74219f81f4420836450558c5e5ea511a5eaf8493d37fe26ac"
+      "sha256": "7fd3ea0d4b9f9dc4e4ba402ccbb4a96485b523f8d30d498a6401f64caca0eea1"
     },
     {
       "path": "tests/AnimalTown.CardChecks/CardFixture.cs",
-      "sha256": "29c13734f82736c5d54e0915413fb1216c068d9cafa7a6808413182217aa9e69"
+      "sha256": "2f096a86526a2c72195972074e709c2905e5bb12bb172437dca46948e01cf52f"
     },
     {
       "path": "tests/AnimalTown.CardChecks/CardReferenceRoutingChecks.cs",
@@ -34,6 +34,10 @@
     {
       "path": "tests/AnimalTown.CardChecks/EdgeSmoothingStorageChecks.cs",
       "sha256": "a227a44d824eb6565c408c1cab1ef5d88b837926524f8a3d241dc822eb7a4c92"
+    },
+    {
+      "path": "tests/AnimalTown.CardChecks/NpcVisitAuthorityChecks.cs",
+      "sha256": "93780205551d00fd13c2e0d5f60a141158ced95050e3337cbd53c1f82c81355e"
     },
     {
       "path": "tests/AnimalTown.CardChecks/OnlineHomeRestoreChecks.cs",
@@ -49,7 +53,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/Program.cs",
-      "sha256": "9a5b01641eb021be10c6a4b459a6f8c9651871d0ea33ccd5b42fc5d0e474b790"
+      "sha256": "5eca880d1f587db0153d0ca2093132f24374df79f28f250c5b5b29b78d04c360"
     },
     {
       "path": "tests/AnimalTown.CardChecks/VideoOptionsChecks.cs",
@@ -212,6 +216,10 @@
       "sha256": "ab52f5bc324c29ec34a8310c0173db0779a98f0cc31dd0be709fcc8bcddb87b1"
     },
     {
+      "path": "tests/AnimalTown.Checks/NpcVisitCommerceChecks.cs",
+      "sha256": "c27b0f0e2ee99e1e75075f64d66180e7fe7dacf8968c8fc3183f02dbd6190827"
+    },
+    {
       "path": "tests/AnimalTown.Checks/OfflineJobChecks.cs",
       "sha256": "346604f5ddf872235e91ab5bc3b3824ee8e6c1716cefdd381359cc643f6d3eb0"
     },
@@ -269,7 +277,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/Program.cs",
-      "sha256": "457c8a30347e1c4977ae7be8281ef3dd05a1cc5331ea5639011a68686af499e2"
+      "sha256": "d64ae0b5e8c6ba5159396d0c26bf07d134e976649f5c8ca629ce8786b655df76"
     },
     {
       "path": "tests/AnimalTown.Checks/RenderDebugChecks.cs",
