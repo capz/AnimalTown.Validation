@@ -1005,7 +1005,7 @@
     },
     {
       "path": "tests/resource-pilot.py",
-      "sha256": "8164ccffb1de21b65cef91444ede512efda598fcc730ea899b91c1bcfd23aff8"
+      "sha256": "2cd3029a157b7fa988df7c71eeb62a99d18648e259d5efd2d52de72f04d9c607"
     },
     {
       "path": "tests/resource-provenance.py",
@@ -1029,7 +1029,7 @@
     },
     {
       "path": "tests/resource-target.py",
-      "sha256": "ac2b30c0608517090ec65a86db9e45f2a5678c9ec436cb9848a70d4f1170a0d9"
+      "sha256": "f9a4904fff1776a6db0cbfab8d2b278ec18947852d9e1fe9e96991a5c53b95f7"
     },
     {
       "path": "tests/resource-video.py",
@@ -1121,7 +1121,7 @@
     },
     {
       "path": "tools/resource_capture.py",
-      "sha256": "10bd418b93835fecdf11e93b86acac32112cbcaf9994e4634d2e6e000172e53d"
+      "sha256": "8a3f23ab8d89c63446a071136e11f7ffcd43b1b99c3604c3b857309500786aa2"
     },
     {
       "path": "tools/resource_join.py",
@@ -1133,7 +1133,7 @@
     },
     {
       "path": "tools/resource_pilot.py",
-      "sha256": "5b68b13ce93bfcd7cbc0c9b1d13da1bb32935cc4f064ec85718bc7ee40767646"
+      "sha256": "a76270c53e96f33cb6fd20b6449efb44ea7892dc5076c1494cdb284282cda91d"
     },
     {
       "path": "tools/resource_provenance.py",
@@ -1157,7 +1157,7 @@
     },
     {
       "path": "tools/resource-target-smoke.py",
-      "sha256": "07e638b0645452805c33a5d60efb6f43b00cbbac8ae0f4ca393981ab75171d5c"
+      "sha256": "4bd631a56659a3a7bf4e784f3d58001d2dde3284571b62c2d26117eecaf6b61b"
     },
     {
       "path": "tools/verify-online-resources.py",

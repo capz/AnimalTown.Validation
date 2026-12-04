@@ -13,7 +13,7 @@ import re
 import time
 import uuid
 
-from resource_capture import BUTTONS, PresentedInputs
+from resource_capture import BUTTONS, PresentedInputs, startup_observation
 
 START = re.compile(r'ANIMALTOWN QUALIFICATION START ([0-9a-fA-F]{8}) ([0-9a-fA-F]{8}) ([0-9a-fA-F]{8}) ([0-9a-fA-F]{8})')
 EVENT = re.compile(r'ANIMALTOWN QUALIFICATION EVENT' + r' ([0-9a-fA-F]{8})' * 6)
@@ -179,6 +179,8 @@ class ResourceRun:
         self.event_anchors = []
         self.handled_world_exits = 0
         self.position_ready = False
+        self.startup_step='before-first-action';self.startup_sequence=0
+        self.startup_active=True;self.startup_sample_at=0
         self.fixture_data = json.loads((self.prepared / 'fixture.json').read_text())
         self.report = {'schema': 1, 'producer': 'animaltown-resource-target', 'run_id': str(uuid.uuid4()),
                        'role': role, 'profile': profile, 'physical_hardware': False,
@@ -193,6 +195,11 @@ class ResourceRun:
 
     def persist(self):
         text = self.c['runtime_log_text']()
+        if self.startup_active:
+            self.startup_sequence+=1
+            self.report['startup']=startup_observation(self.report['run_id'],self.role,self.startup_step,
+                                                       text,self.inputs.actions,self.startup_sequence)
+            self.startup_sample_at=time.monotonic()
         self.report['start_markers'] = starts(text)
         self.observe_events(text)
         self.report['native_events'] = self.event_anchors
@@ -210,6 +217,8 @@ class ResourceRun:
             raise AssertionError('Dolphin stopped during resource collection')
         text = self.c['runtime_log_text']()
         self.observe_events(text)
+        # Boot only: do not add sampling writes to measured gameplay windows.
+        if self.startup_active and time.monotonic()-self.startup_sample_at>=.5:self.persist()
         if re.search(r'ANIMALTOWN ONLINE (LINK|FLOW|RETURN|PUBLICATION) FAILED', text):
             raise AssertionError('Native online operation failed during resource collection')
 
@@ -652,8 +661,11 @@ def run(context):
                              'full_qualification_steady_intervals': 6000, 'full_qualification_extended_intervals': 36000,
                              'custom_rtc': False, 'ai_frozen': False}
     try:
-        driver.press('A');context['wait_profiles']();driver.press('A')
+        driver.press('A');driver.startup_step='profile-wait';driver.persist()
+        context['wait_profiles']();driver.startup_step='second-action';driver.persist();driver.press('A')
+        driver.startup_step='home-wait';driver.persist()
         driver.wait(lambda: 'ANIMALTOWN READY ' in context['runtime_log_text'](), 'home world')
+        driver.startup_step='home-ready';driver.persist();driver.startup_active=False
         if role == 'online':
             driver.press('A')  # Ordinary helipad interaction, then its Online action.
             driver.pairing_entry()
