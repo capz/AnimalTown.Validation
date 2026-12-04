@@ -808,6 +808,10 @@
       "sha256": "891a86f7a72bec92325de8e11f7f9be72338082adb3592e11f5e0291977b0a01"
     },
     {
+      "path": "tests/guest-cases.py",
+      "sha256": "062e20055c82f8b09d24805c7ad7e03b874c33cc050cf7cf378a69519378f3df"
+    },
+    {
       "path": "tests/JobMaximumFixture.cs",
       "sha256": "43b8cc82bf66563674512091d0da00cd050cc2bf2e96e31a147b5c42e1864fc7"
     },
@@ -1100,6 +1104,10 @@
       "sha256": "6ebd023b0952fb518f24b0b36ebecad5038f1e018fb39d14bf923d1d845d4146"
     },
     {
+      "path": "tools/guest_cases.py",
+      "sha256": "a4f37fa1fbfc3c8fddaf520bbe580da05bd24d2e0e40ad1c07a7fa57f1d5c993"
+    },
+    {
       "path": "tools/iso-smoke.py",
       "sha256": "da1dedf11da682489d2ea9b53f7983b83febea9e9fab0ec4e19543caf2489b7e"
     },
@@ -1174,6 +1182,10 @@
     {
       "path": "tools/resource-target-smoke.py",
       "sha256": "4bd631a56659a3a7bf4e784f3d58001d2dde3284571b62c2d26117eecaf6b61b"
+    },
+    {
+      "path": "tools/verify-online-guests.py",
+      "sha256": "75e0dde14e9bfe56904e6f0c91e4bc4f2ac690becdf3fbeaffd6acd0e927926c"
     },
     {
       "path": "tools/verify-online-resources.py",
