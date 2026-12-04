@@ -524,6 +524,10 @@
       "sha256": "e773fd0c978dc652775bb27b480c131d1ad1211684faf4eb1aafba926f22ec29"
     },
     {
+      "path": "tests/AnimalTown.OnlineChecks/ChatIdentityChecks.cs",
+      "sha256": "8e02aba2215e896de914d63cd58c0de32f48852177f66bc66b3c01a60d1e2096"
+    },
+    {
       "path": "tests/AnimalTown.OnlineChecks/CodecChecks.cs",
       "sha256": "c146e7278d4a9338935f97e10d723c872f18c3f49f21b6b231539d5f94033935"
     },
@@ -577,7 +581,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/Program.cs",
-      "sha256": "362066877c45455cf419fa666183d45b3a28775e023a6179ae2ec257e9bc5e02"
+      "sha256": "a50320e67e2abd6b89e8fd7443a7b6b5869530312d0aa1d4eb19d5c29f31e6d1"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
