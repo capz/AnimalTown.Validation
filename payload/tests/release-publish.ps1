@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../tools/publish-release.ps1'),[ref]$tokens,[ref]$errors)
 if($errors){throw 'Publisher syntax is invalid'}
-foreach($name in @('InvokeGh','Read-ReleaseMetadata','Assert-BinaryArchive','Assert-ReleaseVersionMetadata','Assert-ReleaseAsset','Assert-ReleaseAssetSet','Copy-DaylightEvidence','Copy-VideoEvidence','Copy-VillagerVisualEvidence','Copy-JobEvidence','Copy-OnlineEvidence','Get-ReleaseNotes','Get-PreparedReleaseReceipt','Assert-PreparedRelease')){
+foreach($name in @('InvokeGh','Read-ReleaseMetadata','Assert-BinaryArchive','Assert-ReleaseVersionMetadata','Assert-ReleaseAsset','Assert-ReleaseAssetSet','Copy-DaylightEvidence','Copy-VideoEvidence','Copy-VillagerVisualEvidence','Copy-WinterMemoryEvidence','Copy-JobEvidence','Copy-OnlineEvidence','Get-ReleaseNotes','Get-PreparedReleaseReceipt','Assert-PreparedRelease')){
     $function=$ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
     . ([scriptblock]::Create($function.Extent.Text))
 }
@@ -130,6 +130,34 @@ try{
     $visualReport.committed_records_unchanged=$false
     $visualReport|ConvertTo-Json -Depth 4|Set-Content (Join-Path $visuals 'villager-visuals-report.json')
     Reject {Copy-VillagerVisualEvidence $visuals $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64) 22} 'Visual evidence that changed committed records must not ship'
+    $winter=Join-Path $directory 'winter';New-Item -ItemType Directory -Path $winter|Out-Null
+    $evidence|ConvertTo-Json|Set-Content (Join-Path $winter 'winter-memory-build.json')
+    $samples=@(foreach($cycle in 0..2){foreach($state in @('on','off','restored')){
+        $enabled=if($state -eq 'off'){0}else{1};$bytes=36864*$enabled
+        @{enabled=$enabled;winter=1;cloud_bytes=$bytes;before_free=(5000000-36864*(1-$enabled));after_free=5000000;libc_free=4000000;arena_free=1000000;stage="clouds-$state-$cycle"}
+    }})
+    $winterReport=@{passed=$true;season='winter';cloud_storage_bytes=36864;sampled_minimum_free_bytes=4000000;samples=$samples}
+    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
+    foreach($sample in $samples){[IO.File]::WriteAllBytes((Join-Path $winter ('winter-'+$sample.stage+'.png')),[byte[]]@(137,80,78,71,13,10,26,10))}
+    Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)
+    Assert (@(Get-ChildItem (Join-Path $reports 'scenarios/winter-memory') -File).Count -eq 11) 'Winter memory measurements, nine paired-state captures and exact tested identity ship together'
+    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('c'*64)} 'Memory measurements from another executable cannot ship'
+    $winterReport.samples=@($samples[0..7])+@($samples[7])
+    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
+    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Nine rows with a duplicated stage cannot replace a missing winter capture'
+    $winterReport.samples=@($samples[0..7])
+    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
+    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'An incomplete winter toggle cycle cannot ship'
+    $winterReport.samples=$samples;$samples[1].enabled=1;$samples[1].cloud_bytes=36864
+    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
+    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'A cloud-off capture cannot report enabled cloud storage'
+    $samples[1].enabled=0;$samples[1].cloud_bytes=0;$samples[0].enabled=$true
+    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
+    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Winter resource state must retain the actual numeric producer field'
+    $samples[0].enabled=1
+    $samples[1].before_free=5000000
+    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
+    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Cloud-off evidence must demonstrate physical allocator reclamation'
     $video=Join-Path $directory 'video';$videoReports=Join-Path $directory 'video-reports'
     New-Item -ItemType Directory -Path $video,$videoReports|Out-Null
     foreach($group in @('smoothing','options','unsupported')){New-Item -ItemType Directory -Path (Join-Path $video $group)|Out-Null}
@@ -156,6 +184,10 @@ try{
     Assert ($LASTEXITCODE -eq 0) 'The release bundle must accept every file emitted by the video publisher'
     & python3 (Join-Path $PSScriptRoot '../tools/release-bundle.py') verify $videoZip
     Assert ($LASTEXITCODE -eq 0) 'Video evidence bundle hashes and unchanged app payload verify'
+    & python3 (Join-Path $PSScriptRoot '../tools/release-bundle.py') attach $videoZip $reports
+    Assert ($LASTEXITCODE -eq 0) 'The bundle must accept the actual winter publisher paths with existing scenario evidence'
+    & python3 (Join-Path $PSScriptRoot '../tools/release-bundle.py') verify $videoZip
+    Assert ($LASTEXITCODE -eq 0) 'Winter evidence attachment preserves hashes and the immutable app payload'
     Reject {Copy-VideoEvidence $video $videoReports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('c'*64)} 'Video evidence from another ISO must not ship'
     @{passed=$false;restoredAfterRestart=$true;townUnchanged=$true}|ConvertTo-Json|Set-Content (Join-Path $video 'smoothing/aa-option.json')
     Reject {Copy-VideoEvidence $video $videoReports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Failed video checks must not ship'

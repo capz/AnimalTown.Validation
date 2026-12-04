@@ -35,8 +35,14 @@ runs:
         ./tests/release-publish.ps1
     - name: Check release bundle and source archive policy
       if: inputs.policy == 'true'
+      env:
+        RUN_PLANNED_CHECKS: ${{ inputs.full-pipeline == 'true' || inputs.host-checks == 'true' }}
       shell: bash
-      run: python3 tests/release-bundle.py
+      run: |
+        if [[ "$RUN_PLANNED_CHECKS" == true ]] && jq -e '.native | index("release-bundle") != null' out/validation-plan.json >/dev/null; then
+          exit 0
+        fi
+        python3 tests/release-bundle.py
     - name: Read selected release checks
       id: selection
       if: inputs.full-pipeline == 'true' || inputs.host-checks == 'true'
@@ -318,7 +324,7 @@ runs:
         docker run --rm --init --shm-size=512m --user "$(id -u):$(id -g)" \
           --mount "type=bind,src=$PWD,dst=/work" -w /work \
           animaltown-dolphin-test python3 tools/iso-smoke.py \
-          "out/AnimalTown-$BUILD_VERSION.nkit.iso" out/save-and-quit --save-and-quit --season winter
+          "out/AnimalTown-$BUILD_VERSION.nkit.iso" out/save-and-quit --save-and-quit --season winter --cloud-memory
         SCENARIO
     - name: Keep Save & Quit diagnostics
       if: always() && steps.dolphin.outcome == 'success' && steps.selection.outputs.save_quit == 'true'

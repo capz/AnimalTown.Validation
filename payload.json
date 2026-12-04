@@ -777,7 +777,7 @@
     },
     {
       "path": "tests/frame-profile-streaming.py",
-      "sha256": "2f42a7299fc1bd1f107a37f9aeda28e5738a9db709376fad9126782f484607f6"
+      "sha256": "891a86f7a72bec92325de8e11f7f9be72338082adb3592e11f5e0291977b0a01"
     },
     {
       "path": "tests/JobMaximumFixture.cs",
@@ -905,7 +905,7 @@
     },
     {
       "path": "tests/native-shadow-cloud-reuse.inc",
-      "sha256": "6bec9ded9e4a65c81b17e7c05c542c85cdd84e701e2d48d82e0554531220566e"
+      "sha256": "d6d7e32e77adb73b48e52bdbffb57267d85afe8aa68a89eda869a3feafc9878f"
     },
     {
       "path": "tests/native-shadow-combiner.inc",
@@ -913,11 +913,11 @@
     },
     {
       "path": "tests/native-shadow-lifecycle.c",
-      "sha256": "77a6d810a8d8e14790c9e8bc1ab287e8ae30cf9b87453d2ffb774e4890507894"
+      "sha256": "b92cbd4124a73209f9bd5bb542ae78dac613b3fe53e6d3c50bf23a64cc5e08d2"
     },
     {
       "path": "tests/native-shadow-union.c",
-      "sha256": "8e945cbdd85612611c3910ee58b89634f24e74cf301b43babde44e4455a1efca"
+      "sha256": "22de833f8fff04dc99898b22fc8a891190461ccdb758ca921adccecee59bc50d"
     },
     {
       "path": "tests/native-terrain-archive.c",
@@ -969,11 +969,11 @@
     },
     {
       "path": "tests/release-bundle.py",
-      "sha256": "4bcc1158db4a21c008ba3a8c092891b5feb864a650da3ce071645350e33ac6c5"
+      "sha256": "c74aff5741a6c369b789f90822017caa277557ff93d8c277331559ca6d2c7539"
     },
     {
       "path": "tests/release-publish.ps1",
-      "sha256": "1cac392b84724bfc09297875128cb630301794e4e6ddf466601a788160e6a290"
+      "sha256": "302ee833f20c821bb51c342464036bc1e2b1c2ddc1fec22ea561599a265b032b"
     },
     {
       "path": "tests/residency-trace-sdk/ogc/system.h",
@@ -1033,7 +1033,7 @@
     },
     {
       "path": "tests/validation-plan.ps1",
-      "sha256": "e0397c4ea8c5ae9a3b8d683b6109eda728079db549a484cc5e267664b0f04b10"
+      "sha256": "4e67217e79fd9b52787d7cb78bc63bbeb949e24672cf6b41506e973d0dba203b"
     },
     {
       "path": "tests/validation-selection.ps1",
@@ -1065,7 +1065,7 @@
     },
     {
       "path": "tools/iso-smoke.py",
-      "sha256": "ad78270c1780c04d2517092af55e43510ecb3e22966f7fe3129df599fd274631"
+      "sha256": "5ebcf981d5780d050d2d90b4ced43e728a09c3d5c1656e8df4d195d82df3c20f"
     },
     {
       "path": "tools/jobs_smoke.py",
