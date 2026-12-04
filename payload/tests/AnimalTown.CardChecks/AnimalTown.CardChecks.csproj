@@ -11,6 +11,8 @@
     <Compile Include="../../game/AnimalTown.GameCube/NativeCardBlocks.cs" Link="NativeCardBlocks.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/SaveCards.cs" Link="SaveCards.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/TownSession.cs" Link="TownSession.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/TownSession.NpcVisits.cs" Link="TownSession.NpcVisits.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/OfflineTravelCards.cs" Link="OfflineTravelCards.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/OnlineDeviceLink.cs" Link="OnlineDeviceLink.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/OnlineTravelCard.cs" Link="OnlineTravelCard.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/UserOptionsStorage.cs" Link="UserOptionsStorage.cs" />

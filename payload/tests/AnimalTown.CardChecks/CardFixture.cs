@@ -3,7 +3,9 @@
 using Dolphin.Storage;
 
 internal static class BuildInfo {internal const string Version="0.20.0",Commit="0123456789ab";}
-internal static class LoadingScreen {internal static void Pulse(){}}
+internal static class LoadingScreen {internal static int Draws;internal static void Pulse(){}internal static void Draw(){Draws++;}internal static void Finish(){}}
+internal static class TextureCache {internal static void TrimUnused(){}}
+namespace AnimalTown.GameCube {internal static class NativeTexturePages {internal static void Collect(){}}}
 // TownSession's online home/projection lifecycle is production code. Transport
 // is outside this host card fixture and supplies no behavior here.
 internal sealed class OnlinePlayVisit {}
@@ -40,11 +42,11 @@ namespace Dolphin.Storage
         public void Dispose(){}
         internal readonly Dictionary<string,byte[][]> RecordPages=new();
         internal readonly Dictionary<string,int> RecordIdentities=new();
-        internal int FailBlockWrite=-1,FailDelete=-1,FailSaveWrite=-1;
+        internal int FailBlockWrite=-1,FailDelete=-1,FailSaveWrite=-1,FailDirectoryRead=-1;
         internal readonly Dictionary<string,byte[]> Files=new();
         internal readonly Dictionary<string,MemoryCardSaveOptions> Metadata=new();
         private readonly Dictionary<string,int> blocks=new();
-        internal int Capacity=80,Used,Peak,Writes;
+        internal int Capacity=80,Used,Peak,Writes,RecordOpens;
         internal MemoryCard Copy()
         {
             var copy=new MemoryCard(Device){Capacity=Capacity,Used=Used,Peak=Peak,Writes=Writes,DirectoryFree=DirectoryFree};
@@ -53,7 +55,8 @@ namespace Dolphin.Storage
         }
         // The SDK's CardLength reads DNDSAVE1's logical payload length. The
         // manager's Blocks field separately reports physical browser charges.
-        public MemoryCardEntry[] GetEntries()=>Files.Keys.Select(name=>new MemoryCardEntry{Name=name,Length=RecordPages.TryGetValue(name,out var pages)?pages.Length*8192:Files[name].Length}).ToArray();
+        public MemoryCardEntry[] GetEntries()
+        {if(FailDirectoryRead--==0)throw new IOException("Unreadable card directory");return Files.Keys.Select(name=>new MemoryCardEntry{Name=name,Length=RecordPages.TryGetValue(name,out var pages)?pages.Length*8192:Files[name].Length}).ToArray();}
         internal int PhysicalBlocks(string name)=>blocks[name];
         public void Delete(string name){if(FailDelete--==0)throw new IOException("Card removed during cleanup");Files.Remove(name);Metadata.Remove(name);RecordPages.Remove(name);RecordIdentities.Remove(name);if(blocks.Remove(name,out int n))Used-=n;}
         internal int CreateRecords(string name,int count,int identity,byte[] header)
@@ -110,7 +113,7 @@ internal static class CardBlockBridge
     internal static int Io(int device,string name,int op,int block,int identity,byte[] bytes)
     {
         if(!MemoryCard.Slots.TryGetValue(device,out var card))throw new IOException("Card removed");
-        if(op==0)return card.RecordPages.TryGetValue(name,out var existing)?existing.Length:0;
+        if(op==0){card.RecordOpens++;return card.RecordPages.TryGetValue(name,out var existing)?existing.Length:0;}
         if(op==3)return card.CreateRecords(name,block,identity,bytes);
         if(op==4)return card.RecordIdentities[name];
         if(!card.RecordPages.TryGetValue(name,out var pages)||identity!=card.RecordIdentities[name])return -19;
