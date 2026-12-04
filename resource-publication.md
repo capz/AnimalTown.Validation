@@ -69,6 +69,9 @@ the six cases). Names are deterministic, for example `guest-return-a-report.json
 `guest-reconnect-b-build.json` and `guest-rooms-b-house-inside-owner-only.png`.
 All references, identities, names and destinations are checked before copying.
 Missing, stale, duplicated, cross-case, private or non-PNG evidence is refused.
+Distinct owning screenshot references may contain identical PNG bytes; original
+AVI/cursor/run joins, rather than image-content uniqueness, establish provenance
+at strict verification. The preview rejects repeated source paths/state names.
 Existing identical preview bytes are a no-op; input aliases, links, case aliases
 and conflicting existing files are refused. Unrelated files are left untouched.
 No images are transformed, no input directories/log trees are swept, and existing

@@ -20,7 +20,7 @@ FIX=importlib.util.module_from_spec(spec);spec.loader.exec_module(FIX)
 
 class PreviewChecks(unittest.TestCase):
     def setUp(self):
-        self.temporary=tempfile.TemporaryDirectory();self.root=Path(self.temporary.name)
+        self.temporary=tempfile.TemporaryDirectory();self.root=Path(self.temporary.name).resolve()
         self.fixture=FIX.GuestEvidenceFixture(self.root);self.fixture.add_preview_records()
         self.destination=self.root/'preview/scenarios/online'
 
@@ -93,13 +93,27 @@ class PreviewChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'unrelated or changed'):R.public_preview_preflight(plan,self.destination,set())
         self.assertEqual([path.name for path in self.destination.iterdir()],[first.upper()])
 
-    def test_cross_case_source_alias_cannot_be_relabelled(self):
+    def test_equal_png_bytes_in_distinct_owning_original_refs_are_allowed(self):
         guest,_=self.guest();plan=R.guest_preview_plan(guest)
         key='guest-return-b';run=self.fixture.runs[key]
         original=next(value for name,value in plan.items() if name=='guest-return-a-outdoor-both-visible.png')
         run['captures'][0]['observations'][1]['screenshot']=self.fixture.put(key,'copied-other-case.png',original[0].read_bytes())
         self.fixture.save_case(key)
-        with self.assertRaisesRegex(ValueError,'reused'):guest,_=self.guest();R.guest_preview_plan(guest)
+        guest,prepared=self.guest();plan=R.guest_preview_plan(guest)
+        left=plan['guest-return-a-outdoor-both-visible.png'];right=plan['guest-return-b-outdoor-both-visible.png']
+        self.assertNotEqual(left[0],right[0]);self.assertEqual(left[1]['sha256'],right[1]['sha256'])
+        R.public_preview_preflight(plan,self.destination,set(prepared['inputs'].snapshots))
+        R.write_public_previews(plan,self.destination)
+        self.assertEqual((self.destination/'guest-return-a-outdoor-both-visible.png').read_bytes(),
+                         (self.destination/'guest-return-b-outdoor-both-visible.png').read_bytes())
+
+    def test_cross_case_parent_reference_cannot_be_relabelled(self):
+        key='guest-return-b';run=self.fixture.runs[key]
+        other=self.fixture.runs['guest-return-a']['captures'][0]['observations'][1]['screenshot']
+        run['captures'][0]['observations'][1]['screenshot']=dict(other,file='../guest-return-a/'+other['file'])
+        self.fixture.save_case(key)
+        with self.assertRaisesRegex(ValueError,'Nonportable'):guest,_=self.guest();R.guest_preview_plan(guest)
+        self.assertFalse(self.destination.exists())
 
 
 if __name__=='__main__':unittest.main(verbosity=2)

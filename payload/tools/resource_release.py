@@ -205,7 +205,7 @@ def guest_preview_plan(guest):
     """Select fixed originals; this metadata/image inventory cannot qualify play."""
     from guest_cases import (ROOM_STATES, capture_labels, catalog_cases, exact,
                              read_guest_run, record, reference as original, status_record)
-    plan, seen_files, seen_images = {}, set(), set()
+    plan, seen_files = {}, set()
     for row in catalog_cases(guest['spec']):
         local, run = read_guest_run(guest['inputs'], row)
         prefix = run['mode'] + '-' + run['slot'].lower()
@@ -216,11 +216,9 @@ def guest_preview_plan(guest):
             require(name not in plan and re.fullmatch(r'guest-(return|rooms|reconnect)-[ab]-[a-z0-9-]+\.(json|png)', name),
                     'Unknown or duplicate guest preview filename')
             if image:
-                require(path.suffix.lower() == '.png' and ref['sha256'] not in seen_images,
-                        'Guest preview screenshot was reused or is not public PNG evidence')
+                require(path.suffix.lower() == '.png', 'Guest preview screenshot is not public PNG evidence')
                 with path.open('rb') as stream:
                     require(stream.read(8) == b'\x89PNG\r\n\x1a\n', 'Guest preview screenshot is not an original PNG')
-                seen_images.add(ref['sha256'])
             else:
                 require(path.suffix.lower() == '.json', 'Guest preview metadata is not an original JSON file')
             seen_files.add(path)

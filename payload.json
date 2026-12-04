@@ -809,7 +809,7 @@
     },
     {
       "path": "tests/guest-preview.py",
-      "sha256": "dda245eb7773eb6559aae28542a666d8df8245ebe87aee3b28b461d255a94444"
+      "sha256": "24891ec39fd9b8f6383ed90bab64d9d14e42909c6d6328339fb1064ff5024107"
     },
     {
       "path": "tests/JobMaximumFixture.cs",
@@ -1165,7 +1165,7 @@
     },
     {
       "path": "tools/resource_release.py",
-      "sha256": "f4049f54b3ad9ba0e03b4f628be2b72feb08afc903307577ec0c2a09635e28b9"
+      "sha256": "80c2ae0bf0aa31bd3ac4c4db437733792aed584b0a986bf4866a579f2b300fff"
     },
     {
       "path": "tools/resource_sessions.py",
