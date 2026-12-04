@@ -123,6 +123,9 @@ static partial class HostedVisitChecks
     {
         public readonly OnlineVisitState State=new();readonly byte[] result=new byte[512];long sentAt;
         public OnlineActorPosition Position;
+        // Optional fixture observation of frames already read by this peer.
+        // It creates no receiver, participant or authority over another actor.
+        internal Action<OnlineActorPosition>? ObservedPosition;
         readonly SemaphoreSlim sending=new(1);readonly CancellationTokenSource heartbeatStop=new();Task? heartbeat;
         public void StartHeartbeat()=>heartbeat=Beat();
         async Task Beat()
@@ -174,7 +177,8 @@ static partial class HostedVisitChecks
                 if(message.MessageType!=WebSocketMessageType.Binary||message.Count==0)throw new Exception("Online fixture connection closed");
                 at+=message.Count;if(!message.EndOfMessage)continue;
                 if(OnlineWire.ReadFrame(bytes,0,at,out var header,out int consumed)!=OnlineFrameRead.Complete||consumed!=at)throw new Exception("Invalid hosted frame");
-                if(header.Type==OnlineFrameType.ActorPosition&&OnlineWire.TryReadPosition(bytes,0,at,out _,out var pose)&&pose.Slot==localSlot)Position=pose;
+                if(header.Type==OnlineFrameType.ActorPosition&&OnlineWire.TryReadPosition(bytes,0,at,out _,out var pose))
+                {if(pose.Slot==localSlot)Position=pose;ObservedPosition?.Invoke(pose);}
                 if(header.Type is OnlineFrameType.ReliableEvent or OnlineFrameType.SnapshotPage or OnlineFrameType.BulkPage)
                     if(!State.Apply(header,bytes,12,header.PayloadLength))throw new Exception("Hosted projection parser rejected a server frame");
                 return;
@@ -203,7 +207,7 @@ static partial class HostedVisitChecks
                 float x=Position.X/65536f,z=Position.Z/65536f;
                 float dx=targetX-x,dz=targetZ-z;
                 if(dx*dx+dz*dz<.16f){await Move(default);return;}
-                var step=NextStep(world,x,z,targetX,targetZ);dx=step.X-x;dz=step.Z-z;
+                var step=NextStep(world,x,z,targetX,targetZ,Position.Room);dx=step.X-x;dz=step.Z-z;
                 float scale=MathF.Max(.0001f,MathF.Sqrt(dx*dx+dz*dz));
                 await Move(new((sbyte)Math.Clamp((int)(dx/scale*127),-127,127),(sbyte)Math.Clamp((int)(dz/scale*127),-127,127),true));
             }
@@ -229,9 +233,9 @@ static partial class HostedVisitChecks
             }
             throw new Exception("Authoritative movement acknowledgment did not arrive");
         }
-        static (float X,float Z) NextStep(AnimalTown.GameState world,float x,float z,float targetX,float targetZ)
+        static (float X,float Z) NextStep(AnimalTown.GameState world,float x,float z,float targetX,float targetZ,int room=0)
         {
-            if(AnimalTown.BuildingWorld.Segment(world,0,x,z,targetX,targetZ))return(targetX,targetZ);
+            if(AnimalTown.BuildingWorld.Segment(world,room,x,z,targetX,targetZ))return(targetX,targetZ);
             int width=AnimalTown.Town.Width,cells=AnimalTown.Town.Cells;
             int start=(int)z*width+(int)x,goal=(int)targetZ*width+(int)targetX;
             var previous=new int[cells];Array.Fill(previous,-1);var queue=new int[cells];int read=0,write=1;queue[0]=start;previous[start]=start;
@@ -243,7 +247,7 @@ static partial class HostedVisitChecks
                 {
                     int next=cell+delta;
                     if(next<0||next>=cells||previous[next]>=0||Math.Abs(next%width-cell%width)+Math.Abs(next/width-cell/width)!=1)continue;
-                    if(!AnimalTown.BuildingWorld.Segment(world,0,cell%width+.5f,cell/width+.5f,next%width+.5f,next/width+.5f))continue;
+                    if(!AnimalTown.BuildingWorld.Segment(world,room,cell%width+.5f,cell/width+.5f,next%width+.5f,next/width+.5f))continue;
                     previous[next]=cell;queue[write++]=next;
                 }
             }
