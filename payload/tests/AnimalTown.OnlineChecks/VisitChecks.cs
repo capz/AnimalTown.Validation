@@ -344,8 +344,16 @@ static class VisitChecks
                     var frame=new byte[12];OnlineWire.TryWriteHeader(frame,0,12,new(OnlineFrameType.Heartbeat,0,epoch,0));await Send(frame);
                 }
             }
-            catch(OperationCanceledException)when(stop.IsCancellationRequested){}
+            catch(OperationCanceledException)when(ExpectedHeartbeatStop(out var socketState,out var stopping))
+            {
+                if(!stopping)Console.WriteLine("Seat fixture heartbeat canceled on retired socket; state="+(int)socketState);
+            }
             catch(WebSocketException){}
+        }
+        bool ExpectedHeartbeatStop(out WebSocketState socketState,out bool stopping)
+        {
+            socketState=socket.State;stopping=stop.IsCancellationRequested;
+            return stopping||socketState is WebSocketState.CloseSent or WebSocketState.CloseReceived or WebSocketState.Closed or WebSocketState.Aborted;
         }
         public async Task Input(uint sequence,OnlineMovementInput input)
         {var frame=new byte[15];OnlineWire.TryWriteInput(frame,0,15,epoch,sequence,input);await Send(frame);await Pose(sequence);}
@@ -375,7 +383,8 @@ static class VisitChecks
         public async ValueTask DisposeAsync()
         {
             if(disposed)return;disposed=true;
-            stop.Cancel();socket.Abort();await Task.WhenAll(reading,heartbeat);socket.Dispose();sending.Dispose();stop.Dispose();
+            try{stop.Cancel();socket.Abort();await Task.WhenAll(reading,heartbeat);}
+            finally{socket.Dispose();sending.Dispose();stop.Dispose();}
         }
     }
     static async Task<(OnlineFrameHeader Header,byte[] Frame)> Read(ClientWebSocket socket)
