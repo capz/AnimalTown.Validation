@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 sys.dont_write_bytecode = True
@@ -35,6 +36,7 @@ def load(name, path):
 
 
 G = load('release_graph_fixture', ROOT / 'tests/resource-session-graph.py')
+GUEST = load('release_guest_fixture', ROOT / 'tests/guest-cases.py')
 
 
 def write(path, data):
@@ -79,6 +81,8 @@ class ReleaseFixture:
         initialize(self.source)
         write(self.source / '.gitignore', b'/out/\n/tools/\n/docs/performance/\n')
         write(self.source / 'validation.lock.json', {'schema': 1, 'repository': 'capz/AnimalTown.Validation', 'commit': harn})
+        write(self.source / 'shared/AnimalTown.Domain/CylinderWorld.cs',
+              b'public static class CylinderWorld { public const float CameraFieldOfView = 53.54f; }\n')
         source = commit(self.source)
         if setup_source:
             setup_source(self.source, harn, source)
@@ -125,11 +129,16 @@ class ReleaseFixture:
         self.package = self.source / 'out/releases' / self.version['tag']
         self.summary = self.package / 'release-files/scenarios/online/resource-capture-summary.json'
         R.summarize(self.source, self.harness, source, self.inputs, self.summary)
+        self.guests = GUEST.GuestEvidenceFixture(self.public, artifact=self.graph.artifact)
+        self.guest_inputs = self.guests.catalog_path
+        self.guest_summary = self.summary.with_name('guest-capture-summary.json')
+        R.summarize_guests(self.source, self.harness, source, self.inputs, self.guest_inputs, self.guest_summary)
         self.depot = self.source / 'out' / ('AnimalTown-' + self.version['version'] + '-depot.zip')
         shutil.copyfile(self.public / self.spec['build']['depot'], self.depot)
         import zipfile
         with zipfile.ZipFile(self.depot, 'a') as archive:
             archive.writestr(R.SUMMARY, self.summary.read_bytes())
+            archive.writestr(R.GUEST_SUMMARY, self.guest_summary.read_bytes())
         shutil.copyfile(self.public / self.spec['build']['iso'], self.source / 'out' / ('AnimalTown-' + self.version['version'] + '.nkit.iso'))
         for role in ('server', 'tools'):
             name = 'AnimalTown-' + role + '-' + self.version['version'] + '.zip'
@@ -176,7 +185,8 @@ class ReleaseChecks(unittest.TestCase):
     def verify(self):
         f = self.f
         binding = self.origin()
-        return R.verify(f.source, f.harness, f.expected['main'], f.inputs, f.receipt, seconds=60, binding=binding)
+        return R.verify(f.source, f.harness, f.expected['main'], f.inputs, f.receipt, seconds=60, binding=binding,
+                        guest_specification=f.guest_inputs)
 
     def origin(self):
         if hasattr(self, 'publication_binding'):
@@ -202,6 +212,37 @@ class ReleaseChecks(unittest.TestCase):
         self.assertNotIn('prepared', json.dumps(summary).lower())
         self.assertNotIn('proof', summary)
         self.assertEqual(before, {path: R.sha(path) for path in before})
+
+    def test_six_case_guest_summary_is_nonqualifying_and_has_no_final_asset_cycle(self):
+        value = json.loads(self.f.guest_summary.read_bytes())
+        self.assertEqual(value['qualification_decision'], 'not-evaluated')
+        self.assertFalse(value['physical_hardware'])
+        self.assertEqual([(row['mode'], row['slot']) for row in value['cases']], list(GUEST.G.CASES))
+        self.assertEqual(len({row['run_id'] for row in value['cases']}), 6)
+        self.assertFalse(any(key in value for key in ('passed', 'depotSha256', 'prepared_receipt', 'producer_artifact')))
+        digest = value['capture_digest']
+        with zipfile.ZipFile(self.f.public / self.f.spec['build']['depot'], 'a') as archive:
+            archive.writestr('release/scenarios/online/extra-report.json', b'{"scope":"nonqualifying"}')
+        expected = R.owning_expected(self.f.source, self.f.harness, self.f.expected['source'], self.f.expected['main'])
+        self.assertEqual(R.guest_graph(self.f.source, expected, self.f.version, self.f.guest_inputs)['summary']['capture_digest'], digest)
+
+    def test_guest_catalog_omitted_duplicate_or_swapped_case_cannot_export(self):
+        f = self.f
+        original = json.loads(f.guest_inputs.read_bytes())
+        variants = []
+        value = copy.deepcopy(original);value['cases'].pop();variants.append(value)
+        value = copy.deepcopy(original);value['cases'][1] = value['cases'][0];variants.append(value)
+        value = copy.deepcopy(original);value['cases'][0]['slot'] = 'B';variants.append(value)
+        image = self.root / 'image.tar';write(image, b'Nonqualifying transport image')
+        for at, value in enumerate(variants):
+            with self.subTest(case=at):
+                write(f.guest_inputs, value)
+                output = self.root / ('rejected-export-' + str(at))
+                with self.assertRaises((WindowError, EvidenceError)):
+                    R.export_publication(f.source, f.harness, f.expected['main'], f.inputs, f.receipt,
+                                         image, 'sha256:' + '1' * 64, output, f.guest_inputs)
+                self.assertFalse(output.exists())
+        write(f.guest_inputs, original)
 
     def test_installed_verifier_or_module_changes_are_rejected(self):
         for name in ('verify-online-resources.py', 'resource_provenance.py'):
@@ -291,18 +332,26 @@ class ReleaseChecks(unittest.TestCase):
         attempt = f.package / 'resource-proof' / ('a' * 32)
         attempt.mkdir(parents=True)
         write(attempt / 'strict-result.json', {'comparison': {'result': 'inconclusive'}, 'test_scope': 'byte checker only'})
+        write(attempt / 'strict-guest-result.json', {'comparison': {'result': 'inconclusive'}, 'test_scope': 'byte checker only'})
         write(attempt / 'final-inputs.json', f.spec)
         original = f.source / 'out/version-context.json'
         proof = {'schema': 1, 'kind': R.KIND, 'expected': expected,
                  'prepared_receipt_sha256': R.sha(f.receipt),
                  'prepared_asset_set_sha256': hashlib.sha256(R.encoded(assets)).hexdigest(),
                  'strict_proof_sha256': R.sha(attempt / 'strict-result.json'),
+                 'strict_guest_proof_sha256': R.sha(attempt / 'strict-guest-result.json'),
                  'final_inputs_sha256': R.sha(attempt / 'final-inputs.json'),
                  'original_files': [R.file_identity(original, f.source)]}
         file = attempt / 'release-proof.json'
         write(file, proof)
         fingerprint = R.sha(file)
         self.assertEqual(R.recheck(f.source, f.receipt, file, fingerprint), assets)
+        guest_result = attempt / 'strict-guest-result.json'
+        old_guest = guest_result.read_bytes()
+        write(guest_result, b'Changed external guest result')
+        with self.assertRaisesRegex(ValueError, 'Prepared bytes or strict evidence changed'):
+            R.recheck(f.source, f.receipt, file, fingerprint)
+        write(guest_result, old_guest)
         write(original, b'changed original after strict acceptance boundary')
         with self.assertRaisesRegex(ValueError, 'Original artifact file identity changed'):
             R.recheck(f.source, f.receipt, file, fingerprint)
@@ -406,7 +455,7 @@ class ReleaseChecks(unittest.TestCase):
         if bundle.exists():
             return bundle
         R.export_publication(f.source, f.harness, f.expected['main'], f.inputs, f.receipt,
-                             image, 'sha256:' + '1' * 64, bundle)
+                             image, 'sha256:' + '1' * 64, bundle, f.guest_inputs)
         return bundle
 
     def restored_source(self):
@@ -439,8 +488,13 @@ class ReleaseChecks(unittest.TestCase):
         for row in context['files']:
             self.assertEqual(R.sha(target / row['path']), row['sha256'])
         self.assertEqual(result['resource_inputs'], self.f.inputs.relative_to(self.f.source).as_posix())
+        self.assertEqual(result['guest_inputs'], self.f.guest_inputs.relative_to(self.f.source).as_posix())
+        self.assertEqual(json.loads((target / result['guest_inputs']).read_bytes()), self.f.guests.catalog)
+        case_ids = {mode + '-' + slot.lower() for mode, slot in GUEST.G.CASES}
+        self.assertEqual(len([row for row in context['files'] if row['path'].endswith('/synthetic.avi') and
+                              Path(row['path']).parent.name in case_ids]), 6)
         self.assertEqual(set(line.split('=', 1)[0] for line in output.read_text().splitlines()),
-                         {'resource_inputs', 'prepared_receipt', 'verifier_image_archive', 'verifier_image_id', 'publication_binding'})
+                         {'resource_inputs', 'guest_inputs', 'prepared_receipt', 'verifier_image_archive', 'verifier_image_id', 'publication_binding'})
 
     def test_transport_wrong_identity_extra_file_and_changed_asset_reject_before_copy(self):
         bundle = self.transport()

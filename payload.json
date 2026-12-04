@@ -1029,11 +1029,11 @@
     },
     {
       "path": "tests/resource-release-publish.py",
-      "sha256": "9a32397e41e84c9614fd4501bdd84ac69e3bb7e889a38e9b8b4150ca2fc1e6c8"
+      "sha256": "e79e779552e11afafce736cd0e86c1a08d1373a42b4c855a8dff66cc97c0b3e6"
     },
     {
       "path": "tests/resource-release.py",
-      "sha256": "d38e563a33d98a32ce47598707b9ec677d4c1cd5ab12ff0bcc57b942ab0ee7bd"
+      "sha256": "8b0634f7b1c4257a14f2f084ca9ed233a98f253ac24179928834c0b7a9a6eb1c"
     },
     {
       "path": "tests/resource-session-graph.py",
@@ -1161,7 +1161,7 @@
     },
     {
       "path": "tools/resource_release.py",
-      "sha256": "46121f64fdadd4af1b458b40fb9418c2d42a029479d09f46e04f892bbbd1bf03"
+      "sha256": "ff1760a925f410a40e6e13bc37657e4fba32eaafb63f0e3cae69025d04fafe0c"
     },
     {
       "path": "tools/resource_sessions.py",

@@ -47,3 +47,6 @@ jobs:
       - name: Check final-package ownership and closed publication transport
         shell: pwsh
         run: python -B payload/tests/resource-release.py
+      - name: Check original guest evidence and incomplete six-case graphs
+        shell: pwsh
+        run: python -B payload/tests/guest-cases.py
