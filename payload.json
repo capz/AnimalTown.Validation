@@ -501,7 +501,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/AnimalTown.OnlineChecks.csproj",
-      "sha256": "464d4bbb445e15ceb0988c3353b740146fc88a35f84f861898611953dad6f283"
+      "sha256": "afa3c05269ec5b818550510de46dbe19a46374d4d18c92852833660e74c5d907"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/BackendRestartChecks.cs",
@@ -544,8 +544,12 @@
       "sha256": "c6ea1123d1d5eda63143a113c1a0b03745cd7d44543f7667ee25ece92cbd504e"
     },
     {
+      "path": "tests/AnimalTown.OnlineChecks/PairingFailureChecks.cs",
+      "sha256": "64fe3149459f9468c9889ef1baeab4445bb44e77a8fd7b31525fc0a91b23f9ba"
+    },
+    {
       "path": "tests/AnimalTown.OnlineChecks/Program.cs",
-      "sha256": "790d0a82f12d63eebe065e00275a125385d00709beab960fd9f383a4cb04fc32"
+      "sha256": "12e73a62796120c7851f576d50f1f9b7fb209345020ce99aceb3ecc2cc85cf22"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
