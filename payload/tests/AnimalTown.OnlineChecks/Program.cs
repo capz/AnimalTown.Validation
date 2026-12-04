@@ -6,6 +6,16 @@ if(args.Length>0){int resourceArguments=args[0] switch{"--dolphin-resource-fixtu
 
 if(args.Length>0&&args[0]=="--dolphin-fixture"){await DolphinTargetFixture.Run(args[1],args[2],args.Contains("--prepare-only"));return;}
 if(args.Length>0&&args[0]=="--dolphin-verify"){DolphinTargetFixture.Verify(args[1],args[2]);return;}
+if(args.Length>0&&args[0]=="--dolphin-guest-fixture")
+{
+    if(args.Length is not (4 or 5)||args.Length==5&&args[4]!="--prepare-only"||args[3] is not ("A" or "B"))throw new ArgumentException("Invalid console guest fixture arguments");
+    await DolphinTargetFixture.RunGuest(args[1],args[2],args[3],args.Length==5);return;
+}
+if(args.Length>0&&args[0]=="--dolphin-guest-verify")
+{
+    if(args.Length!=6)throw new ArgumentException("Guest verification requires selected records, other records, initial fixture, status and receipt");
+    DolphinTargetFixture.VerifyGuest(args[1],args[2],args[3],args[4],args[5]);return;
+}
 if(args.Length==4&&args[0]=="--dolphin-resource-fixture"){await DolphinTargetFixture.RunResource(args[1],args[2],args[3]);return;}
 if(args.Length==4&&args[0]=="--dolphin-resource-baseline-verify"){DolphinTargetFixture.VerifyResourceBaseline(args[1],args[2],args[3]);return;}
 if(args.Length==5&&args[0]=="--dolphin-resource-verify"){DolphinTargetFixture.VerifyResource(args[1],args[2],args[3],args[4]);return;}
@@ -15,6 +25,8 @@ int checks = 0;
 void Check(bool condition, string reason) { checks++; if (!condition) throw new Exception(reason); }
 ResourceTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--resource-target-checks"){Console.WriteLine($"{checks} resource target input/control checks passed.");return;}
+GuestTargetChecks.Run(Check);
+if(args.Length==1&&args[0]=="--guest-target-checks"){Console.WriteLine($"{checks} guest target fixture/oracle checks passed.");return;}
 PairingFailureChecks.Run(Check);
 Check(OnlineWebSocketUpgrade.AcceptKey("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "RFC 6455 published handshake vector");
 var random = new Mask();
