@@ -997,11 +997,11 @@
     },
     {
       "path": "tests/resource-pilot-audit.py",
-      "sha256": "87757a23296bbcdd4a69831390c951c525f702a4faed697d9de3cc0069bf8dc0"
+      "sha256": "78190704481db5e5a2dd4619a6449741748c5a186b9b005bf888b2e036891931"
     },
     {
       "path": "tests/resource-pilot.py",
-      "sha256": "d6ad9c5682af28a9f616b5a4ff478ddfcfa0c78dd9f6590cfdb9c258c1d89e03"
+      "sha256": "8164ccffb1de21b65cef91444ede512efda598fcc730ea899b91c1bcfd23aff8"
     },
     {
       "path": "tests/resource-provenance.py",

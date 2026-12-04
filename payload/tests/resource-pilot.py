@@ -41,7 +41,7 @@ class PilotChecks(unittest.TestCase):
         output = ROOT.parent / 'out/resource-pilot-checks'
         output.mkdir(parents=True, exist_ok=True)
         self.temporary = tempfile.TemporaryDirectory(prefix='owned-pilot-', dir=output)
-        self.root = Path(self.temporary.name)
+        self.root = Path(self.temporary.name).resolve()
         self.space = patch.object(P.shutil, 'disk_usage', return_value=SimpleNamespace(free=64 * 1024**3))
         self.space.start()
 

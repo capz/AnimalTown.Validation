@@ -191,7 +191,9 @@ class AuditChecks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.temporary = tempfile.TemporaryDirectory(prefix='synthetic-development-pilot-')
-        cls.fixture = DevelopmentGraph(Path(cls.temporary.name))
+        # Generate references from the same canonical root the auditor binds;
+        # Windows temporary paths can otherwise retain a short-name alias.
+        cls.fixture = DevelopmentGraph(Path(cls.temporary.name).resolve())
         cls.context = {'schema': 1, 'kind': A.KIND, 'profile': 'development',
                        'build': cls.fixture.artifact.inputs['build'], 'expected': cls.fixture.artifact.expected}
         cls.originals = copy.deepcopy(cls.fixture.reports)
@@ -237,7 +239,7 @@ class AuditChecks(unittest.TestCase):
     def test_rebased_export_has_identical_semantics_without_rewriting_source_words(self):
         before = self.audit()
         with tempfile.TemporaryDirectory(prefix='synthetic-export-') as name:
-            exported = Path(name) / 'pair'
+            exported = (Path(name) / 'pair').resolve()
             shutil.copytree(self.fixture.root, exported)
             def rebase(value, role):
                 if isinstance(value, list):
