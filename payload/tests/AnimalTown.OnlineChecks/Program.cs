@@ -23,6 +23,11 @@ if(args.Length>0&&args[0]=="--http-rate-limit"){await RateLimitChecks.Run(args[1
 
 int checks = 0;
 void Check(bool condition, string reason) { checks++; if (!condition) throw new Exception(reason); }
+if(args.Length>0&&args[0]=="--unattended-visits")
+{
+    if(args.Length!=2)throw new ArgumentException("Unattended visit checks require one disposable backend origin");
+    await UnattendedVisitChecks.Run(args[1],Check);Console.WriteLine($"{checks} unattended visit checks passed.");return;
+}
 ResourceTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--resource-target-checks"){Console.WriteLine($"{checks} resource target input/control checks passed.");return;}
 GuestTargetChecks.Run(Check);
@@ -106,7 +111,7 @@ foreach(int length in new[]{0,1,55,56,63,64,65,16384,131073})
         Check(hash.Complete()==Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),"Bounded console checkpoint hashing matches SHA-256 across padding/page boundaries");
     }
 }
-if(args.Length>0){await VisitChecks.Run(args[0],Check);await ResidentReviewChecks.Run(args[0],Check);}
+if(args.Length>0){await VisitChecks.Run(args[0],Check);await UnattendedVisitChecks.Run(args[0],Check);await ResidentReviewChecks.Run(args[0],Check);}
 Console.WriteLine($"{checks} online checks passed.");
 
 static byte[] Frame(int opcode,byte[] payload,bool final=true)
