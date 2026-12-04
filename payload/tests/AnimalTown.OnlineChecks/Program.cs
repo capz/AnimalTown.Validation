@@ -28,6 +28,11 @@ if(args.Length>0&&args[0]=="--unattended-visits")
     if(args.Length!=2)throw new ArgumentException("Unattended visit checks require one disposable backend origin");
     await UnattendedVisitChecks.Run(args[1],Check);Console.WriteLine($"{checks} unattended visit checks passed.");return;
 }
+if(args.Length>0&&args[0]=="--idle-poll-checks")
+{
+    if(args.Length!=1)throw new ArgumentException("Idle polling checks require no extra arguments");
+    IdlePollingChecks.Run(Check);Console.WriteLine($"{checks} idle polling checks passed.");return;
+}
 ResourceTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--resource-target-checks"){Console.WriteLine($"{checks} resource target input/control checks passed.");return;}
 GuestTargetChecks.Run(Check);
@@ -77,11 +82,7 @@ foreach(byte[] invalid in new[]{new byte[]{0x81,0},new byte[]{0xc2,0},new byte[]
     for(int i=0;i<50&&!socket.Closed;i++)socket.TryRead(bytes,0,bytes.Length);
     Check(socket.Closed&&socket.ProtocolError,"Invalid opcodes, masking, lengths, fragmentation and close reasons fail closed");
 }
-var idleWire=new Wire(8192);var idleSocket=new OnlineWebSocketStream(idleWire,new Mask());var idleBytes=new byte[32];
-for(int i=0;i<100;i++)idleSocket.TryRead(idleBytes,0,32);
-long baseline=GC.GetAllocatedBytesForCurrentThread();
-for(int i=0;i<10000;i++)idleSocket.TryRead(idleBytes,0,32);
-Check(GC.GetAllocatedBytesForCurrentThread()==baseline,"Steady-state nonblocking WebSocket polling allocates nothing");
+IdlePollingChecks.Run(Check);
 CodecChecks.Run(Check);
 foreach(string? invalid in new string?[]{null,"","0","61","99999999999999999","-1","1.5","1e2","tomorrow","60\r\n"," 1","１"})
 {

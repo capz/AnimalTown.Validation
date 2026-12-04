@@ -560,6 +560,10 @@
       "sha256": "c98b6ae10d8ee27e7197dfadb42d1b11bcb3f6d8c9675e342a4b37789043515b"
     },
     {
+      "path": "tests/AnimalTown.OnlineChecks/IdlePollingChecks.cs",
+      "sha256": "85e8ba3ee194d76803371ca930c0e004940a4b843571fa81161bc419f4b44f66"
+    },
+    {
       "path": "tests/AnimalTown.OnlineChecks/OnlineReturnStageChecks.cs",
       "sha256": "73010491fe91a868b1715f661677f2ee38fb4a650d55ec90ae4bc0de90ac0f30"
     },
@@ -573,7 +577,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/Program.cs",
-      "sha256": "b08ef5341d2f1cf0e29c8e88c60e942e9af4920376147d8a88698908130d6004"
+      "sha256": "362066877c45455cf419fa666183d45b3a28775e023a6179ae2ec257e9bc5e02"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
