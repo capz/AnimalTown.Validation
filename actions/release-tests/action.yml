@@ -33,6 +33,7 @@ runs:
         ./tests/validation-plan.ps1
         ./tests/validation-selection.ps1
         ./tests/release-publish.ps1
+        python3 -B tests/resource-release-publish.py
     - name: Check release bundle and source archive policy
       if: inputs.policy == 'true'
       env:

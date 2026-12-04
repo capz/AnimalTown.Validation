@@ -977,11 +977,11 @@
     },
     {
       "path": "tests/release-bundle.py",
-      "sha256": "c74aff5741a6c369b789f90822017caa277557ff93d8c277331559ca6d2c7539"
+      "sha256": "0bedb0302af95cae0c8744d2c85685bd283acdd7e07ab5b1e8565d4816d7ea63"
     },
     {
       "path": "tests/release-publish.ps1",
-      "sha256": "302ee833f20c821bb51c342464036bc1e2b1c2ddc1fec22ea561599a265b032b"
+      "sha256": "7e26718fcb2d605448301a7baf55565768e286ec0cf8d493e4c0fafebe0a18e5"
     },
     {
       "path": "tests/residency-trace-sdk/ogc/system.h",
@@ -1005,11 +1005,19 @@
     },
     {
       "path": "tests/resource-provenance.py",
-      "sha256": "f4c2600f189a8c990156ab14784663229cc918e7913eae9f803cdc04041abd1b"
+      "sha256": "1dd7cb8cc2f2aa293a4cad012d646df548059dfc6b2fa9a77a72af9108f5e190"
+    },
+    {
+      "path": "tests/resource-release-publish.py",
+      "sha256": "27780726d596a308ce864eedc62c50039bf5825781b0989dc71799daba9f426d"
+    },
+    {
+      "path": "tests/resource-release.py",
+      "sha256": "43a2fadcc9f3659c5fe9ca06db0f5b5431fa8bf272dd2e79c6b8d8cd72c68766"
     },
     {
       "path": "tests/resource-session-graph.py",
-      "sha256": "8a5d44700ea03546147374384fd59e4fe86c188b2b7d78934e2e8432a840db3f"
+      "sha256": "39e70849b08b9f13251d5501e14c30ba493e350a63706aef93d5a6608e04f348"
     },
     {
       "path": "tests/resource-sessions.py",
@@ -1041,7 +1049,7 @@
     },
     {
       "path": "tests/validation-plan.ps1",
-      "sha256": "4e67217e79fd9b52787d7cb78bc63bbeb949e24672cf6b41506e973d0dba203b"
+      "sha256": "4ba6c29cc517941b111cdf08a040c64405a0fe778399a1b30acb7521e43aeaf3"
     },
     {
       "path": "tests/validation-selection.ps1",
@@ -1049,7 +1057,7 @@
     },
     {
       "path": "tests/versioning.ps1",
-      "sha256": "1a24f76392cf2af829f6dd319508e49713afcf01ed4bca90397b8859fd9caed5"
+      "sha256": "622b94be51eec494643fcef2c8aa4c789066335690ecf45f278f4383f2b0b7d5"
     },
     {
       "path": "tests/water-optics-smoke.py",
@@ -1126,6 +1134,10 @@
     {
       "path": "tools/resource_provenance.py",
       "sha256": "7c79112331f759f088a5400b168f69d43aed30caf06eadd37263225385bf5106"
+    },
+    {
+      "path": "tools/resource_release.py",
+      "sha256": "46121f64fdadd4af1b458b40fb9418c2d42a029479d09f46e04f892bbbd1bf03"
     },
     {
       "path": "tools/resource_sessions.py",

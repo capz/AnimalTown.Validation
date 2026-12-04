@@ -156,4 +156,8 @@ Assert (!$p.full -and !$p.backend -and ($p.managed -join ',') -eq 'saves') 'Revi
 $p=Get-ValidationPlan -ChangedPaths @('tools/online-play-smoke.py')
 Assert-Emulator $p @('online-play') 'Actual SDK transport controls must run through Dolphin and the public route'
 Assert (!$p.full -and $p.backend) 'Online target controls require their backend, without unrelated rendering suites'
+foreach($path in @('tools/publish-release.ps1','tools/invoke-resource-guard.ps1')){
+    $p=Get-ValidationPlan -ChangedPaths @($path)
+    Assert ($p.policy -and ($p.tooling -join ',') -eq 'depot' -and !$p.full -and !$p.emulator.Count) 'Release authorization code must select actual policy and Depot checks'
+}
 Write-Host 'Validation routing checks passed.'
