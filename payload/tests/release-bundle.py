@@ -34,6 +34,28 @@ class BundleChecks(unittest.TestCase):
 
     def attached(self):bundle.attach(self.archive,self.reports)
 
+    def test_resource_bound_depot_rejects_append_without_mutation(self):
+        summary=self.reports/'scenarios/online/resource-capture-summary.json'
+        summary.parent.mkdir(parents=True)
+        summary.write_text('{"qualification_decision":"not-evaluated","scope":"capture inventory"}')
+        self.attached()
+        before=self.archive.read_bytes()
+        with self.assertRaises(ValueError):bundle.assert_appendable(self.archive)
+        extra=self.root/'extra';extra.mkdir();(extra/'capture.png').write_bytes(b'new capture')
+        with self.assertRaises(ValueError):bundle.attach(self.archive,extra,'performance')
+        self.assertEqual(self.archive.read_bytes(),before)
+        self.attached()  # Identical private preparation is a byte-for-byte no-op.
+        self.assertEqual(self.archive.read_bytes(),before)
+
+    def test_resource_bound_append_cli_fails_before_upload_could_run(self):
+        summary=self.reports/'scenarios/online/resource-capture-summary.json'
+        summary.parent.mkdir(parents=True)
+        summary.write_text('{"qualification_decision":"not-evaluated"}')
+        self.attached();before=self.archive.read_bytes()
+        result=subprocess.run([__import__('sys').executable,str(ROOT/'tools/release-bundle.py'),'assert-appendable',str(self.archive)],capture_output=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertEqual(self.archive.read_bytes(),before)
+
     def mutate(self,name,data):
         copy=self.root/'changed.zip'
         with zipfile.ZipFile(self.archive) as old,zipfile.ZipFile(copy,'w') as new:

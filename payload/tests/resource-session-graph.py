@@ -26,8 +26,8 @@ from resource_windows import GROUPS,PLAN
 
 
 class GraphFixture:
-    def __init__(self,root):
-        self.root=root;self.artifact=W.FIX.EvidenceFixture(root);self.reports={};self.videos={}
+    def __init__(self,root,**artifacts):
+        self.root=root;self.artifact=W.FIX.EvidenceFixture(root,**artifacts);self.reports={};self.videos={}
         self.route=[{'name':'dense-view','room':0,'x':36.5,'z':30.5},
                     {'name':'inside-3','room':18,'building':3},
                     {'name':'inside-7','room':24,'building':7}]

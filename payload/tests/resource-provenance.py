@@ -40,10 +40,10 @@ def make_dol(marker):
 
 
 class EvidenceFixture:
-    def __init__(self, root):
+    def __init__(self, root, *, expected=None, version=None, manifest=None):
         self.root = root
-        self.expected = {'source': 'a' * 40, 'main': 'b' * 40, 'harness': 'c' * 40}
-        self.version = {'schema': 2, 'commit': self.expected['source'], 'mainCommit': self.expected['main'],
+        self.expected = dict(expected or {'source': 'a' * 40, 'main': 'b' * 40, 'harness': 'c' * 40})
+        self.version = version or {'schema': 2, 'commit': self.expected['source'], 'mainCommit': self.expected['main'],
                         'version': '0.118.0+aaaaaaaaaaaa', 'tag': 'v0.118.0+aaaaaaaaaaaa', 'dirty': False}
         sdk_version, engine_version = '0.1.0-preview.392.1', '0.1.0-preview.55.1'
         sdk_hash = self.nuget('sdk.nupkg', 'DolphinDotNet.Sdk', sdk_version, 'd' * 40)
@@ -79,8 +79,8 @@ class EvidenceFixture:
                                                 'commit': self.expected['harness']})
         self.write_json('validation-harness.json', {'schema': 1, 'sourceCommit': self.expected['source'],
                                                    'validationRepository': 'capz/AnimalTown.Validation',
-                                                   'validationCommit': self.expected['harness'], 'files': 1})
-        self.write_json('payload.json', {'schema': 1, 'sourceRepository': 'capz/AnimalTown',
+                                                   'validationCommit': self.expected['harness'], 'files': len(manifest['files']) if manifest else 1})
+        self.write_json('payload.json', manifest or {'schema': 1, 'sourceRepository': 'capz/AnimalTown',
                                         'sourceCommit': '0' * 40,
                                         'files': [{'path': 'tests/existing.py', 'sha256': '1' * 64}]})
         self.expected['harness_manifest_sha256'] = digest((root / 'payload.json').read_bytes())

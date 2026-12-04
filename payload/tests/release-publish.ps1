@@ -15,6 +15,9 @@ function Invoke-MockGh {
     if($args[0] -eq 'api' -and $args[1] -ceq $apiUrl){return $response}
     throw 'Unexpected GitHub command'
 }
+# These existing metadata/asset unit checks isolate their GitHub formatter.
+# Full acceptance and pre-GitHub failure paths run in resource-release-publish.py.
+function Assert-ResourceReleaseBytes {}
 $checks=0
 function Assert($condition,[string]$message){$script:checks++;if(!$condition){throw $message}}
 function Reject([scriptblock]$action,[string]$message){$refused=$false;try{& $action}catch{$refused=$true};Assert $refused $message}
