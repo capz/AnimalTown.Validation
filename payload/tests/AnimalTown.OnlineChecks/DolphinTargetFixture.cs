@@ -35,8 +35,9 @@ static partial class DolphinTargetFixture
         if(player.Reading!=null)try{await player.Reading;}catch(Exception)when(player.ReadingStop?.IsCancellationRequested==true){}
         player.Client?.Dispose();player.Socket?.Dispose();player.ReadingStop?.Dispose();player.Client=null;player.Socket=null;player.Reading=null;player.ReadingStop=null;
     }
-    public static async Task Run(string origin,string output,bool prepareOnly)
+    public static async Task Run(string origin,string output,bool prepareOnly,bool peopleCapture=false)
     {
+        if(peopleCapture&&prepareOnly)throw new ArgumentException("People captures require the actual owner target");
         if(!Uri.TryCreate(origin,UriKind.Absolute,out var uri)||uri.Scheme!="https"&&!(prepareOnly&&uri.IsLoopback))throw new Exception("Dolphin qualification requires a public HTTPS origin");
         string cardOrigin=uri.Scheme=="https"?origin:"https://fixture-only.invalid";
         Directory.CreateDirectory(output);using var api=new HttpClient{BaseAddress=new Uri(origin),Timeout=TimeSpan.FromSeconds(20)};
@@ -174,7 +175,12 @@ static partial class DolphinTargetFixture
                 {
                     await using var pending=new NpgsqlCommand("SELECT NOT EXISTS(SELECT 1 FROM online_travel WHERE player=$1 AND phase<3)",connection);pending.Parameters.AddWithValue(owner.Id);returned=await pending.ExecuteScalarAsync() is true;
                 }
-                WriteJson(Path.Combine(output,"status.json"),new{ready=true,public_https=true,physical_hardware=false,renewed=generation>1,gate,joined,actors,moved,chatReceived,fenced,reconnected,returned,revision,fingerprint,town=owner.Town});
+                if(peopleCapture)
+                {
+                    object people=await ObservePeople(connection,owner.Id,guests[0].Id)??(object)new{ready=false};
+                    WriteJson(Path.Combine(output,"status.json"),new{ready=true,public_https=true,physical_hardware=false,renewed=generation>1,gate,joined,actors,moved,chatReceived,fenced,reconnected,returned,revision,fingerprint,town=owner.Town,people});
+                }
+                else WriteJson(Path.Combine(output,"status.json"),new{ready=true,public_https=true,physical_hardware=false,renewed=generation>1,gate,joined,actors,moved,chatReceived,fenced,reconnected,returned,revision,fingerprint,town=owner.Town});
                 if(returned){Console.WriteLine("Real console device returned and acknowledged its published card; target report awaits raw-card verification.");return;}
                 await Task.Delay(200);
             }

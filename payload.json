@@ -524,16 +524,40 @@
       "sha256": "e773fd0c978dc652775bb27b480c131d1ad1211684faf4eb1aafba926f22ec29"
     },
     {
+      "path": "tests/AnimalTown.OnlineChecks/ChatIdentityChecks.cs",
+      "sha256": "68fd68d3cf78f95d16916bf5c6df742760aeddaac02960cfe8a6e47cf7152f1b"
+    },
+    {
       "path": "tests/AnimalTown.OnlineChecks/CodecChecks.cs",
       "sha256": "c146e7278d4a9338935f97e10d723c872f18c3f49f21b6b231539d5f94033935"
     },
     {
+      "path": "tests/AnimalTown.OnlineChecks/DolphinPeopleCapture.cs",
+      "sha256": "f8c759a181e38a01b0f36a8208fc3ec4e6d4bebed614596daac0c18e815e06d2"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/DolphinPeopleCaptureChecks.cs",
+      "sha256": "b27d5b3b59223ce934dd7ade3aca9251edfb00d8a669303cfa7785d5974c3fb8"
+    },
+    {
       "path": "tests/AnimalTown.OnlineChecks/DolphinTargetFixture.cs",
-      "sha256": "d8046a5ab73e95bee724451c5155676498536d02a4978185a7870ac08f31315d"
+      "sha256": "03b2d6abde4110c9e68c8ba2aa50ea5ea6aff60790d198a0904fa5d2d815af19"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestDolphinTargetFixture.cs",
       "sha256": "7f64c9c2554f56bf5452ad8a0a74c262163866e00a1a79863a0a107e0775ff6f"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/GuestGameplayReturnChecks.cs",
+      "sha256": "f02e68c80ca642a1a5e2e064859e563fee6528871d5e801a962bad4cdc8e00e5"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/GuestGameplayReturnOracle.cs",
+      "sha256": "ee6ca1287d5e994aa1d5c915b4376b9d22c3480cf1e5858ddf1c231b9fa7d49f"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/GuestGameplaySettlementChecks.cs",
+      "sha256": "712895f3de141f35b0f6ff6bd0dce93f4bbb554b984e223583966e226073970f"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestTargetChecks.cs",
@@ -564,6 +588,10 @@
       "sha256": "85e8ba3ee194d76803371ca930c0e004940a4b843571fa81161bc419f4b44f66"
     },
     {
+      "path": "tests/AnimalTown.OnlineChecks/OnlineModerationChecks.cs",
+      "sha256": "8c7810aa814d14d1e4485f0802ab3f9192f1bba5dd31ec49820dc1e851405a9c"
+    },
+    {
       "path": "tests/AnimalTown.OnlineChecks/OnlineReturnStageChecks.cs",
       "sha256": "73010491fe91a868b1715f661677f2ee38fb4a650d55ec90ae4bc0de90ac0f30"
     },
@@ -577,7 +605,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/Program.cs",
-      "sha256": "362066877c45455cf419fa666183d45b3a28775e023a6179ae2ec257e9bc5e02"
+      "sha256": "16956a37388d7c4059244cdb62d502d530854700e3a8e0556180fe50674095d7"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
@@ -1000,6 +1028,10 @@
       "sha256": "cfe8f36830e2a0af8eb78a9108c49c8aacae5a6308eaf369a61be85e06496ddb"
     },
     {
+      "path": "tests/people-capture.py",
+      "sha256": "38969a63b089c682a62aed610548d53c3b6b394bb4fa9dd5cae7705abcfa35b5"
+    },
+    {
       "path": "tests/profile-capture-size.py",
       "sha256": "7dfdd375eb326e29aac186b115e752543ad72a018d9dd1fc1a1692e8bef01f67"
     },
@@ -1069,7 +1101,7 @@
     },
     {
       "path": "tests/server-integration.ps1",
-      "sha256": "d99583e753ae26228033e3f39bb0fc339b7284c314007923a769ab4ec3db2412"
+      "sha256": "da4515de14eec6fed672c194c071bbfcc862521f57a3a9ec55c4706aff4b20c1"
     },
     {
       "path": "tests/SparseSnowReturnFixture.cs",
@@ -1117,7 +1149,7 @@
     },
     {
       "path": "tools/iso-smoke.py",
-      "sha256": "da1dedf11da682489d2ea9b53f7983b83febea9e9fab0ec4e19543caf2489b7e"
+      "sha256": "416e3615a27b69b924b4c304a141d29d9dc22e4a7f77a5ec836d76857687841c"
     },
     {
       "path": "tools/jobs_smoke.py",
@@ -1125,7 +1157,7 @@
     },
     {
       "path": "tools/online-play-smoke.py",
-      "sha256": "ace975c6065b57bfa640aff16b490c466e93ff2c3dd569dce05ab6bb11b5bfda"
+      "sha256": "883be0a093e7ed83f357b53eb4243ee6555436592e67e6422ef8f29876cb71b8"
     },
     {
       "path": "tools/online-review-smoke.py",

@@ -23,6 +23,9 @@ jobs:
       - name: Check online qualification report stages and failed verification
         shell: pwsh
         run: python -B payload/tests/online-play-report.py
+      - name: Check optional People capture inputs and received-message boundaries
+        shell: pwsh
+        run: python -B payload/tests/people-capture.py
       - name: Check frozen resource evidence and conservative percentile bounds
         shell: pwsh
         run: python -B payload/tests/profile-qualification.py

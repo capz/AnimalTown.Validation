@@ -1,4 +1,4 @@
-param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly,[string]$DolphinIso='',[switch]$DolphinPrepareOnly,[switch]$DolphinResources,[ValidateSet('development','full')][string]$ResourceProfile='development',[string]$ResourceOutputRoot='',[ValidateSet('owner','guest-return','guest-rooms','guest-reconnect')][string]$DolphinOnlineScenario='owner',[ValidateSet('A','B')][string]$DolphinGuestCardSlot='A',[string]$DolphinGuestOutputRoot='')
+param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly,[string]$DolphinIso='',[switch]$DolphinPrepareOnly,[switch]$DolphinResources,[ValidateSet('development','full')][string]$ResourceProfile='development',[string]$ResourceOutputRoot='',[ValidateSet('owner','guest-return','guest-rooms','guest-reconnect')][string]$DolphinOnlineScenario='owner',[ValidateSet('A','B')][string]$DolphinGuestCardSlot='A',[string]$DolphinGuestOutputRoot='',[switch]$DolphinPeopleCapture)
 $ErrorActionPreference='Stop'
 if($DolphinIso -and (!$PublicTunnel -or !$env:GITHUB_ACTIONS)){throw 'Public Dolphin qualification requires the independent GitHub runner and -PublicTunnel'}
 if($DolphinPrepareOnly -and ($PublicTunnel -or $DolphinIso)){throw 'Prepare-only validation uses loopback without a public tunnel or console'}
@@ -7,6 +7,7 @@ if($DolphinOnlineScenario -ne 'owner' -and (!$DolphinIso -or $DolphinResources -
 if($DolphinOnlineScenario -eq 'owner' -and $DolphinGuestCardSlot -ne 'A'){throw 'Owner qualification retains its existing Slot A fixture'}
 if($DolphinGuestOutputRoot -and $DolphinOnlineScenario -eq 'owner'){throw 'An explicit guest output requires a guest target mode'}
 if($ResourceOutputRoot -and !$DolphinResources){throw 'An explicit resource output requires matched resource collection'}
+if($DolphinPeopleCapture -and (!$DolphinIso -or $DolphinOnlineScenario -ne 'owner' -or $DolphinResources -or $DolphinPrepareOnly)){throw 'People captures require the dedicated actual owner ISO target'}
 & (Join-Path $PSScriptRoot 'AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1')
 Set-Location (Split-Path $PSScriptRoot -Parent)
 dotnet run --project tests/AnimalTown.ServerChecks -c Release -- transport
@@ -235,7 +236,12 @@ function RunDolphinTarget([string]$Origin){
     # permits than a three-card import needs. Retain the database and tunnel,
     # but give this independent target fixture a fresh, fully enabled limiter.
     RestartBackend 'Dolphin target backend did not become ready'
+    if($DolphinPeopleCapture){
+        dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --people-observer-db-checks
+        if($LASTEXITCODE){throw 'People capture observer database checks failed'}
+    }
     $fixtureArguments=if($guest){@('--dolphin-guest-fixture',$Origin,$fixture,$DolphinGuestCardSlot)}else{@('--dolphin-fixture',$Origin,$fixture)}
+    if($DolphinPeopleCapture){$fixtureArguments+=@('--people-capture')}
     $client=Start-Process dotnet -ArgumentList (@('run','--project','tests/AnimalTown.OnlineChecks','-c','Release','--')+$fixtureArguments) -PassThru -RedirectStandardOutput "$target/fixture.log" -RedirectStandardError "$target/fixture-error.log"
     try{
         $deadline=[DateTime]::UtcNow.AddMinutes(3)
@@ -248,6 +254,7 @@ function RunDolphinTarget([string]$Origin){
         python3 tools/profile-card-fixture.py $template "$fixture/card" "$emulator/MemoryCard$selectedSlot.USA.raw" --online-target @preferences
         if($LASTEXITCODE){throw 'Private Dolphin fixture card failed'}
         $onlineArguments=@('--online-play','--online-play-fixture',$fixture)
+        if($DolphinPeopleCapture){$onlineArguments+=@('--online-people')}
         if($guest){
             $otherSlot=if($selectedSlot -eq 'A'){'B'}else{'A'}
             python3 tools/profile-card-fixture.py $template "$fixture/other-card" "$emulator/MemoryCard$otherSlot.USA.raw"
