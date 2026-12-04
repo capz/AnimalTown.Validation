@@ -82,6 +82,7 @@ static partial class DolphinTargetFixture
         string hash=Hash(Envelope(after));var journal=new OnlineTravelStore(after).Load();var credentials=new OnlineCredentialStore(after).Load()?.Credential;
         long revision=status.GetProperty("revision").GetInt64();
         if(state.Sequence<=before.Sequence||revision<=status.GetProperty("active_revision").GetInt64()||journal==null||journal.Record.Phase!=OnlineTravelPhase.Ready||journal.Record.Profile!=1||journal.Record.Revision!=revision||
+           !Guid.TryParseExact(journal.Record.Reservation,"D",out var observedReservation)||status.GetProperty("console").GetProperty("reservation_sha256").GetString()!=Hash(observedReservation.ToByteArray())||
            !string.Equals(journal.Record.Fingerprint,hash,StringComparison.OrdinalIgnoreCase)||!string.Equals(status.GetProperty("fingerprint").GetString(),hash,StringComparison.OrdinalIgnoreCase)||
            journal.Record.Town!=state.Town.Jobs.TownId.ToString("X16")||journal.Record.Account!=oracle.GetProperty("account").GetString()||journal.Record.Origin!=oracle.GetProperty("origin").GetString()||
            credentials==null||credentials.Town!=journal.Record.Town||credentials.AccountId!=journal.Record.Account||credentials.Origin!=journal.Record.Origin||credentials.DeviceId!=oracle.GetProperty("device").GetString())throw new Exception("guest-published-home-binding");
