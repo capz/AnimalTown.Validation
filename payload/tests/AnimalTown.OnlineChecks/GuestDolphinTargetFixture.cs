@@ -33,6 +33,14 @@ internal sealed record GuestTargetRequest(long Id,string Run,string Op,int Compa
 static partial class DolphinTargetFixture
 {
     sealed record GuestPose(uint acknowledged_input,int room,float x,float z);
+    internal static object GuestPublicInputs(string run,string cardSlot,Disk home,Disk destination,GuestPoint[] points)
+    {
+        var stored=new SaveRepository(home).Load()??throw new Exception("guest-private-home-missing");
+        var target=new SaveRepository(destination).Load()??throw new Exception("guest-destination-missing");
+        if(stored.ActiveProfile!=1||stored.Town.Seed==target.Town.Seed||stored.Town.Jobs.TownId==target.Town.Jobs.TownId)throw new FormatException("guest-distinct-home-required");
+        return new{schema=1,kind="console-guest",run_id=run,physical_hardware=false,target_qualified=false,distinct_destination=true,selected_card_slot=cardSlot,selected_profile=1,expected_local_slot=2,friend_choice_index=0,
+            picker_initial_profile=stored.ActiveProfile,route=points,companions=new[]{new{slot=0,species=0},new{slot=1,species=1}}};
+    }
     internal static GuestPoint[] GuestPoints(GameState destination)
     {
         var points=new List<GuestPoint>{new("outdoor-stage",0,HelipadSite.CenterX+.5f,HelipadSite.Z+HelipadSite.Depth+3.5f,-1)};
@@ -89,7 +97,7 @@ static partial class DolphinTargetFixture
         var service=new byte[256];service[0]=1;service[1]=(byte)cardOrigin.Length;for(int i=0;i<cardOrigin.Length;i++)service[i+2]=(byte)cardOrigin[i];uint crc=SaveCodec.Crc(service,0,252);for(int i=0;i<4;i++)service[252+i]=(byte)(crc>>(i*8));home.Card.Files["AnimalTown-Service"]=service;
         home.Card.Files["AnimalTown-Debug"]=new DevConfig().Encode();home.Card.Files["AnimalTown-Video"]=new UserOptions{ShowDebugMenus=true,Widescreen=false,Resolution=0,EdgeSmoothing=true}.Encode();
         GuestInputs(output,run,cardSlot,home.Card,other,owner.Card,cardOrigin,home.Id.ToString(),home.Device.ToString());
-        WriteJson(Path.Combine(output,"fixture-public.json"),new{schema=1,kind="console-guest",run_id=run,physical_hardware=false,target_qualified=false,distinct_destination=true,selected_card_slot=cardSlot,selected_profile=1,expected_local_slot=2,friend_choice_index=0,picker_initial_profile=0,route=points,companions=new[]{new{slot=0,species=0},new{slot=1,species=1}}});
+        WriteJson(Path.Combine(output,"fixture-public.json"),GuestPublicInputs(run,cardSlot,home.Card,owner.Card,points));
         await Request(HttpMethod.Post,"/v1/online/gate/open",new{},owner.Access);
         string database=Environment.GetEnvironmentVariable("ANIMALTOWN_TEST_CONNECTION")??throw new Exception("Guest fixture requires its disposable database");
         await using var connection=new NpgsqlConnection(database);await connection.OpenAsync();

@@ -17,8 +17,9 @@ identities/private holdings. Its home seed, town identity, appearance, wallet an
 inventory differ from the destination and the other card. The managed owner
 binds slot 0 and another managed guest binds slot 1 before readiness; the real
 console must select its approved friend flow and receive slot 2. Only the owner
-is the console's mutual friend, at friend index 0. The profile picker initially
-selects profile 0; the driver must explicitly choose profile 1. Slot A and Slot B
+is the console's mutual friend, at friend index 0. The profile picker's initial
+selection is derived from the actual stored home (profile 1); the driver explicitly
+confirms profile 1 with A without moving down to profile 2. Slot A and Slot B
 are explicit variants, with a different logical card in the unselected slot.
 Debug/video preferences use the existing resource fixture's public encodings.
 
@@ -52,7 +53,8 @@ The independent card verifier uses the production repository, canonical export,
 credential banks and recovery journal. It requires the original home seed/town,
 selected profile 1, all four resident identities/private pockets/economy/mail,
 unchanged NPC identities, a newer publication, the acknowledged fingerprint and
-a Ready journal bound to the same account/device/service/profile/revision. It
+a Ready journal bound to the same account/device/service/profile/revision and
+the reservation fingerprint actually observed for this run. It
 permits normal location, shared simulation, generation and travel/journal
 metadata changes, not private economic actions in this Phase 2 scenario. Inputs
 start in the current calendar window; a scenario spanning a personal calendar

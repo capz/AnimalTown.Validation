@@ -17,6 +17,8 @@ internal static class GuestTargetChecks
             check(before.ActiveProfile==1&&before.Profiles.All(p=>p.Created)&&before.Town.Seed!=target.Town.Seed&&before.Town.Jobs.TownId!=target.Town.Jobs.TownId,"Guest fixture selects an existing nonzero profile in a separate private home");
             var points=DolphinTargetFixture.GuestPoints(target);
             check(points.Select(p=>p.name).Distinct().Count()==7&&points.Any(p=>p.building==0&&p.room!=0)&&points.Any(p=>p.building==7&&p.room==TownShop.Room),"Guest route uses actual house and shop portal geometry");
+            var description=JsonSerializer.SerializeToElement(DolphinTargetFixture.GuestPublicInputs(run,"B",home,destination,points));
+            check(description.GetProperty("picker_initial_profile").GetInt32()==before.ActiveProfile&&description.GetProperty("picker_initial_profile").GetInt32()==1,"The public picker contract derives profile 1 from the actual stored home; A confirms without moving to profile 2");
             string account=Guid.NewGuid().ToString(),device=Guid.NewGuid().ToString(),reservation=Guid.NewGuid().ToString(),origin="https://guest.example";
             new OnlineCredentialStore(home).Save(null,new(origin,before.Town.Jobs.TownId.ToString("X16"),account,device,"r2_"+new string('a',64),1));
             DolphinTargetFixture.GuestInputs(root,run,"B",home,other,destination,origin,account,device);
@@ -28,7 +30,8 @@ internal static class GuestTargetChecks
             var records=SplitSaveCodec.Encode(publication);repository.PublishOnlineCheckpoint(state,SplitSaveCodec.EncodeCommit(publication,records),records);
             string hash=DolphinTargetFixture.Hash(Checkpoint(after));
             new OnlineTravelStore(after).Save(null,new(origin,before.Town.Jobs.TownId.ToString("X16"),account,reservation,2,1,OnlineTravelPhase.Ready,hash));
-            void Status(string id= "",bool returned=true,string? fingerprint=null)=>File.WriteAllBytes(status,JsonSerializer.SerializeToUtf8Bytes(new{schema=1,kind="console-guest",run_id=id.Length==0?run:id,physical_hardware=false,target_qualified=false,distinct_destination=true,returned,seen_console_active=true,selected_profile=1,expected_local_slot=2,selected_card_slot="B",revision=2,active_revision=1,fingerprint=fingerprint??hash}));
+            void Status(string id= "",bool returned=true,string? fingerprint=null,string? reservationHash=null,bool omitReservation=false)=>File.WriteAllBytes(status,JsonSerializer.SerializeToUtf8Bytes(new{schema=1,kind="console-guest",run_id=id.Length==0?run:id,physical_hardware=false,target_qualified=false,distinct_destination=true,returned,seen_console_active=true,selected_profile=1,expected_local_slot=2,selected_card_slot="B",revision=2,active_revision=1,fingerprint=fingerprint??hash,
+                console=omitReservation?new Dictionary<string,string>():new Dictionary<string,string>{{"reservation_sha256",reservationHash??DolphinTargetFixture.Hash(Guid.Parse(reservation).ToByteArray())}}}));
             SaveDisk(after,selected);SaveDisk(other,untouched);Status();
             DolphinTargetFixture.VerifyGuest(selected,untouched,root,status,receipt);
             using(var proof=JsonDocument.Parse(File.ReadAllBytes(receipt)))check(proof.RootElement.GetProperty("passed").GetBoolean()&&proof.RootElement.GetProperty("untouched_other_card").GetBoolean()&&!proof.RootElement.GetProperty("target_qualified").GetBoolean(),"Real card decoding verifies a complete synthetic home return without claiming target qualification");
@@ -57,6 +60,10 @@ internal static class GuestTargetChecks
             Replace(after);string otherFile=Directory.GetFiles(untouched).First();var original=File.ReadAllBytes(otherFile);var damaged=(byte[])original.Clone();damaged[^1]^=1;File.WriteAllBytes(otherFile,damaged);Refuse(Verify,"Slot B return cannot conceal any change to the untouched Slot A card");File.WriteAllBytes(otherFile,original);
             var badJournal=new DolphinTargetFixture.Disk();foreach(var row in after.Files)if(row.Key is not (OnlineTravelStore.Bank0 or OnlineTravelStore.Bank1))badJournal.Files.Add(row.Key,(byte[])row.Value.Clone());
             new OnlineTravelStore(badJournal).Save(null,new(origin,before.Town.Jobs.TownId.ToString("X16"),account,reservation,2,0,OnlineTravelPhase.Ready,hash));Replace(badJournal);Refuse(Verify,"A Ready journal for another profile cannot authorize the selected resident");Replace(after);
+            var otherReservation=new DolphinTargetFixture.Disk();foreach(var row in after.Files)if(row.Key is not (OnlineTravelStore.Bank0 or OnlineTravelStore.Bank1))otherReservation.Files.Add(row.Key,(byte[])row.Value.Clone());
+            new OnlineTravelStore(otherReservation).Save(null,new(origin,before.Town.Jobs.TownId.ToString("X16"),account,Guid.NewGuid().ToString(),2,1,OnlineTravelPhase.Ready,hash));Replace(otherReservation);Refuse(Verify,"A Ready journal for another reservation cannot authorize the observed visit");Replace(after);
+            Status(omitReservation:true);Refuse(Verify,"A missing observed reservation cannot authorize a Ready journal");Status();
+            Status(reservationHash:new string('f',64));Refuse(Verify,"A changed observed reservation cannot authorize a Ready journal");Status();
             var route=points.Select(p=>p.name).ToArray();
             var request=GuestTargetRequest.Parse(JsonSerializer.SerializeToUtf8Bytes(new{schema=1,id=1,run_id=run,op="walk",companion=0,point="house-approach"}),run,route);
             check(request.Companion==0&&request.Point=="house-approach","The guest controller can direct the existing owner peer in slot zero");
