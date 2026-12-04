@@ -3,6 +3,7 @@ from contextlib import redirect_stdout
 import importlib.util
 import io
 import hashlib
+import struct
 import json
 from pathlib import Path
 import subprocess
@@ -229,6 +230,22 @@ class OnlineReportChecks(unittest.TestCase):
         self.assertEqual(ONLINE.guest_run_id('12345678123442348234123456789abc'),'12345678123442348234123456789abc')
         for value in (None,'not-a-run','12345678-1234-4234-8234-123456789abc'):
             with self.subTest(value=value),self.assertRaises(ValueError):ONLINE.guest_run_id(value)
+
+    def test_guest_controller_cursor_retains_the_original_nonempty_avi_location(self):
+        frames=self.root/'user/Dump/Frames';frames.mkdir(parents=True)
+        chunk=b'00dc'+struct.pack('<I',2)+b'ab'
+        content=b'AVI '+b'LIST'+struct.pack('<I',4+len(chunk))+b'movi'+chunk
+        (frames/'original.avi').write_bytes(b'RIFF'+struct.pack('<I',len(content))+content)
+        clock=ONLINE.guest_clock(self.root/'user')
+        sys.path.insert(0,str(MODULE_PATH.parent))
+        from resource_capture import PresentedInputs
+        from resource_video import VideoIndex
+        inputs=object.__new__(PresentedInputs);inputs.clock=clock
+        cursor=inputs.cursor()
+        self.assertEqual(cursor['presentations'],1)
+        self.assertEqual(cursor['last_presentation']['file'],'original.avi')
+        index=VideoIndex({'locations':clock.presentation_locations,'presentation_vis':clock.presentations,'total_vi':clock.frames()})
+        self.assertEqual(index.cursor(cursor),1)
 
     def test_guest_control_requires_current_serialized_run_bound_ack(self):
         run='12345678-1234-4234-8234-123456789abc';inputs=types.SimpleNamespace(cursor=lambda:{'presentations':7})

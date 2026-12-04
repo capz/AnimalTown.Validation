@@ -981,7 +981,7 @@
     },
     {
       "path": "tests/online-play-report.py",
-      "sha256": "3cd07d6f85a5c5b845fa7e96d6baaa0031bd0b3328eed6bcf7b5b910850945b3"
+      "sha256": "2074e889e4ea518587f14eaddd21bc2ef5202e861b4c803e66dd55ebb20dff12"
     },
     {
       "path": "tests/profile-capture-size.py",
@@ -1105,7 +1105,7 @@
     },
     {
       "path": "tools/online-play-smoke.py",
-      "sha256": "d608dfc84bb2fe438d906da1f2098f8e2f81511b4942f996370705ab3f38ca68"
+      "sha256": "0eda932cabc9c3c7a7772f75e91ad811cababceb64e71cde51957b77427ad873"
     },
     {
       "path": "tools/online-review-smoke.py",

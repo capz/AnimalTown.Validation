@@ -55,6 +55,12 @@ def guest_run_id(value):
     return value
 
 
+def guest_clock(user):
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'docs/performance'))
+    from avi_guest_clock import AviGuestClock
+    return AviGuestClock(Path(user)/'Dump/Frames',track_locations=True)
+
+
 def guest_return_order(text,start,revision):
     """Use actual durable journal transitions, after the return was requested."""
     phases=[]
@@ -132,8 +138,6 @@ class GuestControl:
 def run_guest(c,fixture,mode,slot):
     if mode!='guest-return':raise ValueError('Guest room and reconnect acceptance are not installed yet')
     from resource_capture import PresentedInputs
-    sys.path.insert(0,str(Path(c['__file__']).resolve().parents[1]/'docs/performance'))
-    from avi_guest_clock import AviGuestClock
     root=c['root'];public=json.loads((fixture/'fixture-public.json').read_text())
     run=guest_run_id(public.get('run_id'))
     guest_identity(public,run,slot)
@@ -146,7 +150,7 @@ def run_guest(c,fixture,mode,slot):
     private=root/'private-inputs';private.mkdir(exist_ok=True)
     with (private/'other-card.sha256').open('x') as stream:stream.write(other_before.hex())
     (private/'other-card.sha256').chmod(0o600)
-    clock=AviGuestClock(c['user']/'Dump/Frames',track_presentations=True)
+    clock=guest_clock(c['user'])
     report={'scenario':'online-play','online_mode':mode,'console_role':'guest','fixture_run_id':run,
             'selected_card_slot':slot,'selected_profile':1,'passed':False,'gameplay_passed':False,
             'shutdown_passed':False,'card_exported':False,'card_verification_passed':False,
