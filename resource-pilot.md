@@ -37,6 +37,10 @@ is propagated through `ANIMALTOWN_VERSION_MAIN_REF`. Host .NET and the container
 share one explicit NuGet cache, mounted at `/root/.nuget/packages` in the builder.
 The normal existing `build/Dockerfile.dolphin` build command is unchanged.
 
+Before host-side collection, return the fixed source checkout and shared cache
+to the runner's ownership. The build container creates project `bin/obj` outside
+`out/`; host restore must be able to update these before either role starts.
+
 The job has a 140-minute development-pilot deadline and the collection step has
 a 45-minute guard. The helper stops collection at 43 minutes, leaving two minutes
 for its owned cleanup before the parent step expires; the job also leaves setup
