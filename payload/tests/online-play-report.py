@@ -435,6 +435,29 @@ class OnlineReportChecks(unittest.TestCase):
         changed['console']['connection_sha256']='';self.assertRaises(AssertionError,ONLINE.guest_reconnected,before,changed)
         after['reconnected']=False;self.assertFalse(ONLINE.guest_reconnected(before,after))
 
+    def test_reconnect_readiness_disambiguates_old_ack_without_replacing_required_movement(self):
+        # A new source pose pump restarts numbering. A cached observer ACK100
+        # cannot be treated as the new connection's movement baseline.
+        stage={'kind':'world','room':0,'local_slot':2,'roster_mask':7,'remote_draw_mask':3,'player_x':10,'player_z':10}
+        def status(ack,x,connection):
+            return {'console':dict(self.pose(ack,x),x=x,z=10,connection_sha256=connection),'reconnected':True}
+        old=status(100,10,'a'*64);cached=status(100,10,'d'*64);fresh=status(1,10.4,'d'*64)
+        self.assertTrue(ONLINE.guest_stage_ready(old,stage))
+        self.assertFalse(ONLINE.guest_warmup_ready(old,cached,stage))
+        self.assertTrue(ONLINE.guest_warmup_ready(old,fresh,stage))
+        self.assertFalse(ONLINE.accepted_guest_movement(cached['console'],fresh['console']))
+        # Readiness is separate. A second movement still needs both a forward
+        # actual ACK and further displacement in the fresh membership.
+        second=status(2,10.9,'d'*64)
+        self.assertTrue(ONLINE.accepted_guest_movement(fresh['console'],second['console']))
+        second['console']['acknowledged_input']=second['console']['observed_pose']['acknowledged_input']=1
+        self.assertFalse(ONLINE.accepted_guest_movement(fresh['console'],second['console']))
+        for change in (lambda row:row['console'].pop('observed_pose'),
+                       lambda row:row['console'].update(x=20),lambda row:row.update(reconnected=False)):
+            value=json.loads(json.dumps(fresh));change(value)
+            self.assertFalse(ONLINE.guest_warmup_ready(old,value,stage))
+        self.assertFalse(ONLINE.guest_warmup_ready(old,fresh,dict(stage,remote_draw_mask=0)))
+
     def test_guest_room_plan_uses_portals_aisles_and_both_hidden_peer_cases(self):
         # Model only the controller/fixture protocol, not game or video success.
         # Real source-domain route/collision/movement checks live in C#.

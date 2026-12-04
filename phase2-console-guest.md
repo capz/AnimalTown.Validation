@@ -52,6 +52,12 @@ driver requires fresh native reconnect/WSS/world synchronization, a new observed
 connection with the same visit, reservation, epoch, profile and seat, then new
 accepted stick movement. Separate before/after source captures retain both
 remote actors. The console replay cursor remains explicitly unknown.
+Input numbering restarts on a new connection. A bounded ordinary warmup must
+first produce an observed pose away from the actual settled pre-fence stage,
+under the fresh connection and unchanged membership. The retained warmup
+status becomes a fresh baseline; a second movement must still advance its
+actual ACK and displace it again inside the new source capture. Warmup cannot
+stand in for that required movement or invent an observer connection ID.
 
 Every case freezes an owning source/main/version/ISO/harness/manifest receipt
 before launch and rechecks it after collection. The public graph contains only

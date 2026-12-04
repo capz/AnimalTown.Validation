@@ -199,6 +199,35 @@ def guest_reconnected(before,after):
     return True
 
 
+def guest_observed_pose(status):
+    current=guest_pose(status);observed=current.get('observed_pose')
+    if (type(observed) is not dict or type(observed.get('acknowledged_input')) is not int or
+            not 0<=observed['acknowledged_input']<=0xffffffff or
+            current.get('acknowledged_input')!=observed['acknowledged_input'] or observed.get('room')!=current.get('room') or
+            any(type(observed.get(axis)) not in (int,float) or not math.isfinite(observed[axis]) or
+                abs(observed[axis]-current[axis])>.28 for axis in ('x','z'))):
+        return None
+    return observed
+
+
+def guest_stage_ready(status,world):
+    observed=guest_observed_pose(status)
+    return (observed is not None and observed['room']==world.get('room')==0 and
+            world.get('local_slot')==2 and world.get('remote_draw_mask')==3 and world.get('roster_mask')==7 and
+            all(type(world.get('player_'+axis)) in (int,float) and math.isfinite(world['player_'+axis]) and
+                abs(observed[axis]-world['player_'+axis])<=.28 for axis in ('x','z')))
+
+
+def guest_warmup_ready(before,after,settled):
+    # Input numbering restarts on a new connection. Spatial progress from the
+    # already settled old stage disambiguates a cached old observer ACK; it is
+    # not the required second, strictly acknowledged movement proof.
+    if not guest_stage_ready(before,settled) or not guest_reconnected(before,after):return False
+    observed=guest_observed_pose(after)
+    return (observed is not None and observed['room']==0 and
+            math.hypot(*(observed[axis]-settled['player_'+axis] for axis in ('x','z')))>.3)
+
+
 class GuestControl:
     """One fixture-owned request at a time; no arbitrary pose/room assignment."""
     def __init__(self,fixture,run,wait,inputs,evidence_root=None):
@@ -460,8 +489,8 @@ def run_guest(c,fixture,mode,slot):
         return value,row
     scenes=GuestScenes(c,report,inputs,clock,wait,status_snapshot,control,alive)
     points={row['name']:row for row in public['route']}
-    def accepted_movement(label):
-        initial_status,initial_ref=status_snapshot(label+'-before')
+    def accepted_movement(label,baseline_observation=None):
+        initial_status,initial_ref=status_snapshot(label+'-before',baseline_observation)
         baseline=json.loads(json.dumps(guest_pose(initial_status)))
         accepted=None;accepted_observation=None;movement_actions=[]
         def moved():
@@ -521,7 +550,9 @@ def run_guest(c,fixture,mode,slot):
         scenes.finish()
         if mode=='guest-rooms':GuestRooms(scenes,points,control,press,status).run()
         if mode=='guest-reconnect':
-            prior_status,prior_ref=status_snapshot('reconnect-before');prior_pose=guest_pose(prior_status)
+            settled_stage=report['windows'][0]['observations'][-1]['world']
+            wait(lambda:guest_stage_ready(status(),settled_stage),'pre-fence-settled-observed-stage',45)
+            prior_status,prior_ref=status_snapshot('reconnect-before')
             reconnect_before=inputs.cursor();marker_start=len(guest_markers(c['runtime_log_text']())[0])
             sync_count=c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD SYNC READY')
             control.command('fence');fence_id=control.sequence
@@ -537,7 +568,20 @@ def run_guest(c,fixture,mode,slot):
                 'world_sync_ready':{'line':sync_marker.decode().rstrip('\n'),'marker_stream_byte_offset':sync_at},
                 'marker_start':marker_start,'marker_end':marker_end}
             scenes.start('outdoor-after');scenes.walk(points['outdoor-stage'])
-            report['reconnect']['movement']=movement_reference(accepted_movement('reconnect-movement'))
+            warmup_actions=[];report['reconnect_warmup']={'actions':warmup_actions,'settled_stage':settled_stage}
+            warmup_observation=None
+            def warm():
+                nonlocal warmup_observation
+                observed=read_status()
+                if guest_warmup_ready(prior_status,observed[0],settled_stage):warmup_observation=observed;return True
+                return False
+            for _ in range(60):
+                warmup_actions.append(len(inputs.actions));inputs.move(.5,.1,3)
+                if warm():break
+            wait(warm,'fresh-observed-reconnect-movement-readiness',45)
+            moved=accepted_movement('reconnect-movement',warmup_observation)
+            report['reconnect_warmup']['status']=moved['status_before']
+            report['reconnect']['movement']=movement_reference(moved)
             scenes.walk(points['outdoor-stage']);scenes.pair('both-visible',points['outdoor-stage'],3);scenes.finish()
         # Every case must finish through the same selected-home publication,
         # acknowledgement, ordinary home world and independent card oracle.
