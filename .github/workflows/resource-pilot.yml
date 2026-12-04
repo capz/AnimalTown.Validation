@@ -1,0 +1,202 @@
+name: Development resource pilot
+on:
+  workflow_dispatch:
+    inputs:
+      source-sha:
+        description: Exact capz/AnimalTown source commit with its committed pilot harness pin
+        required: true
+        type: string
+  pull_request:
+    paths: [pilot-request.json]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  pilot:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    # Development pilot only; this does not establish a full-case time budget.
+    timeout-minutes: 140
+    env:
+      SOURCE_ROOT: ${{ github.workspace }}/source
+      NUGET_PACKAGES: ${{ github.workspace }}/.resource-pilot-nuget
+      ANIMALTOWN_VERSION_BUILD_KIND: branch
+      BUILD_IMAGE: ghcr.io/capz/animaltown-build@sha256:fc02b09f83e0674439842e555d62aad991cfe9fc1dff090a86a8a995fc025b42
+    steps:
+      - name: Validate explicit pilot request
+        id: request
+        uses: actions/github-script@v7
+        env:
+          DISPATCH_SOURCE: ${{ inputs.source-sha }}
+        with:
+          script: |
+            let source;
+            if (context.eventName === 'workflow_dispatch') {
+              source = process.env.DISPATCH_SOURCE;
+            } else {
+              const pr = context.payload.pull_request;
+              if (!pr || pr.head.repo.full_name !== context.repo.owner + '/' + context.repo.repo)
+                throw new Error('Pilot requests must be from this repository');
+              const files = await github.paginate(github.rest.pulls.listFiles, {
+                ...context.repo, pull_number: pr.number, per_page: 100
+              });
+              if (files.length !== 1 || files[0].filename !== 'pilot-request.json' ||
+                  !['added', 'modified'].includes(files[0].status))
+                throw new Error('A pilot request PR must change only pilot-request.json');
+              const response = await github.rest.repos.getContent({
+                ...context.repo, path: 'pilot-request.json', ref: pr.head.sha
+              });
+              const file = response.data;
+              if (Array.isArray(file) || file.type !== 'file' || file.encoding !== 'base64' ||
+                  file.size < 1 || file.size > 1024)
+                throw new Error('Invalid bounded pilot request file');
+              const request = JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'));
+              if (!request || Array.isArray(request) || request.schema !== 1 ||
+                  Object.keys(request).sort().join(',') !== 'schema,source_sha')
+                throw new Error('Unknown pilot request schema');
+              source = request.source_sha;
+            }
+            if (typeof source !== 'string' || !/^[0-9a-f]{40}$/.test(source))
+              throw new Error('Provide one exact lowercase forty-digit source SHA');
+            core.setOutput('source', source);
+      - name: Check out the exact source
+        uses: actions/checkout@v4
+        with:
+          repository: capz/AnimalTown
+          ref: ${{ steps.request.outputs.source }}
+          path: source
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+      - name: Freeze source and current main identity once
+        id: identity
+        working-directory: source
+        shell: pwsh
+        env:
+          EXPECTED_SOURCE: ${{ steps.request.outputs.source }}
+        run: |
+          $ErrorActionPreference='Stop'
+          if((& git rev-parse HEAD).Trim() -cne $env:EXPECTED_SOURCE){throw 'Source checkout identity changed'}
+          & git fetch --no-tags origin main
+          if($LASTEXITCODE){throw 'Could not freeze source main'}
+          $main=(& git rev-parse refs/remotes/origin/main).Trim()
+          if($LASTEXITCODE -or $main -cnotmatch '^[0-9a-f]{40}$'){throw 'Invalid frozen main identity'}
+          $pin=Get-Content validation.lock.json -Raw|ConvertFrom-Json
+          if($pin.schema -ne 1 -or $pin.repository -cne 'capz/AnimalTown.Validation' -or $pin.commit -cnotmatch '^[0-9a-f]{40}$'){throw 'Invalid committed harness pin'}
+          Add-Content $env:GITHUB_ENV "ANIMALTOWN_VERSION_MAIN_REF=$main"
+          Add-Content $env:GITHUB_OUTPUT "main=$main"
+          $selection=[ordered]@{schema=1;kind='development-resource-pilot-selection';source=$env:EXPECTED_SOURCE;main=$main;harness=$pin.commit;run=$env:GITHUB_RUN_ID;attempt=$env:GITHUB_RUN_ATTEMPT;qualified=$false}
+          $selection|ConvertTo-Json|Set-Content (Join-Path $env:GITHUB_WORKSPACE 'pilot-selection.json')
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.404'
+      - name: Restore only the source-committed harness
+        working-directory: source
+        shell: pwsh
+        run: ./tools/restore-validation.ps1
+      - name: Prepare shared package cache
+        shell: bash
+        run: mkdir -p "$NUGET_PACKAGES"
+      - name: Build the online-capable test game without publication
+        timeout-minutes: 45
+        working-directory: source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm --init \
+            --mount "type=bind,src=$SOURCE_ROOT,dst=/workspace" \
+            --mount "type=bind,src=$NUGET_PACKAGES,dst=/root/.nuget/packages" \
+            -w /workspace -e GH_TOKEN -e ANIMALTOWN_VERSION_MAIN_REF \
+            -e ANIMALTOWN_VERSION_BUILD_KIND -e ANIMALTOWN_BUILD_IMAGE="$BUILD_IMAGE" \
+            "$BUILD_IMAGE" pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target game
+          sudo chown -R "$(id -u):$(id -g)" "$NUGET_PACKAGES" "$SOURCE_ROOT/out"
+      - name: Build the existing Dolphin environment unchanged
+        timeout-minutes: 15
+        working-directory: source
+        shell: bash
+        run: timeout --kill-after=30s 15m docker build -t animaltown-dolphin-test -f build/Dockerfile.dolphin build
+      - name: Prepare frozen development context
+        id: prepare
+        working-directory: source
+        shell: bash
+        env:
+          EXPECTED_SOURCE: ${{ steps.request.outputs.source }}
+          EXPECTED_MAIN: ${{ steps.identity.outputs.main }}
+        run: |
+          python3 tools/resource_pilot.py prepare \
+            --source-root "$SOURCE_ROOT" \
+            --harness-root "$SOURCE_ROOT/out/validation/repository" \
+            --expected-source "$EXPECTED_SOURCE" --expected-main "$EXPECTED_MAIN" \
+            --package-cache "$NUGET_PACKAGES" --github-output "$GITHUB_OUTPUT"
+      - name: Validate explicit retained paths
+        id: retained
+        shell: python
+        env:
+          CONTEXT: ${{ steps.prepare.outputs.context }}
+          PUBLIC: ${{ steps.prepare.outputs.public }}
+          FAILURE_PUBLIC: ${{ steps.prepare.outputs.failure_public }}
+        run: |
+          import os
+          from pathlib import Path
+          from uuid import UUID
+          root=Path(os.environ['SOURCE_ROOT']).resolve()
+          context=Path(os.environ['CONTEXT'])
+          pair=context.parent
+          def require(value):
+              if not value: raise ValueError('Pilot retention path is outside its explicit prepared context')
+          require(not context.is_absolute() and pair.parent==Path('out/resource-dolphin'))
+          UUID(pair.name)
+          require(context.name=='context.json')
+          for key,name in (('CONTEXT','context.json'),('PUBLIC','public'),('FAILURE_PUBLIC','failure-public')):
+              path=Path(os.environ[key])
+              require(path==pair/name and (root/path).resolve().is_relative_to(root))
+          require((root/context).is_file() and (root/pair/'failure-public').is_dir())
+      - name: Collect the development pair on the genuine runner
+        id: collect
+        timeout-minutes: 45
+        working-directory: source
+        shell: bash
+        env:
+          PILOT_CONTEXT: ${{ steps.prepare.outputs.context }}
+        run: python3 tools/resource_pilot.py collect --context "$PILOT_CONTEXT"
+      - name: Independently audit and export public pilot evidence
+        id: audit
+        timeout-minutes: 15
+        working-directory: source
+        shell: bash
+        env:
+          PILOT_CONTEXT: ${{ steps.prepare.outputs.context }}
+        run: |
+          docker run --rm --init \
+            --mount "type=bind,src=$SOURCE_ROOT,dst=/work" -w /work \
+            animaltown-dolphin-test python3 tools/resource_pilot.py audit-export --context "$PILOT_CONTEXT"
+      - name: Retain only audited public evidence
+        if: steps.audit.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: development-resource-pilot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: source/${{ steps.prepare.outputs.public }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Retain bounded helper-owned failure context
+        if: always() && steps.retained.outcome == 'success' && steps.audit.outcome != 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: development-resource-pilot-failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: source/${{ steps.prepare.outputs.failure_public }}
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain public selection identity
+        if: always() && steps.identity.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: development-resource-pilot-selection-${{ github.run_id }}-${{ github.run_attempt }}
+          path: pilot-selection.json
+          if-no-files-found: error
+          retention-days: 7
