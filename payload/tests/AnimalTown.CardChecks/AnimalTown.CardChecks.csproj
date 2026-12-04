@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><DefineConstants>$(DefineConstants);ANIMALTOWN_ONLINE_PLAY</DefineConstants></PropertyGroup>
+  <PropertyGroup Condition="Exists('../../game/AnimalTown.GameCube/NpcVisitOrphanCleanup.cs')"><DefineConstants>$(DefineConstants);NPC_FIRST_ONLINE_FENCE</DefineConstants></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
     <Compile Include="../../game/AnimalTown.GameCube/CardSaveStorage.cs" Link="CardSaveStorage.cs" />
@@ -14,6 +15,8 @@
     <Compile Include="../../game/AnimalTown.GameCube/TownSession.NpcVisits.cs" Link="TownSession.NpcVisits.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/OfflineTravelCards.cs" Link="OfflineTravelCards.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/OnlineDeviceLink.cs" Link="OnlineDeviceLink.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/OnlineCredentialCard.cs" Link="OnlineCredentialCard.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/NpcVisitOrphanCleanup.cs" Link="NpcVisitOrphanCleanup.cs" Condition="Exists('../../game/AnimalTown.GameCube/NpcVisitOrphanCleanup.cs')" />
     <Compile Include="../../game/AnimalTown.GameCube/OnlineTravelCard.cs" Link="OnlineTravelCard.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/UserOptionsStorage.cs" Link="UserOptionsStorage.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/DevConfigStorage.cs" Link="DevConfigStorage.cs" />

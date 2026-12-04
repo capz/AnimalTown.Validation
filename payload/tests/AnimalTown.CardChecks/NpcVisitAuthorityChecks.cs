@@ -11,7 +11,7 @@ internal static class NpcVisitAuthorityChecks
     const ulong Home=44123,Host=80155;
     static readonly byte[] Banner=new byte[6144],Icon=new byte[2048];
     static readonly long Noon=JobCalendar.At(2026,6,10,12);
-    sealed record Pair(MemoryCard A,MemoryCard B,GameState Home,GameState Host,TownSession Session,long Now);
+    internal sealed record Pair(MemoryCard A,MemoryCard B,GameState Home,GameState Host,TownSession Session,long Now);
     static long AcceptedDay()
     {
         var draw=typeof(OfflineJobLedger).GetMethod("VisitDraw",BindingFlags.Static|BindingFlags.NonPublic)!;
@@ -19,7 +19,7 @@ internal static class NpcVisitAuthorityChecks
             if((uint)draw.Invoke(null,new object[]{Home,Host,(int)(now/86400)})!%100<15)return now;
         throw new Exception("No deterministic accepted fixture day");
     }
-    static Pair NewPair()
+    internal static Pair NewPair()
     {
         MemoryCard.Slots.Clear();var a=new MemoryCard(4){Capacity=512};var b=new MemoryCard(5){Capacity=512};SaveCards.Initialize();
         long now=AcceptedDay();
@@ -29,13 +29,13 @@ internal static class NpcVisitAuthorityChecks
         ar.Save(home);br.Save(host);home=ar.Load()!;host=br.Load()!;
         return new(a,b,home,host,TownSession.GuardFixture(home),now);
     }
-    static Dictionary<string,byte[]> Bytes(MemoryCard card)
+    internal static Dictionary<string,byte[]> Bytes(MemoryCard card)
     {
         var result=card.Files.ToDictionary(row=>row.Key,row=>(byte[])row.Value.Clone());
         foreach(var row in card.RecordPages)for(int at=0;at<row.Value.Length;at++)result[row.Key+"#"+at]=(byte[])row.Value[at].Clone();
         return result;
     }
-    static bool Same(MemoryCard card,Dictionary<string,byte[]> before)
+    internal static bool Same(MemoryCard card,Dictionary<string,byte[]> before)
     {var after=Bytes(card);return before.Count==after.Count&&before.All(row=>after.TryGetValue(row.Key,out var value)&&value.SequenceEqual(row.Value));}
     static void Unchanged(Pair pair,Action action,Action<bool,string> check,string why)
     {
@@ -118,6 +118,7 @@ internal static class NpcVisitAuthorityChecks
             using(var cards=new OfflineTravelCards(pair.Home,Banner,Icon))
                 check(preview.Home.TownId==Home&&cards.Home.Town.Jobs.TownId==Home&&cards.Destination.Town.Jobs.TownId==Host,
                     "default explicit offline travel preview/constructor keep their original behavior");
+            NpcFirstOnlineChecks.Run(check);
         }
         finally
         {
