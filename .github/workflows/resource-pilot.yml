@@ -17,7 +17,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     # Development pilot only; this does not establish a full-case time budget.
-    timeout-minutes: 120
+    timeout-minutes: 140
     env:
       SOURCE_ROOT: ${{ github.workspace }}/source
       NUGET_PACKAGES: ${{ github.workspace }}/.resource-pilot-nuget

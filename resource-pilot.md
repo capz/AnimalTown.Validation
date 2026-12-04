@@ -37,9 +37,12 @@ is propagated through `ANIMALTOWN_VERSION_MAIN_REF`. Host .NET and the container
 share one explicit NuGet cache, mounted at `/root/.nuget/packages` in the builder.
 The normal existing `build/Dockerfile.dolphin` build command is unchanged.
 
-The job has a 120-minute development-pilot deadline and the collection step has
-a 45-minute guard. These are pilot limits, not qualification of the full case's
-time or memory budgets. Every attempt is retained by the helper. A timeout,
+The job has a 140-minute development-pilot deadline and the collection step has
+a 45-minute guard. The helper stops collection at 43 minutes, leaving two minutes
+for its owned cleanup before the parent step expires; the job also leaves setup
+and artifact-retention headroom around the individual steps. These are pilot
+limits, not qualification of the full case's time or memory budgets. Every
+attempt is retained by the helper. A timeout,
 failed card proof, missing source observation or incomplete video cannot be
 retried away or converted into a passing sample. `GITHUB_ACTIONS` comes from the
 real runner; local invocation is not presented as genuine-CI evidence.
