@@ -573,7 +573,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/Program.cs",
-      "sha256": "ec0ea6172b19df67b91ee5fa1351080452abbbb8a37fdff8cfec130c6066a7a4"
+      "sha256": "b08ef5341d2f1cf0e29c8e88c60e942e9af4920376147d8a88698908130d6004"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
