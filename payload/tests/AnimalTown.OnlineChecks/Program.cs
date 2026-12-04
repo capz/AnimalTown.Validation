@@ -28,6 +28,11 @@ if(args.Length>0&&args[0]=="--people-model-checks")
     if(args.Length!=1)throw new ArgumentException("People model checks require no extra arguments");
     OnlineModerationChecks.Run(Check);Console.WriteLine($"{checks} People model checks passed.");return;
 }
+if(args.Length>0&&args[0]=="--gameplay-settlement")
+{
+    if(args.Length!=2)throw new ArgumentException("Managed gameplay settlement requires one disposable HTTPS backend origin");
+    await GuestGameplaySettlementChecks.Run(args[1],Check);Console.WriteLine($"{checks} managed gameplay settlement checks passed.");return;
+}
 if(args.Length>0&&args[0]=="--gameplay-return-checks")
 {
     if(args.Length!=1)throw new ArgumentException("Gameplay return checks require no extra arguments");
