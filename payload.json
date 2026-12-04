@@ -17,7 +17,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/AnimalTown.CardChecks.csproj",
-      "sha256": "7fd3ea0d4b9f9dc4e4ba402ccbb4a96485b523f8d30d498a6401f64caca0eea1"
+      "sha256": "780762259d9b19ce02b803f4e0cf1560c2d08f7a9afb5c58f802f5549d93898d"
     },
     {
       "path": "tests/AnimalTown.CardChecks/CardFixture.cs",
@@ -36,8 +36,12 @@
       "sha256": "a227a44d824eb6565c408c1cab1ef5d88b837926524f8a3d241dc822eb7a4c92"
     },
     {
+      "path": "tests/AnimalTown.CardChecks/NpcFirstOnlineChecks.cs",
+      "sha256": "d4ff7658c67c97ab7f9edec291a7b8e0fc1b187589401436bdb51ea0236cc361"
+    },
+    {
       "path": "tests/AnimalTown.CardChecks/NpcVisitAuthorityChecks.cs",
-      "sha256": "93780205551d00fd13c2e0d5f60a141158ced95050e3337cbd53c1f82c81355e"
+      "sha256": "4e10a3adcf6b0f60de4bb77b404ea91cf799518b64ced755b8217fb6530dc703"
     },
     {
       "path": "tests/AnimalTown.CardChecks/OnlineHomeRestoreChecks.cs",
@@ -465,7 +469,7 @@
     },
     {
       "path": "tests/AnimalTown.JobSmoke/Program.cs",
-      "sha256": "5cd430109b5b2af1e585db6e297e34850224fffd30c4ab2ad418ea3baf4f3008"
+      "sha256": "ecf1bfee1a576995e540695719e5ce7ba5187e897c81986ab25350ffa3abb3d4"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/AnimalTown.MemoryChecks.csproj",
@@ -672,12 +676,16 @@
       "sha256": "1b29015ce2b255c5cec72c928126cf056f11062f131244b44605c24714612c99"
     },
     {
+      "path": "tests/AnimalTown.ServerChecks/NpcFirstImportChecks.cs",
+      "sha256": "107429670f0f9ba63b107aa17d1914c306bc0c2ee1a7c8e81db9cbe611df7107"
+    },
+    {
       "path": "tests/AnimalTown.ServerChecks/packages.lock.json",
       "sha256": "ef4e85414dee7df0cfe09b21f677c10cebb9dcfcc980040f7fa0040b4e341f04"
     },
     {
       "path": "tests/AnimalTown.ServerChecks/Program.cs",
-      "sha256": "05f77ee6de85251d702faba34b2b49d65c8a349029a0e6b8bcf74697877a186b"
+      "sha256": "728ba5038e5b1e893e7b82b12d621de1a80373deb51e71f56338ee9714be563d"
     },
     {
       "path": "tests/AnimalTown.ServerChecks/TransportMovementChecks.cs",
