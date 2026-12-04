@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -126,14 +127,14 @@ throw 'The publisher reached GitHub before real resource acceptance'
         (self.f.source / 'out/version-context.json').unlink()
         self.assertIn('Freeze version history', self.invoke(('-PublishOnly',)))
 
-    def test_total_deadline_interrupts_real_blocked_preflight_before_github(self):
+    def blocked_preflight(self):
         # A committed fixture module deliberately blocks before its first graph
         # read. The source-owned process deadline must interrupt that actual
         # process, rather than notice an elapsed budget after it finally returns.
         f = self.f
         path = f.harness / 'payload/tools/resource_release.py'
         data = path.read_bytes().replace(b'import argparse',
-            b'import os,pathlib,time; pathlib.Path(os.environ["GUARD_PREFLIGHT_MARKER"]).write_text("entered"); time.sleep(30)\nimport argparse', 1)
+            b'import os,pathlib,time; pathlib.Path(os.environ["GUARD_PREFLIGHT_MARKER"]).write_text(str(os.getpid())); time.sleep(30)\nimport argparse', 1)
         self.assertNotEqual(data, path.read_bytes())
         F.write(path, data)
         manifest = json.loads((f.harness / 'payload.json').read_bytes())
@@ -148,6 +149,10 @@ throw 'The publisher reached GitHub before real resource acceptance'
         F.commit(f.source)
         subprocess.run(['pwsh', '-NoLogo', '-NoProfile', '-File', str(f.harness / 'Install-Validation.ps1'),
                         '-SourceRoot', str(f.source)], capture_output=True, check=True, timeout=30)
+        return f
+
+    def test_total_deadline_interrupts_real_blocked_preflight_before_github(self):
+        f = self.blocked_preflight()
         # PowerShell's native -File array binding is intentionally avoided in
         # actual consumer calls. Use its same array invocation here as well.
         script = self.root / 'deadline.ps1'
@@ -160,9 +165,72 @@ throw 'The publisher reached GitHub before real resource acceptance'
                                  '-Wrapper', str(SOURCE / 'tools/invoke-resource-guard.ps1'), '-Root', str(f.source)],
                                 env=dict(os.environ, GUARD_PREFLIGHT_MARKER=str(marker)), capture_output=True, timeout=25)
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(marker.read_text(), 'entered')
+        self.assertGreater(int(marker.read_text()), 0)
         self.assertLess(time.monotonic() - began, 24)
         self.assertIn(b'Total resource verifier deadline elapsed', result.stderr)
+        self.assertFalse(self.gh_log.exists())
+
+    def test_pipeline_stop_cleans_its_real_owned_preflight_process(self):
+        f = self.blocked_preflight()
+        script = self.root / 'cancel.ps1'
+        F.write(script, b'''param($Wrapper,$Root,$Marker)
+$ErrorActionPreference='Stop'
+$env:GUARD_PREFLIGHT_MARKER=$Marker
+$pipeline=[PowerShell]::Create()
+try{
+    [void]$pipeline.AddCommand($Wrapper).AddParameter('Root',$Root).AddParameter('GuardArguments',@('verify','--maximum-verification-seconds','30'))
+    $running=$pipeline.BeginInvoke()
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    while(!(Test-Path -LiteralPath $Marker) -and $clock.Elapsed.TotalSeconds -lt 12){Start-Sleep -Milliseconds 50}
+    if(!(Test-Path -LiteralPath $Marker)){throw 'Actual owned preflight never started'}
+    $ownedId=[int](Get-Content -LiteralPath $Marker)
+    $stopping=$pipeline.BeginStop($null,$null)
+    if(!$stopping.AsyncWaitHandle.WaitOne(15000)){throw 'Pipeline cancellation failed to finish bounded cleanup'}
+    $pipeline.EndStop($stopping)
+    try{$null=$pipeline.EndInvoke($running)}catch{}
+    $owned=Get-Process -Id $ownedId -ErrorAction SilentlyContinue
+    if($owned -and !$owned.HasExited){
+        $zombie=$IsLinux -and (Get-Content -LiteralPath "/proc/$ownedId/stat" -Raw) -match '^\\d+ \\(.*\\) Z '
+        if(!$zombie){throw 'Owned preflight process survived pipeline cancellation'}
+    }
+}finally{$pipeline.Dispose()}
+''')
+        result = subprocess.run(['pwsh', '-NoLogo', '-NoProfile', '-File', str(script),
+                                 '-Wrapper', str(SOURCE / 'tools/invoke-resource-guard.ps1'), '-Root', str(f.source),
+                                 '-Marker', str(self.root / 'cancel-marker.txt')], capture_output=True, timeout=35)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode(errors='replace'))
+        self.assertFalse(self.gh_log.exists())
+
+    def test_successful_nonqualifying_owned_child_returns_only_its_result(self):
+        # Exercise the actual transport operation across the SAME owned child
+        # boundary. Its preflight emits information output, which must never
+        # become part of the returned path. This is not qualification success.
+        f = self.f
+        image = self.root / 'image.tar'
+        F.write(image, b'Explicit synthetic image transport, not a loaded verifier')
+        bundle = self.root / 'bundle'
+        F.R.export_publication(f.source, f.harness, f.expected['main'], f.inputs, f.receipt,
+                               image, 'sha256:' + '7' * 64, bundle)
+        archive = self.root / 'producer.zip'
+        with zipfile.ZipFile(archive, 'w') as stream:
+            for path in sorted(bundle.rglob('*')):
+                if path.is_file():
+                    stream.write(path, path.relative_to(bundle).as_posix())
+        destination = self.root / 'quarantine'
+        script = self.root / 'child-result.ps1'
+        F.write(script, b'''param($Wrapper,$Root,$Archive,$Digest,$Destination)
+$result=@(& $Wrapper -Root $Root -MaximumSeconds 30 -GuardArguments @('unpack','--archive',$Archive,
+    '--expected-archive-sha256',$Digest,'--bundle-root',$Destination,'--maximum-extracted-bytes','100000000'))
+if($result.Count -ne 1 -or $result[0] -cne $Destination){throw 'Diagnostic output corrupted the child result'}
+[Console]::WriteLine($result[0])
+''')
+        result = subprocess.run(['pwsh', '-NoLogo', '-NoProfile', '-File', str(script),
+                                 '-Wrapper', str(SOURCE / 'tools/invoke-resource-guard.ps1'), '-Root', str(f.source),
+                                 '-Archive', str(archive), '-Digest', F.R.sha(archive), '-Destination', str(destination)],
+                                capture_output=True, timeout=40)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode(errors='replace'))
+        self.assertEqual(result.stdout.decode().strip(), str(destination))
+        self.assertEqual((destination / 'publication-context.json').read_bytes(), (bundle / 'publication-context.json').read_bytes())
         self.assertFalse(self.gh_log.exists())
 
 
