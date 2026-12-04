@@ -391,6 +391,16 @@ class GuestChecks(unittest.TestCase):
         G.original_scenes(video,VideoIndex(video),dict(video_bounds=(0,108)),qualified)
         with self.assertRaises(G.EvidenceError):G.world_packet(packet,0,0)  # Settled proof still needs camera.
 
+    def test_settling_checks_every_intermediate_world_pose_and_movement_window(self):
+        video,_=self.video();entries={sequence:value['decoded'] for (_,sequence,_),value in video['live'].items()}
+        first=dict(sequence=1,world=entries[1]);last=dict(sequence=105,world=entries[105])
+        G.settled_worlds(entries,first,last,dict(x=2.,z=1.35))  # Nonqualifying component.
+        entries[49]['player_x']=2.5
+        with self.assertRaisesRegex(G.EvidenceError,'drifted'):G.settled_worlds(entries,first,last,dict(x=2.,z=1.35))
+        G.movement_window((61,80),dict(video_bounds=(60,100)))
+        for bounds in ((1,20),(59,80),(61,101),(70,70)):
+            with self.subTest(bounds=bounds),self.assertRaises(G.EvidenceError):G.movement_window(bounds,dict(video_bounds=(60,100)))
+
     def test_original_controls_bind_run_ids_order_portals_and_accepted_pose(self):
         identifier=uuid.uuid4().hex;video,_=self.video();index=VideoIndex(video)
         points={'house-visible-owner':dict(room=1,x=.75,z=1.35)}
@@ -478,7 +488,7 @@ class GuestChecks(unittest.TestCase):
                  for key,bounds,generation in (('outdoor-before',(1,20),1),('outdoor-after',(60,100),2))}
         controls={1:dict(request=dict(op='fence'),bounds=(35,40))};run=dict(run_id=identifier,slot='A')
         G.checked_reconnect(G.GuestInputs(self.root),run,row,video,index,controls,[action],windows,text)
-        for mutate in ('old-connection','reservation','missing-fence','stale-sync','no-generation','old-movement','no-movement'):
+        for mutate in ('old-connection','reservation','missing-fence','stale-sync','no-generation','old-movement','no-movement','earlier-window'):
             a,r,w,c=copy.deepcopy((after,row,windows,controls))
             if mutate=='old-connection':a['console']['connection_sha256']=before['console']['connection_sha256']
             elif mutate=='reservation':a['console']['reservation_sha256']='f'*64
@@ -486,6 +496,7 @@ class GuestChecks(unittest.TestCase):
             elif mutate=='stale-sync':r['world_sync_ready']['marker_stream_byte_offset']+=1
             elif mutate=='no-generation':w['outdoor-after']['qualified']['observations']['first_connection_generation']=1
             elif mutate=='old-movement':a['console']['connection_sha256']='f'*64
+            elif mutate=='earlier-window':w['outdoor-after']['video_bounds']=(81,108)
             else:r['movement']['action_indices']=[]
             r['after_status']=self.write('changed-after.json',a)
             with self.subTest(mutate=mutate),self.assertRaises(G.EvidenceError):

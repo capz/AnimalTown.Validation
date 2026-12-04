@@ -71,6 +71,7 @@ public snapshots. The same live membership must observe a new accepted input
 ACK, displacement and original stick action, also present in original source
 world packets. Both managed companions are slots 0/1. Console replay cursor
 remains null/unknown; the companion observer cursor is not a console cursor.
+Initial accepted movement must lie inside the first outdoor original capture.
 
 `return` has exactly `status`, `recording_before`, `recording_after`,
 `marker_start`, `marker_end`. Final status must match `protocol_status` and the
@@ -122,6 +123,8 @@ and every intervening settled world packet requires the current actual camera.
 Each state has `STATE-entry` then `STATE-settled`, with exactly one settle row
 `{entry,exit,min_scene_delta:100}`. The original source scene delta must be at
 least 100; all intervening world packets must preserve room/seat/roster/mask.
+They must also retain the console's paired XY within the ordinary tolerance;
+interior states use the validated common console point.
 This is a fixed source-scene assertion, not a new job/runtime budget.
 
 Outdoor state is `both-visible`, remote mask 3. House and shop states are fixed:
@@ -151,6 +154,8 @@ Reconnect additionally has exactly `before_status`, `after_status`,
 epoch, a new actual connection, bound fence ACK, ordered fresh WSS/world sync,
 distinct before/after source connection generations, both actual remote draws
 and new accepted movement are required. No replay cursor continuity is inferred.
+Post-reconnect movement must lie inside the later outdoor capture with the new
+actual source connection generation, rather than borrowing earlier footage.
 
 ## Preparation and strict command
 

@@ -439,6 +439,19 @@ def camera_coverage(obs, label):
         require(obs.get('complete_camera_coverage') is True, 'Guest camera coverage is incomplete')
 
 
+def settled_worlds(entries, first, last, goal):
+    for sequence, packet in entries.items():
+        if first['sequence'] <= sequence <= last['sequence'] and packet['kind'] == 'world':
+            world_packet(packet, first['world']['room'], first['world']['remote_draw_mask'])
+            require(all(abs(packet['player_'+axis]-goal[axis]) <= TOLERANCE for axis in ('x', 'z')),
+                    'Console drifted from its paired state during original settling scenes')
+
+
+def movement_window(bounds, window):
+    require(window['video_bounds'][0] <= bounds[0] < bounds[1] <= window['video_bounds'][1],
+            'Accepted guest movement lies outside its owning original capture window')
+
+
 def observation(inputs, run, row, video, index, window, controls, identifier, slot, room, mask, peer_controls=False):
     fields = {'name', 'world', 'camera_eye', 'camera_target', 'camera_evidence', 'recording_before',
               'recording_after', 'screenshot', 'status', 'control_ids'}
@@ -553,9 +566,9 @@ def checked_capture(inputs, run, row, video, index, text, controls, overlap, exp
         require(first['sequence'] > previous and last['sequence']-first['sequence'] >= SETTLE_SCENES and
                 first['bounds'][1] <= last['bounds'][0], 'Room state was not settled in original source scene order')
         previous = last['sequence']
-        for sequence, packet in entries.items():
-            if first['sequence'] <= sequence <= last['sequence'] and packet['kind'] == 'world':
-                world_packet(packet, first['world']['room'], first['world']['remote_draw_mask'])
+        goal = overlap['console'] if first['world']['room'] else {
+            axis: first['world']['player_'+axis] for axis in ('x', 'z')}
+        settled_worlds(entries, first, last, goal)
     window.update(label=label, observations=checked, entries=entries)
     return window
 
@@ -666,7 +679,8 @@ def checked_reconnect(inputs, run, row, video, index, controls, action_rows, win
     require(first['video_bounds'][1] <= bounds[0] < bounds[1] <= last['video_bounds'][0] and
             first['qualified']['observations']['first_connection_generation'] < last['qualified']['observations']['first_connection_generation'],
             'Reconnect scene windows do not bracket a fresh owning console connection')
-    moved_before, moved_after, _ = movement(inputs, run, row['movement'], video, index, action_rows)
+    moved_before, moved_after, movement_bounds = movement(inputs, run, row['movement'], video, index, action_rows)
+    movement_window(movement_bounds, last)
     require(moved_before['connection_sha256'] == moved_after['connection_sha256'] == after['connection_sha256'],
             'Post-reconnect movement belongs to the retired connection')
 
@@ -742,7 +756,8 @@ def verify_run(outer, row, build, expected, manifest, recording_origins):
     ordered = list(windows.values())
     require(all(a['video_bounds'][1] <= b['video_bounds'][0] for a, b in zip(ordered, ordered[1:])),
             'Guest original capture windows overlap or were reordered')
-    movement(inputs, run, run['movement'], video, index, action_rows)
+    _, _, initial_movement = movement(inputs, run, run['movement'], video, index, action_rows)
+    movement_window(initial_movement, ordered[0])
     if run['mode'] == 'guest-reconnect':
         checked_reconnect(inputs, run, run['reconnect'], video, index, controls, action_rows, windows, text)
     else:
