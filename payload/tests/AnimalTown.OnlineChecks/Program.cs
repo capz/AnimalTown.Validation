@@ -23,6 +23,11 @@ if(args.Length>0&&args[0]=="--http-rate-limit"){await RateLimitChecks.Run(args[1
 
 int checks = 0;
 void Check(bool condition, string reason) { checks++; if (!condition) throw new Exception(reason); }
+if(args.Length>0&&args[0]=="--people-model-checks")
+{
+    if(args.Length!=1)throw new ArgumentException("People model checks require no extra arguments");
+    OnlineModerationChecks.Run(Check);Console.WriteLine($"{checks} People model checks passed.");return;
+}
 if(args.Length>0&&args[0]=="--chat-identity-checks")
 {
     if(args.Length!=1)throw new ArgumentException("Chat identity checks require no extra arguments");
@@ -42,6 +47,7 @@ ResourceTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--resource-target-checks"){Console.WriteLine($"{checks} resource target input/control checks passed.");return;}
 GuestTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--guest-target-checks"){Console.WriteLine($"{checks} guest target fixture/oracle checks passed.");return;}
+OnlineModerationChecks.Run(Check);
 PairingFailureChecks.Run(Check);
 Check(OnlineWebSocketUpgrade.AcceptKey("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "RFC 6455 published handshake vector");
 var random = new Mask();
