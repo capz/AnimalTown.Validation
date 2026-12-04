@@ -57,7 +57,11 @@ static partial class HostedVisitChecks
             }
             return result;
         }
-        if(guest.Position.Room==TownShop.Room)check((await guest.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"Job participant leaves the shop normally");
+        if(guest.Position.Room==TownShop.Room)
+        {
+            check((await guest.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"Job participant leaves the shop normally");
+            await guest.WaitForRoom(0);
+        }
         await guest.Snapshot();
         foreach(var template in new[]{JobTemplate.DeliveryClothing,JobTemplate.DeliveryProperty,JobTemplate.RetrievalBorrowed})
         {

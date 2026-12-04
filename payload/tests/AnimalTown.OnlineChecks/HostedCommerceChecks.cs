@@ -7,8 +7,10 @@ static partial class HostedVisitChecks
     {
         await guest.WalkToPoint(32.5f,28.5f);
         check((await guest.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"Guest walks to the real shop portal before shopping");
+        await guest.WaitForRoom(TownShop.Room);
         await other.WalkToPoint(32.5f,28.5f);
         check((await other.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"The second guest independently enters the shared shop");
+        await other.WaitForRoom(TownShop.Room);
         async Task<Reply> Shop(Client actor,OnlineCommand operation)
         {
             Reply result=default;
@@ -53,6 +55,7 @@ static partial class HostedVisitChecks
             "A raced purchase debits and credits exactly one price to the correct private economies");
         check(host.State.World!.Town.Shop.SaleItems[0]==0,"The sold item is absent from the shared display");
         check((await other.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"Guest exits the shop using its real portal");
+        await other.WaitForRoom(0);
         await other.WalkToPoint(17.5f,25.5f);await other.Snapshot();
         var occupied=await other.Command(new(){Kind=OnlineCommandKind.Place,Revision=other.State.InventoryRevision,B=3,C=other.Position.X/65536,D=other.Position.Z/65536});
         check(occupied.Status==409&&occupied.Error=="placement-occupied-by-player","Furniture cannot be placed underneath a live human");

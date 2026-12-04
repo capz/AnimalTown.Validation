@@ -28,6 +28,7 @@ static partial class HostedVisitChecks
         check(forged.Status==409,"Guessed room IDs do not teleport a guest to a shop");
         var entered=await host.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7});
         check(entered.Status==200,"A nearby human enters the authoritative shop room");
+        await host.WaitForRoom(TownShop.Room);
         var message=new OnlineCommand{Kind=OnlineCommandKind.Chat,Text="hello from outdoors"};
         var sent=await guest.Command(message);var resent=await guest.Command(message);
         check(sent.Status==200&&resent.Status==200&&sent.Revision==resent.Revision,"Chat commit-before-reply retry has one event identity");
@@ -182,6 +183,17 @@ static partial class HostedVisitChecks
                 if(header.Type is OnlineFrameType.ReliableEvent or OnlineFrameType.SnapshotPage or OnlineFrameType.BulkPage)
                     if(!State.Apply(header,bytes,12,header.PayloadLength))throw new Exception("Hosted projection parser rejected a server frame");
                 return;
+            }
+        }
+        // Reliable portal acceptance precedes the following actor-position
+        // frame. Navigation must use the committed room actually received.
+        public async Task WaitForRoom(int expected)
+        {
+            long deadline=Environment.TickCount64+8000;
+            while(Position.Room!=expected)
+            {
+                if(Environment.TickCount64>=deadline)throw new Exception("The accepted portal did not publish its committed room pose");
+                await Receive();
             }
         }
         public async Task WalkToResident(int npc)
