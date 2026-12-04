@@ -3,6 +3,9 @@ using Dolphin.Storage;
 
 int checks=0;
 void Check(bool pass,string why){checks++;if(!pass)throw new Exception(why);}
+if(args.Length==1&&args[0]=="--npc-online-authority-checks"){
+    NpcVisitAuthorityChecks.Run(Check);Console.WriteLine(checks+" NPC visit online-authority checks passed; host fixtures, not target qualification.");return;
+}
 Check(CardSaveError.Describe("mount",2,-3,0,"Memory card unavailable.").Contains("CARD -3\nNo memory card detected"),"a stale transaction marker cannot hide the driver's no-card result");
 Check(CardSaveError.Describe("mount",2,-2,0,"").Contains("did not identify a memory card"),"raw wrong-device -2 differs from the old positive stage 2");
 Check(CardSaveError.Describe("mount",2,-6,0,"").Contains("directory could not be verified. Data kept."),"broken directory is reported without prompting a format");
@@ -231,27 +234,12 @@ travelAwayRepository.Save(travelAway);
 SaveCards.Initialize();
 var visitingSession=TownSession.Load();
 int hostWrites=travelHomeCard.Writes,visitorWrites=travelAwayCard.Writes;
-visitingSession.RefreshVisitors();
+visitingSession.RefreshVisitors(checkpointTime);
 Check(visitingSession.State.Town.Jobs.TownId==123456&&
-    visitingSession.State.NpcVisitor(5)?.Identity==travelAway.Town.Jobs.Npc(0)&&visitingSession.State.NpcVisitor(5)?.Name=="Juniper"&&
-    visitingSession.State.NpcVisitor(6)?.Identity==travelAway.Town.Jobs.Npc(1)&&visitingSession.State.NpcVisitor(6)?.Name=="Marigold"&&
-    visitingSession.State.NpcSpecies(6)==travelAway.ResidentSpecies(1),
-    "two NPC residents from Slot B visit the selected Slot A town using their saved identities and appearance");
-Check(visitingSession.State.Name==travelHome.Name&&visitingSession.State.NpcVisitor(5)?.Name!=travelAway.Profiles[0].Name&&
-    visitingSession.State.NpcVisitor(6)?.Name!=travelAway.Profiles[1].Name,
-    "loading NPC visitors keeps the local player controlled and leaves foreign player profiles off the autonomous roster");
+    visitingSession.State.Name==travelHome.Name&&!visitingSession.State.NpcPresent(5)&&!visitingSession.State.NpcPresent(6),
+    "inserting a distinct roster offers a travel opportunity without synthesizing visitors");
 Check(SaveCards.Device==4&&travelHomeCard.Writes==hostWrites&&travelAwayCard.Writes==visitorWrites,
     "loading visitors leaves both cards and the selected slot untouched");
-MemoryCard.Slots.Remove(5);
-visitingSession.RefreshVisitors();
-Check(!visitingSession.State.NpcPresent(5)&&!visitingSession.State.NpcPresent(6),"missing source card leaves both visitor slots empty");
-var interruptedVisitorCard=new MemoryCard(5);
-Check(interruptedVisitorCard.CreateRecords("AnimalTown",32,1234,new byte[16384])==0,"interrupted source archive fixture");
-int interruptedWrites=interruptedVisitorCard.Writes;
-visitingSession.RefreshVisitors();
-Check(interruptedVisitorCard.Writes==interruptedWrites&&!visitingSession.State.NpcPresent(5)&&!visitingSession.State.NpcPresent(6),
-    "visitor loading never initializes an interrupted source archive");
-MemoryCard.Slots[5]=travelAwayCard;
 bool travelSwapRefused=false;
 int awayWrites=travelAwayCard.Writes;
 try{CardSaveStorage.SaveTravelCheckpoint(travelAwayRepository,travelHome);}
@@ -264,6 +252,32 @@ var checkpointRepository=new SaveRepository(new CardSaveStorage(travelHomeCard,b
 CardSaveStorage.SaveTravelCheckpoint(checkpointRepository,travelHome);
 var travelReloaded=checkpointRepository.Load()!;
 Check(travelReloaded.Town.Jobs.Watermark==checkpointTime+1&&travelReloaded.Wallet==travelHome.Wallet&&travelHomeCard.Files.Count==1,"trip saves changed progress without migrating profiles or settings");
+travelHomeCard.Capacity=80;
+travelReloaded.Tutorial=7;travelAway.Tutorial=7;travelAway.Profiles[1].Tutorial=7;
+checkpointRepository.Save(travelReloaded);travelAwayRepository.Save(travelAway);
+long visitAt=checkpointTime+60;
+for(int day=0;day<40;day++,visitAt+=86400){
+    travelReloaded=new AnimalTown.Jobs.OfflineTownTravel(checkpointRepository,travelAwayRepository).ReconcileNpcVisits(123456,visitAt);
+    if(travelReloaded.Town.Jobs.IncomingVisit(123457)!=null)break;
+}
+var scheduled=travelReloaded.Town.Jobs.IncomingVisit(123457)??throw new Exception("The fixture needs an autonomous arrival");
+visitingSession=TownSession.Load();
+hostWrites=travelHomeCard.Writes;visitorWrites=travelAwayCard.Writes;
+MemoryCard.Slots.Remove(5);
+visitingSession.RefreshVisitors(visitAt);
+Check(visitingSession.State.NpcVisitor(5)?.Identity==scheduled.Guest.Identity&&
+    visitingSession.State.NpcVisitor(5)?.Name==travelAway.Town.Residents[scheduled.Guest.Slot].Name&&
+    visitingSession.State.NpcSpecies(5)==travelAway.ResidentSpecies(scheduled.Guest.Slot)&&!visitingSession.State.NpcPresent(6),
+    "one committed NPC visit keeps its identity and appearance when the source card is absent");
+Check(travelHomeCard.Writes==hostWrites&&travelAwayCard.Writes==visitorWrites&&visitingSession.State.Name==travelHome.Name,
+    "loading a committed visit performs no writes and keeps the local player in control");
+var interruptedVisitorCard=new MemoryCard(5);
+Check(interruptedVisitorCard.CreateRecords("AnimalTown",32,1234,new byte[16384])==0,"interrupted source archive fixture");
+int interruptedWrites=interruptedVisitorCard.Writes;
+visitingSession.RefreshVisitors(scheduled.ReturnAt);
+Check(interruptedVisitorCard.Writes==interruptedWrites&&!visitingSession.State.NpcPresent(5),
+    "scheduled expiry neither needs the source card nor writes to its replacement");
+MemoryCard.Slots[5]=travelAwayCard;
 VideoOptionsChecks.Run(Check);
 EdgeSmoothingStorageChecks.Run(Check);
 CardSelectionChecks.Run(Check);
@@ -381,6 +395,7 @@ Console.WriteLine("Dynamic growth: "+growthWrites+" physical block writes, each 
 card=growthBase;MemoryCard.Slots[4]=card;var streamRecords=new TownCardRecords(new NativeCardBlocks(4,false,banner,icon,card.RecordPages.Single().Key,card.RecordPages.Single().Value.Length),true);var large=streamRecords.Read("larger");
 Check(streamRecords.Matches("larger",large,-1,large.Length,0,false),"streamed readback accepts the complete saved record");large[100]=1;
 Check(!streamRecords.Matches("larger",large,-1,large.Length,0,false),"streamed readback detects a payload mismatch beyond its header");
+NpcVisitAuthorityChecks.Run(Check);
 Console.WriteLine(checks+" card adapter checks passed: consolidated save/reload, no-op save, capacity, migration interruption/retry, independent records and deletion; host model, not hardware.");
 sealed class PrefixMeter(CardSaveStorage inner) : ISaveStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage
 {
