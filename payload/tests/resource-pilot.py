@@ -139,7 +139,7 @@ class PilotChecks(unittest.TestCase):
         for key in P.BUILD_KEYS:
             path = pair / 'build-inputs' / key / ('candidate.nkit.iso' if key == 'iso' else key + '.json')
             ref = write(path, b'Explicit original ' + key.encode())
-            context['build'][key] = str(path.relative_to(pair))
+            context['build'][key] = path.relative_to(pair).as_posix()
             context['build_sha256'][key] = ref['sha256']
         record = {'file': 'AT-Town0', 'bytes': 3, 'sha256': hashlib.sha256(b'ABC').hexdigest()}
         fixture = {'records': [record], 'companions': [{'role': 'companion-1', 'records': [record]}, {'role': 'companion-2', 'records': [record]}]}
@@ -193,6 +193,8 @@ class PilotChecks(unittest.TestCase):
 
     def test_private_or_unhandled_explicit_reference_cannot_enter_export(self):
         context, pair = self.graph_fixture()
+        with self.assertRaisesRegex(P.PilotError, 'Malformed explicit'):
+            P.relative_file(pair, 'build-inputs\\iso\\candidate.nkit.iso')
         report_path = pair / 'baseline/resource-run.json'
         report = json.loads(report_path.read_bytes())
         private = pair / 'fixture/online/card/AT-Credential0'

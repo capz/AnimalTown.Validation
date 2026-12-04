@@ -1001,7 +1001,7 @@
     },
     {
       "path": "tests/resource-pilot.py",
-      "sha256": "f076209577cb55e1355c5124d0e946e89f51727dc73945b54be04d9c64920d68"
+      "sha256": "d6ad9c5682af28a9f616b5a4ff478ddfcfa0c78dd9f6590cfdb9c258c1d89e03"
     },
     {
       "path": "tests/resource-provenance.py",
