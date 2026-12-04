@@ -3,6 +3,9 @@ using Dolphin.Storage;
 
 int checks=0;
 void Check(bool pass,string why){checks++;if(!pass)throw new Exception(why);}
+if(args.Length==1&&args[0]=="--npc-online-authority-checks"){
+    NpcVisitAuthorityChecks.Run(Check);Console.WriteLine(checks+" NPC visit online-authority checks passed; host fixtures, not target qualification.");return;
+}
 Check(CardSaveError.Describe("mount",2,-3,0,"Memory card unavailable.").Contains("CARD -3\nNo memory card detected"),"a stale transaction marker cannot hide the driver's no-card result");
 Check(CardSaveError.Describe("mount",2,-2,0,"").Contains("did not identify a memory card"),"raw wrong-device -2 differs from the old positive stage 2");
 Check(CardSaveError.Describe("mount",2,-6,0,"").Contains("directory could not be verified. Data kept."),"broken directory is reported without prompting a format");
@@ -392,6 +395,7 @@ Console.WriteLine("Dynamic growth: "+growthWrites+" physical block writes, each 
 card=growthBase;MemoryCard.Slots[4]=card;var streamRecords=new TownCardRecords(new NativeCardBlocks(4,false,banner,icon,card.RecordPages.Single().Key,card.RecordPages.Single().Value.Length),true);var large=streamRecords.Read("larger");
 Check(streamRecords.Matches("larger",large,-1,large.Length,0,false),"streamed readback accepts the complete saved record");large[100]=1;
 Check(!streamRecords.Matches("larger",large,-1,large.Length,0,false),"streamed readback detects a payload mismatch beyond its header");
+NpcVisitAuthorityChecks.Run(Check);
 Console.WriteLine(checks+" card adapter checks passed: consolidated save/reload, no-op save, capacity, migration interruption/retry, independent records and deletion; host model, not hardware.");
 sealed class PrefixMeter(CardSaveStorage inner) : ISaveStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage
 {
