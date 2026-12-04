@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -73,6 +74,30 @@ class BundleChecks(unittest.TestCase):
         with zipfile.ZipFile(self.archive) as z:
             for name,data in self.runtime.items():self.assertEqual(z.read(bundle.APP+name),data)
             self.assertNotIn('release/manifest.json',json.loads(z.read(bundle.APP+'depot-package.json'))['Files'])
+
+    def test_fixed_guest_previews_fit_actual_existing_online_bundle_policy(self):
+        # Actual owning source bundle code accepts originals as supplementary
+        # files. Synthetic preview images/AVI cannot qualify a target.
+        sys.path.insert(0,str(ROOT/'tools'))
+        import resource_release as resource
+        import guest_cases as guest
+        spec=importlib.util.spec_from_file_location('guest_bundle_fixture',ROOT/'tests/guest-cases.py')
+        fixtures=importlib.util.module_from_spec(spec);spec.loader.exec_module(fixtures)
+        inputs=self.root/'inputs';inputs.mkdir();fixture=fixtures.GuestEvidenceFixture(inputs);fixture.add_preview_records()
+        prepared=guest.prepare_guest_summary(fixture.catalog,inputs,fixture.expected)
+        plan=resource.guest_preview_plan(dict(spec=fixture.catalog,inputs=prepared['inputs']))
+        target=self.reports/'scenarios/online'
+        resource.public_preview_preflight(plan,target,set(prepared['inputs'].snapshots))
+        resource.write_public_previews(plan,target)
+        before=dict(self.runtime);self.attached();app,reports=self.verify()
+        self.assertEqual(len(plan),50)
+        self.assertTrue(all(bundle.allowed('scenarios/online/'+name) for name in plan))
+        self.assertEqual(bundle.MAX_FILES,4096);self.assertEqual(bundle.MAX_BYTES,2*1024**3)
+        with zipfile.ZipFile(self.archive) as archive:
+            for name,(original,_) in plan.items():
+                self.assertEqual(archive.read('release/scenarios/online/'+name),original.read_bytes())
+            for name,data in before.items():self.assertEqual(archive.read(bundle.APP+name),data)
+        self.assertFalse(guest.verify_guest_cases(fixture.catalog,inputs,fixture.expected)['qualification_provenance_verified'])
 
     def test_append_keeps_prior_scenarios_and_is_idempotent(self):
         self.attached();evidence=self.root/'evidence';evidence.mkdir();(evidence/'frame.png').write_bytes(b'image')

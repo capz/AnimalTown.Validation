@@ -22,7 +22,7 @@ jobs:
         run: ./ci/installer-checks.ps1
       - name: Check online qualification report stages and failed verification
         shell: pwsh
-        run: python -B payload/tests/online-play-report.py && python -B payload/tests/guest-cases.py
+        run: python -B payload/tests/online-play-report.py
       - name: Check frozen resource evidence and conservative percentile bounds
         shell: pwsh
         run: python -B payload/tests/profile-qualification.py
@@ -47,3 +47,6 @@ jobs:
       - name: Check final-package ownership and closed publication transport
         shell: pwsh
         run: python -B payload/tests/resource-release.py
+      - name: Check original guest evidence and incomplete six-case graphs
+        shell: pwsh
+        run: python -B payload/tests/guest-cases.py

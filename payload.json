@@ -813,7 +813,11 @@
     },
     {
       "path": "tests/guest-cases.py",
-      "sha256": "ce43c93bbe9f98ff1932a5babfe5f865c0289cbfb0939b4d7fa84134f08e1c99"
+      "sha256": "2e9c9b47cfe4380a657602b2e9d9311916cf9eed743800f5064f7e6c3a5d18b8"
+    },
+    {
+      "path": "tests/guest-preview.py",
+      "sha256": "24891ec39fd9b8f6383ed90bab64d9d14e42909c6d6328339fb1064ff5024107"
     },
     {
       "path": "tests/JobMaximumFixture.cs",
@@ -1005,7 +1009,7 @@
     },
     {
       "path": "tests/release-bundle.py",
-      "sha256": "0bedb0302af95cae0c8744d2c85685bd283acdd7e07ab5b1e8565d4816d7ea63"
+      "sha256": "f4cecd449355f4fb288335e81d27711273ddb4b0d2df09f19c735e6fd346de89"
     },
     {
       "path": "tests/release-publish.ps1",
@@ -1037,11 +1041,11 @@
     },
     {
       "path": "tests/resource-release-publish.py",
-      "sha256": "9a32397e41e84c9614fd4501bdd84ac69e3bb7e889a38e9b8b4150ca2fc1e6c8"
+      "sha256": "e79e779552e11afafce736cd0e86c1a08d1373a42b4c855a8dff66cc97c0b3e6"
     },
     {
       "path": "tests/resource-release.py",
-      "sha256": "d38e563a33d98a32ce47598707b9ec677d4c1cd5ab12ff0bcc57b942ab0ee7bd"
+      "sha256": "18050cec9d23323f88981a74a430cee51505ca9e8b4164e184aaff6e5ac7c7fe"
     },
     {
       "path": "tests/resource-session-graph.py",
@@ -1169,7 +1173,7 @@
     },
     {
       "path": "tools/resource_release.py",
-      "sha256": "46121f64fdadd4af1b458b40fb9418c2d42a029479d09f46e04f892bbbd1bf03"
+      "sha256": "80c2ae0bf0aa31bd3ac4c4db437733792aed584b0a986bf4866a579f2b300fff"
     },
     {
       "path": "tools/resource_sessions.py",
