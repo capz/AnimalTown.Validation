@@ -8,11 +8,13 @@
 #include "native-shadow-combiner.inc"
 #include "native-shadow-cloud-reuse.inc"
 static SuState *s;
+static uint8_t test_clouds[SU_CLOUD_BYTES];
+static uint8_t test_cloud_coverage[SU_TERRAIN_BYTES];
 static const float rect[]={0,0,8,0,8,8,0,0,8,8,0,8};
 static const float bounds[]={1,1,7,7};
 static int assertions;
 #define CHECK(x) do{assert(x);assertions++;}while(0)
-static void reset(void){su_init(s);memset(s->shapes,255,sizeof(s->shapes));su_begin(s,0,1,0);}
+static void reset(void){su_init(s);s->clouds=test_clouds;s->coverage=test_cloud_coverage;memset(s->coverage,0,SU_TERRAIN_BYTES);memset(s->shapes,255,sizeof(s->shapes));su_begin(s,0,1,0);}
 static void caster(int i,int profile,const float *uv,int n,const float *b){su_mesh(s,i,n,profile,uv,b);su_active(s,i,1,4,4);}
 static void next(void){su_begin(s,0,1,0);}
 static int pixel(float x,float z){int p=su_find(s,(int)floorf(x/8),(int)floorf(z/8));CHECK(p>=0);int a=(int)((x-s->page[p].x*8)*SU_INNER/8+1),b=(int)((z-s->page[p].z*8)*SU_INNER/8+1);return su_shadow(s->pixels[p*SU_BYTES+su_offset(a,b)]);}
@@ -54,6 +56,7 @@ static void light_equivalence_checks(void){
     reset();
     SuState *reference=aligned_alloc(32,su_storage_bytes());CHECK(reference!=NULL);
     su_init(reference);
+    uint8_t reference_clouds[SU_CLOUD_BYTES],reference_coverage[SU_TERRAIN_BYTES];reference->clouds=reference_clouds;reference->coverage=reference_coverage;
     uint32_t seed=0xcafe114u;
     for(int i=0;i<SU_TERRAIN_BYTES;i++)s->terrain[i]=reference->terrain[i]=(uint8_t)(light_random(&seed)*256);
     for(int i=0;i<SU_CLOUD_BYTES;i++)s->clouds[i]=reference->clouds[i]=(uint8_t)(light_random(&seed)*256);
@@ -111,7 +114,7 @@ static void static_base_equivalence_checks(void){
     for(int z=0;z<16;z++)for(int x=0;x<16;x++)s->terrain[su_terrain_offset(x,z)]=(x+3*z)&3;
     su_terrain_publish(s);
     su_lights(s,lights,1);
-    memset(s->clouds,128,sizeof(s->clouds));s->cloud_ready=1;
+    memset(s->clouds,128,SU_CLOUD_BYTES);s->cloud_ready=1;
     su_cloud_style(s,32,255,33,0);
     su_cloud_motion(s,.25f,0);
     su_prepare(s,SU_PAGES);
@@ -253,7 +256,7 @@ static void seasonal_cloud_checks(void){
     su_begin(s,16,1,4);caster(32,4,rect,6,bounds);su_prepare(s,SU_PAGES);CHECK(pixel(4,4)==SU_OPACITY&&pixel(1,1)==0);
 }
 static void night_cloud_checks(void){
-    reset();s->cloud_ready=1;memset(s->clouds,255,sizeof s->clouds);
+    reset();s->cloud_ready=1;memset(s->clouds,255,SU_CLOUD_BYTES);
     for(int i=0;i<SU_TERRAIN_BYTES;i++)s->terrain[i]=su_pack(33,0);
     su_terrain_publish(s);float light[]={4,4,3,255};su_lights(s,light,1);
     caster(32,4,rect,6,bounds);su_prepare(s,SU_PAGES);
@@ -461,6 +464,6 @@ int main(int argc,char **argv){
     cloud_checks();
     seasonal_cloud_checks();
     night_cloud_checks();
-    printf("Shadow storage: %zu bytes total; %d-byte pages, two %d-byte terrain fields\n",su_storage_bytes(),SU_BYTES,SU_TERRAIN_BYTES);
+    printf("Shadow storage: %zu base bytes; %d-byte pages, one %d-byte static field plus a separately owned cloud field\n",su_storage_bytes(),SU_BYTES,SU_TERRAIN_BYTES);
     free(s);printf("Shadow union: %d checks; max overlap, soft edges, trails, clipping, seams, rooms and %d-page bound passed\n",assertions,SU_PAGES);return 0;
 }

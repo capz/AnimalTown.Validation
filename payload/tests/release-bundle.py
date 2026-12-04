@@ -93,6 +93,21 @@ class BundleChecks(unittest.TestCase):
         before=self.archive.read_bytes();bundle.attach(self.archive,evidence)
         self.assertEqual(self.archive.read_bytes(),before)
 
+    def test_winter_memory_captures_roundtrip_without_broadening_payload(self):
+        files={'winter-memory.json':b'{"passed":true}','winter-memory-build.json':b'{"schema":1}'}
+        files.update({f'winter-clouds-{state}-{cycle}.png':b'capture' for state in ('on','off','restored') for cycle in range(3)})
+        evidence=self.root/'winter';evidence.mkdir()
+        for name,data in files.items():(evidence/name).write_bytes(data)
+        bundle.attach(self.archive,evidence,'winter-memory')
+        _,reports=self.verify()
+        self.assertEqual(set(reports['files']),{'scenarios/winter-memory/'+name for name in files})
+        extracted=self.root/'extracted';bundle.extract(self.archive,extracted)
+        for name,data in files.items():self.assertEqual((extracted/'scenarios/winter-memory'/name).read_bytes(),data)
+        with zipfile.ZipFile(self.archive) as archive:
+            for name,data in self.runtime.items():self.assertEqual(archive.read(bundle.APP+name),data)
+        for name in ('source.cs','frame.png','winter-memory.log','winter-clouds-off-3.png','../winter-memory.json'):
+            self.assertFalse(bundle.allowed('scenarios/winter-memory/'+name))
+
     def test_daylight_roundtrip_keeps_all_phases_and_runtime(self):
         files={'daylight-build.json':b'{"schema":1}'}
         for phase in ('noon','dawn','dusk','night'):

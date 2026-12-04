@@ -33,6 +33,8 @@ static void cloud_reuse_scalar_prepare(SuState *s){
 }
 
 static SuState *cloud_reuse_state,*cloud_reuse_reference;
+static uint8_t cloud_reuse_masks[2][SU_CLOUD_BYTES];
+static uint8_t cloud_reuse_fields[2][SU_TERRAIN_BYTES];
 static unsigned long cloud_reuse_assertions,cloud_reuse_mask_comparisons;
 #define CLOUD_REUSE_CHECK(x) do{assert(x);cloud_reuse_assertions++;}while(0)
 static uint32_t cloud_reuse_random_state=0x1472caf3u;
@@ -41,6 +43,8 @@ static const float cloud_reuse_periods[]={32,32,32,64},cloud_reuse_edges[]={255,
 
 static void cloud_reuse_reset(void){
     su_init(cloud_reuse_state);su_init(cloud_reuse_reference);
+    cloud_reuse_state->clouds=cloud_reuse_masks[0];cloud_reuse_reference->clouds=cloud_reuse_masks[1];
+    cloud_reuse_state->coverage=cloud_reuse_fields[0];cloud_reuse_reference->coverage=cloud_reuse_fields[1];
     for(int i=0;i<SU_CLOUD_BYTES;i++)cloud_reuse_state->clouds[i]=cloud_reuse_reference->clouds[i]=(uint8_t)(cloud_reuse_random_word()>>24);
     /* Every shadow/light-nibble pairing, distributed independently from the
      * source-cloud repeat; padding is deliberately nonzero too. */

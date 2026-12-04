@@ -2040,6 +2040,55 @@ def cliff_minimap():
 def save_menu():
     press('START');press('A')
 
+def winter_cloud_memory():
+    import re
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'docs/performance'))
+    from avi_guest_clock import AviGuestClock
+    clock=AviGuestClock(user/'Dump/Frames',track_presentations=True)
+    def tap(button):press_presented(button,clock)
+    set_debug_visibility(True)
+    samples=[]
+    def menu():
+        tap('START');tap('R')
+        row=testing_menu_row('CloudsOption');count=testing_menu_count()
+        for _ in range(min(row,count-row)):tap('D_DOWN' if row<=count//2 else 'D_UP')
+    def sample(enabled,name):
+        offset=len(runtime_log_text());tap('D_RIGHT' if enabled else 'D_LEFT')
+        deadline=time.monotonic()+120
+        pattern=r'ANIMALTOWN CLOUDS enabled (\d+) cloud_bytes (\d+) before_free (-?\d+) after_free (-?\d+) libc_free (\d+) arena_free (\d+) failures (\d+) winter (\d+) minimum_free (-?\d+) samples (\d+) pressure (\d+)'
+        while time.monotonic()<deadline:
+            check_runtime_failure();match=re.search(pattern,runtime_log_text()[offset:])
+            if match:break
+            if p.poll() is not None:raise AssertionError('Winter memory run exited')
+            time.sleep(.2)
+        else:raise AssertionError('Cloud toggle was not acknowledged')
+        fields=('enabled','cloud_bytes','before_free','after_free','libc_free','arena_free','failures','winter','minimum_free','samples','pressure')
+        row=dict(zip(fields,map(int,match.groups())));row['stage']=name
+        if row['enabled']!=int(enabled) or row['cloud_bytes']!=(36864 if enabled else 0) or not row['winter']:
+            raise AssertionError('Cloud resource state or winter setup mismatch')
+        if row['after_free']!=row['libc_free']+row['arena_free']:raise AssertionError('MEM1 sample accounting mismatch')
+        if not enabled and row['after_free']-row['before_free']<36864:raise AssertionError('Cloud disable did not reclaim physical storage')
+        screenshot('winter-'+name+'.png');samples.append(row)
+    for cycle in range(3):
+        if cycle:
+            try:
+                for x in (.7,.3):os.write(controller,f'SET MAIN {x} .5\n'.encode());time.sleep(5)
+            finally:os.write(controller,b'SET MAIN .5 .5\n')
+        time.sleep(5);menu();sample(True,'clouds-on-'+str(cycle));sample(False,'clouds-off-'+str(cycle))
+        sample(True,'clouds-restored-'+str(cycle));tap('B');tap('B')
+    report={'passed':True,'physical_hardware':False,'season':'winter','samples':samples,
+            'sampled_minimum_free_bytes':min(r['minimum_free'] for r in samples),
+            'cloud_storage_bytes':36864,'low_watermark_bytes':1536*1024,'recovery_watermark_bytes':2560*1024,
+            'scope':'One winter town: idle, short repeated outdoor walks and debug menu toggles. Minimum is sampled gameplay headroom, not a continuous hardware peak.'}
+    (root/'winter-memory.json').write_text(json.dumps(report,indent=2)+'\n')
+    import hashlib
+    identity=json.loads((Path(__file__).resolve().parents[1]/'out/version.json').read_text())
+    with disc.open('rb') as source:digest=hashlib.file_digest(source,'sha256').hexdigest()
+    build={'schema':1,'commit':identity['commit'],'version':identity['version'],'tag':identity['tag'],
+           'isoName':disc.name,'isoSha256':digest}
+    (root/'winter-memory-build.json').write_text(json.dumps(build,indent=2)+'\n')
+    print('Winter memory: '+json.dumps(report),flush=True)
+
 def save_and_quit():
     import re
     card=root/'MemoryCardA.USA.raw'
@@ -2051,6 +2100,7 @@ def save_and_quit():
             for x in (.7,.3):
                 os.write(controller,f'SET MAIN {x} .5\n'.encode());time.sleep(2)
     finally:os.write(controller,b'SET MAIN .5 .5\n')
+    if '--cloud-memory' in sys.argv:winter_cloud_memory()
     title_marker='ANIMALTOWN TITLE READY'
     title_count=runtime_log_text().count(title_marker)
     press('D_DOWN')
@@ -3031,7 +3081,7 @@ DumpCodec = ffv1
 [Hacks]
 EFBToTextureEnable = False
 ''')
-if '--profile' in sys.argv or '--interaction-profile' in sys.argv or '--runtime-profile' in sys.argv or '--terrain-scroll' in sys.argv or '--lighting' in sys.argv or '--actor-shadows' in sys.argv or '--movement-profile' in sys.argv or '--stream-travel' in sys.argv or '--submissions' in sys.argv or '--aram-residency' in sys.argv or '--player-chat' in sys.argv or '--jobs' in sys.argv or '--villager-visuals' in sys.argv or '--online-play' in sys.argv or '--save-cards' in sys.argv:
+if '--profile' in sys.argv or '--interaction-profile' in sys.argv or '--runtime-profile' in sys.argv or '--terrain-scroll' in sys.argv or '--lighting' in sys.argv or '--actor-shadows' in sys.argv or '--movement-profile' in sys.argv or '--stream-travel' in sys.argv or '--submissions' in sys.argv or '--aram-residency' in sys.argv or '--player-chat' in sys.argv or '--jobs' in sys.argv or '--villager-visuals' in sys.argv or '--online-play' in sys.argv or '--save-cards' in sys.argv or '--cloud-memory' in sys.argv:
     config=user/'Config'/'Dolphin.ini'
     config.write_text(config.read_text()+'\n[Movie]\nDumpFrames = True\nDumpFramesSilent = True\n')
     config=user/'Config'/'GFX.ini'
