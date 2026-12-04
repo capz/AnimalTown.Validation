@@ -304,8 +304,89 @@ class GuestScenes:
         raise TimeoutError('Console did not reach its ordinary route waypoint')
 
 
+class GuestRooms:
+    """Ordinary accepted movement and A/portal controls through fixed routes."""
+    def __init__(self,scenes,points,control,press,status):
+        self.scenes,self.points,self.control,self.press,self.status=scenes,points,control,press,status
+        self.peer_buildings={0:None,1:None};self.console_building=None
+
+    @staticmethod
+    def label(building):
+        if building not in (0,7):raise ValueError('Unknown guest route building')
+        return 'house' if building==0 else 'shop'
+
+    def peer_walk(self,peer,name):return self.control.command('walk',companion=peer,point=name)
+    def console_walk(self,name):return self.scenes.walk(self.points[name])
+
+    def peer_exit(self,peer):
+        building=self.peer_buildings[peer]
+        if building is None:return
+        label=self.label(building)
+        if building==7:
+            self.peer_walk(peer,'shop-aisle-north');self.peer_walk(peer,'shop-aisle-south')
+        self.peer_walk(peer,label+'-exit');self.control.command('exit-room',companion=peer)
+        self.peer_walk(peer,label+'-approach');self.peer_buildings[peer]=None
+
+    def peer_enter(self,peer,building):
+        previous=self.peer_buildings[peer]
+        if previous==building:return
+        self.peer_exit(peer)
+        # Every outdoor traversal uses the verified stage<->house<->shop
+        # corridor; no unverified direct stage-to-shop shortcut is taken.
+        self.peer_walk(peer,'house-approach')
+        if building==7:self.peer_walk(peer,'shop-approach')
+        self.control.command('enter-room',companion=peer,building=building)
+        self.peer_buildings[peer]=building
+        if building==7:
+            self.peer_walk(peer,'shop-aisle-south');self.peer_walk(peer,'shop-aisle-north')
+        self.peer_walk(peer,self.label(building)+'-visible-'+('owner' if peer==0 else 'guest'))
+
+    def console_enter(self,building):
+        label=self.label(building);self.console_walk(label+'-approach')
+        # Exterior A uses the production facing cone as well as proximity.
+        # Present a short ordinary northward input after the final approach.
+        self.scenes.inputs.move(.5,1,2);self.press('A')
+        self.scenes.sample(1 if building==0 else 24)
+        if building==7:
+            self.console_walk('shop-aisle-south');self.console_walk('shop-aisle-north')
+        self.console_walk(label+'-visible-console');self.console_building=building
+
+    def console_exit(self):
+        building=self.console_building;label=self.label(building)
+        if building==7:
+            self.console_walk('shop-aisle-north');self.console_walk('shop-aisle-south')
+        self.console_walk(label+'-exit');self.press('A');self.scenes.sample(0)
+        self.console_walk(label+'-approach');self.console_building=None
+
+    def run(self):
+        for peer in (0,1):self.peer_walk(peer,'outdoor-stage')
+        for building in (0,7):
+            label=self.label(building);other=7 if building==0 else 0
+            self.scenes.start(label)
+            self.console_walk('house-approach')
+            if building==7:self.console_walk('shop-approach')
+            for peer in (0,1):self.peer_enter(peer,building)
+            self.scenes.pair('outside-before',self.points[label+'-approach'],0)
+            self.console_enter(building)
+            self.scenes.pair('inside-both',self.points[label+'-visible-console'],3)
+            self.peer_enter(1,other)
+            self.scenes.pair('inside-owner-only',self.points[label+'-visible-console'],1)
+            self.peer_enter(0,other);self.peer_enter(1,building)
+            self.scenes.pair('inside-other-guest-only',self.points[label+'-visible-console'],2)
+            self.peer_enter(0,building)
+            self.console_exit()
+            self.scenes.pair('outside-after',self.points[label+'-approach'],0)
+            for peer in (0,1):
+                self.peer_exit(peer)
+                self.peer_walk(peer,'house-approach');self.peer_walk(peer,'outdoor-stage')
+                self.control.command('stage',companion=peer)
+            self.console_walk('house-approach');self.console_walk('outdoor-stage')
+            self.scenes.pair('outside-both',self.points['outdoor-stage'],3)
+            self.scenes.finish()
+
+
 def run_guest(c,fixture,mode,slot):
-    if mode!='guest-return':raise ValueError('Guest room and reconnect original evidence are not installed yet')
+    if mode not in ('guest-return','guest-rooms'):raise ValueError('Guest reconnect evidence is not installed yet')
     from resource_capture import PresentedInputs
     root=c['root'];public=json.loads((fixture/'fixture-public.json').read_text())
     run=guest_run_id(public.get('run_id'))
@@ -427,7 +508,7 @@ def run_guest(c,fixture,mode,slot):
         scenes.walk(points['outdoor-stage'])
         scenes.pair('both-visible',points['outdoor-stage'],3)
         scenes.finish()
-
+        if mode=='guest-rooms':GuestRooms(scenes,points,control,press,status).run()
         # Every case must finish through the same selected-home publication,
         # acknowledgement, ordinary home world and independent card oracle.
         returning_at=len(c['runtime_log_text']());returning_before=inputs.cursor()

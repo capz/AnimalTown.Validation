@@ -421,4 +421,44 @@ class OnlineReportChecks(unittest.TestCase):
         path.write_bytes(b'mutated original')
         with self.assertRaisesRegex(AssertionError,'screenshot changed'):ONLINE.guest_capture_references(self.root,capture)
 
+    def test_guest_room_plan_uses_portals_aisles_and_both_hidden_peer_cases(self):
+        # Model only the controller/fixture protocol, not game or video success.
+        # Real source-domain route/collision/movement checks live in C#.
+        points={name:{'name':name,'room':24 if name.startswith('shop-') and name not in ('shop-approach',) else
+                      1 if name.startswith('house-') and name not in ('house-approach',) else 0,
+                      'building':7 if name.startswith('shop-') else 0,'x':0,'z':0} for name in ONLINE.GUEST_POINTS}
+        console={'room':0,'goal':None};peers={0:0,1:0};calls=[];pairs=[]
+        def walk(goal):
+            self.assertEqual(console['room'],goal['room']);console['goal']=goal['name'];calls.append(('console-walk',goal['name']))
+        def press(button):
+            self.assertEqual(button,'A');name=console['goal']
+            self.assertTrue(name.endswith(('-approach','-exit')))
+            console['room']=(1 if name.startswith('house-') else 24) if name.endswith('-approach') else 0
+            calls.append(('console-portal',console['room']))
+        def command(op,**fields):
+            peer=fields['companion'];calls.append((op,peer,fields.get('point',fields.get('building'))))
+            if op=='walk':self.assertEqual(peers[peer],points[fields['point']]['room'])
+            elif op=='enter-room':self.assertEqual(peers[peer],0);peers[peer]=1 if fields['building']==0 else 24
+            elif op=='exit-room':self.assertIn(peers[peer],(1,24));peers[peer]=0
+            elif op=='stage':self.assertEqual(peers[peer],0)
+            else:self.fail('Unexpected control '+op)
+        def pair(name,goal,mask):
+            self.assertEqual(console['room'],goal['room']);pairs.append((name,mask))
+            if name.startswith('inside-'):
+                other=24 if console['room']==1 else 1
+                self.assertEqual(peers,{peer:console['room'] if mask&(1<<peer) else other for peer in (0,1)})
+            elif name=='outside-both':self.assertEqual(peers,{0:0,1:0})
+            else:self.assertEqual(set(peers.values()),{1 if goal['name'].startswith('house-') else 24})
+        scenes=types.SimpleNamespace(walk=walk,sample=lambda room:self.assertEqual(console['room'],room),
+                                     start=lambda name:calls.append(('capture',name)),finish=lambda:calls.append(('freeze',)),pair=pair,
+                                     inputs=types.SimpleNamespace(move=lambda x,y,frames:calls.append(('face-north',x,y,frames))))
+        ONLINE.GuestRooms(scenes,points,types.SimpleNamespace(command=command),press,lambda:{}).run()
+        expected=list(zip(('outside-before','inside-both','inside-owner-only','inside-other-guest-only','outside-after','outside-both'),(0,3,1,2,0,3)))
+        self.assertEqual(pairs,expected*2)
+        self.assertEqual([row for row in calls if row[0]=='face-north'],[('face-north',.5,1,2)]*2)
+        console_shop=[row[1] for row in calls if row[0]=='console-walk' and row[1].startswith('shop-')]
+        self.assertEqual(console_shop,['shop-approach','shop-approach','shop-aisle-south','shop-aisle-north','shop-visible-console',
+                                      'shop-aisle-north','shop-aisle-south','shop-exit','shop-approach'])
+
+
 if __name__=='__main__':unittest.main()
