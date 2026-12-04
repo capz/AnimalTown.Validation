@@ -621,7 +621,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/VisitChecks.cs",
-      "sha256": "f8871475020a8eb59b5e326200fd0d7284f8d2d8e2d7bd199cd9d261eb9d8d33"
+      "sha256": "a78c58ff6aa2cea8d4e1fb5edc56312ef453cdf924de85bb49ab6e20acdbadf3"
     },
     {
       "path": "tests/AnimalTown.OnlineSmoke/AnimalTown.OnlineSmoke.csproj",
