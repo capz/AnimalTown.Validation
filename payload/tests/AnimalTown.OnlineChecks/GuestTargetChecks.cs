@@ -1,0 +1,83 @@
+using System.Text.Json;
+using AnimalTown;
+using AnimalTown.Online;
+
+internal static class GuestTargetChecks
+{
+    internal static void Run(Action<bool,string> check)
+    {
+        string run=Guid.NewGuid().ToString("N"),name="animaltown-guest-record-check-"+run,root=Path.Combine(Path.GetTempPath(),name);
+        Directory.CreateDirectory(root);
+        try
+        {
+            var home=DolphinTargetFixture.GuestCard(1838,0x4755455354484F4D,"ConsoleGuest",1,2,4356,10);
+            var destination=DolphinTargetFixture.GuestCard(1860,0x44455354494E4154,"Destination",0,0,8217,11);
+            var other=DolphinTargetFixture.GuestCard(1901,0x4F54484552434152,"Untouched",0,3,9187,13);
+            var before=new SaveRepository(home).Load()!;var target=new SaveRepository(destination).Load()!;
+            check(before.ActiveProfile==1&&before.Profiles.All(p=>p.Created)&&before.Town.Seed!=target.Town.Seed&&before.Town.Jobs.TownId!=target.Town.Jobs.TownId,"Guest fixture selects an existing nonzero profile in a separate private home");
+            var points=DolphinTargetFixture.GuestPoints(target);
+            check(points.Select(p=>p.name).Distinct().Count()==7&&points.Any(p=>p.building==0&&p.room!=0)&&points.Any(p=>p.building==7&&p.room==TownShop.Room),"Guest route uses actual house and shop portal geometry");
+            string account=Guid.NewGuid().ToString(),device=Guid.NewGuid().ToString(),reservation=Guid.NewGuid().ToString(),origin="https://guest.example";
+            new OnlineCredentialStore(home).Save(null,new(origin,before.Town.Jobs.TownId.ToString("X16"),account,device,"r2_"+new string('a',64),1));
+            DolphinTargetFixture.GuestInputs(root,run,"B",home,other,destination,origin,account,device);
+            string selected=Path.Combine(root,"selected-final"),untouched=Path.Combine(root,"other-final"),status=Path.Combine(root,"status.json"),receipt=Path.Combine(root,"receipt.json");
+            void SaveDisk(DolphinTargetFixture.Disk disk,string directory){Directory.CreateDirectory(directory);foreach(var row in disk.Files)File.WriteAllBytes(Path.Combine(directory,row.Key),row.Value);}
+            var after=new DolphinTargetFixture.Disk();foreach(var row in home.Files)after.Files.Add(row.Key,(byte[])row.Value.Clone());
+            var repository=new SaveRepository(after);var state=repository.Load()!;
+            var publication=SplitSaveCodec.Decode(SplitSaveCodec.Encode(state));publication.Sequence=state.Sequence+1;
+            var records=SplitSaveCodec.Encode(publication);repository.PublishOnlineCheckpoint(state,SplitSaveCodec.EncodeCommit(publication,records),records);
+            string hash=DolphinTargetFixture.Hash(Checkpoint(after));
+            new OnlineTravelStore(after).Save(null,new(origin,before.Town.Jobs.TownId.ToString("X16"),account,reservation,2,1,OnlineTravelPhase.Ready,hash));
+            void Status(string id= "",bool returned=true,string? fingerprint=null)=>File.WriteAllBytes(status,JsonSerializer.SerializeToUtf8Bytes(new{schema=1,kind="console-guest",run_id=id.Length==0?run:id,physical_hardware=false,target_qualified=false,distinct_destination=true,returned,seen_console_active=true,selected_profile=1,expected_local_slot=2,selected_card_slot="B",revision=2,active_revision=1,fingerprint=fingerprint??hash}));
+            SaveDisk(after,selected);SaveDisk(other,untouched);Status();
+            DolphinTargetFixture.VerifyGuest(selected,untouched,root,status,receipt);
+            using(var proof=JsonDocument.Parse(File.ReadAllBytes(receipt)))check(proof.RootElement.GetProperty("passed").GetBoolean()&&proof.RootElement.GetProperty("untouched_other_card").GetBoolean()&&!proof.RootElement.GetProperty("target_qualified").GetBoolean(),"Real card decoding verifies a complete synthetic home return without claiming target qualification");
+            void Refuse(Action action,string reason)
+            {
+                File.WriteAllText(receipt,"stale success");bool refused=false;try{action();}catch(Exception error)when(error is not OutOfMemoryException){refused=true;}
+                check(refused&&!File.Exists(receipt),reason);
+            }
+            void Verify()=>DolphinTargetFixture.VerifyGuest(selected,untouched,root,status,receipt);
+            Status(Guid.NewGuid().ToString("N"));Refuse(Verify,"A status from another actual run cannot authorize this home");Status();
+            Status(returned:false);Refuse(Verify,"Unacknowledged progress cannot emit a return proof");Status();
+            Status(fingerprint:new string('f',64));Refuse(Verify,"A changed server fingerprint cannot authorize returned bytes");Status();
+            SaveDisk(destination,selected);Refuse(Verify,"The distinct destination cannot satisfy the original-home oracle");
+            // Replace the entire directory: no stale bank is allowed to hide a
+            // changed canonical save selected by the real repository.
+            void Replace(DolphinTargetFixture.Disk disk){foreach(string path in Directory.GetFiles(selected))File.Delete(path);SaveDisk(disk,selected);}
+            Replace(after);
+            foreach(int profile in Enumerable.Range(0,GameState.ProfileCount))foreach(string field in new[]{"wallet","pockets","mail"})
+            {
+                var changed=new DolphinTargetFixture.Disk();foreach(var row in after.Files)changed.Files.Add(row.Key,(byte[])row.Value.Clone());
+                var wrong=new SaveRepository(changed).Load()!;wrong.SelectProfile(profile);
+                if(field=="wallet")wrong.Wallet++;else if(field=="pockets")wrong.Pockets[3]=wrong.Pockets[3]==10?11:10;else{wrong.Mail[0]=10;wrong.MailCount=1;}
+                wrong.SelectProfile(1);new SaveRepository(changed).Save(wrong);Replace(changed);
+                Refuse(Verify,"Changing private "+field+"/profile "+profile+" cannot pass the original-home oracle");
+            }
+            Replace(after);string otherFile=Directory.GetFiles(untouched).First();var original=File.ReadAllBytes(otherFile);var damaged=(byte[])original.Clone();damaged[^1]^=1;File.WriteAllBytes(otherFile,damaged);Refuse(Verify,"Slot B return cannot conceal any change to the untouched Slot A card");File.WriteAllBytes(otherFile,original);
+            var badJournal=new DolphinTargetFixture.Disk();foreach(var row in after.Files)if(row.Key is not (OnlineTravelStore.Bank0 or OnlineTravelStore.Bank1))badJournal.Files.Add(row.Key,(byte[])row.Value.Clone());
+            new OnlineTravelStore(badJournal).Save(null,new(origin,before.Town.Jobs.TownId.ToString("X16"),account,reservation,2,0,OnlineTravelPhase.Ready,hash));Replace(badJournal);Refuse(Verify,"A Ready journal for another profile cannot authorize the selected resident");Replace(after);
+            var route=points.Select(p=>p.name).ToArray();
+            var request=GuestTargetRequest.Parse(JsonSerializer.SerializeToUtf8Bytes(new{schema=1,id=1,run_id=run,op="walk",companion=0,point="house-approach"}),run,route);
+            check(request.Companion==0&&request.Point=="house-approach","The guest controller can direct the existing owner peer in slot zero");
+            foreach(var value in new object[]{new{schema=1,id=1,run_id="old",op="fence"},new{schema=1,id=1,run_id=run,op="walk",companion=2,point="house-approach"},new{schema=1,id=1,run_id=run,op="walk",companion=0,point="unknown"},new{schema=1,id=1,run_id=run,op="enter-room",companion=1,building=12},new{schema=1,id=1,run_id=run,op="fence",x=1}})
+            {bool refused=false;try{GuestTargetRequest.Parse(JsonSerializer.SerializeToUtf8Bytes(value),run,route);}catch(Exception){refused=true;}check(refused,"The bounded guest controller rejects stale runs, unknown routes, roles or fields");}
+            string slotA=Path.Combine(root,"slot-a");DolphinTargetFixture.GuestInputs(slotA,run,"A",home,other,destination,origin,account,device);
+            using(var statusDocument=JsonDocument.Parse(File.ReadAllBytes(status)))
+            {
+                var values=statusDocument.RootElement.EnumerateObject().ToDictionary(p=>p.Name,p=>(object)p.Value.Clone());values["selected_card_slot"]="A";string aStatus=Path.Combine(slotA,"status.json"),aReceipt=Path.Combine(slotA,"receipt.json");File.WriteAllBytes(aStatus,JsonSerializer.SerializeToUtf8Bytes(values));
+                DolphinTargetFixture.VerifyGuest(selected,untouched,slotA,aStatus,aReceipt);check(File.Exists(aReceipt),"The same independent home oracle supports an explicit Slot A return");
+            }
+            Console.WriteLine("Guest input/oracle checks: selected profile, distinct home, actual portals, all private profiles, untouched card and run-bound controls; host evidence only.");
+        }
+        finally
+        {
+            string resolved=Path.GetFullPath(root),temporary=Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);var comparison=OperatingSystem.IsWindows()?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal;
+            if(!string.Equals(Path.GetDirectoryName(resolved),temporary,comparison)||Path.GetFileName(resolved)!=name)throw new InvalidOperationException("Unsafe guest fixture cleanup path");Directory.Delete(resolved,true);
+        }
+    }
+    static byte[] Checkpoint(DolphinTargetFixture.Disk disk)
+    {
+        var repository=new SaveRepository(disk);using var export=repository.OpenCheckpointExport(repository.Load()!);using var stream=new MemoryStream();var page=new byte[16384];int count;while((count=export.Read(page,0,page.Length))>0)stream.Write(page,0,count);return stream.ToArray();
+    }
+}
