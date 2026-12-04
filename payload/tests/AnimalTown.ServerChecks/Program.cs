@@ -8,6 +8,7 @@ if(args[0]=="transport") { await TransportMovementChecks.Run(); return; }
 
 var connection=Environment.GetEnvironmentVariable("ANIMALTOWN_TEST_CONNECTION")??throw new Exception("Test database required");
 if(args[0]=="mail-fairness") { await HostedMailFairnessChecks.Run(connection); return; }
+if(args[0]=="npc-first-import") { await NpcFirstImportChecks.Run(connection); return; }
 await using var c=new NpgsqlConnection(connection);await c.OpenAsync();
 var id=Guid.Parse("a8f3ab2e-f33d-4830-b01e-ef9a4fe25a32");
 var original=new GameState(7319){Name="LegacySplit",Sequence=11,Wallet=1234,Palette=4,Savings=56789};original.Town.Residents[0].Name="Legacyfox";original.Town.Paths.Clear();
@@ -114,6 +115,7 @@ if(args[0]=="seed-legacy"){
         if(restored.Profiles.Any(p=>p.Created)||!SaveCodec.Encode(empty).SequenceEqual(SaveCodec.Encode(restored)))throw new Exception("Backend resurrected a resident or changed the empty town");
     }
     Console.WriteLine("Backend split storage, exact legacy migration and last-resident deletion checks passed");
+    await NpcFirstImportChecks.Run(connection);
 }
 
 async Task<GameState> FixtureState(Guid player)
