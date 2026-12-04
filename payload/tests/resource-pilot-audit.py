@@ -225,6 +225,11 @@ class AuditChecks(unittest.TestCase):
         self.assertGreater(result['roles']['online']['vi_frames'], 0)
         self.assertGreater(result['roles']['online']['avi_bytes'], 0)
         self.assertGreaterEqual(result['roles']['online']['decode_wall_seconds'], 0)
+        measurements = result['roles']['online']['window_measurements']
+        self.assertEqual(len(measurements), result['roles']['online']['windows'])
+        self.assertTrue(all(value['source_elapsed_us'] > 0 and value['valid_intervals'] > 0 and
+                            value['export_presentations'] >= 500 for value in measurements))
+        self.assertEqual(next(value for value in measurements if value['name'] == 'pairing')['scene_frames'], 0)
         self.assertEqual(self.fixture.reports, self.originals)
         result = verify_pair(self.fixture.spec, self.fixture.root, self.fixture.artifact.expected)
         self.assertEqual(result['comparison']['result'], 'inconclusive')
@@ -291,6 +296,27 @@ class AuditChecks(unittest.TestCase):
         self.mutate('online', lambda run: run.__setitem__('extra_original', {'file': '/etc/hosts', 'sha256': '0' * 64}))
         with self.assertRaises((WindowError, EvidenceError)):
             self.audit()
+
+    def test_extra_initial_records_cannot_hide_a_reference_and_raw_links_are_rejected(self):
+        self.mutate('online', lambda run: run.__setitem__('extra', {
+            'initial_records': [{'file': '/etc/hosts', 'sha256': '0' * 64}]}))
+        with self.assertRaises((WindowError, EvidenceError)):
+            self.audit()
+        self.tearDown()
+        with tempfile.TemporaryDirectory(prefix='synthetic-link-') as name:
+            link = self.fixture.root / 'linked-directory'
+            try:
+                link.symlink_to(name, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest('Host cannot create a test symlink')
+            try:
+                # This normalizes lexically to an existing in-pair file. The
+                # actual spelling traverses a link before its parent segment.
+                candidate = str(link) + '/../version.json'
+                with self.assertRaisesRegex(WindowError, 'symlink'):
+                    A.AuditInputs(self.fixture.root, self.fixture.root).path(candidate)
+            finally:
+                link.unlink()
 
     def test_digest_changes_with_valid_original_source_counter_words(self):
         before = self.audit()

@@ -45,6 +45,17 @@ class AuditInputs(Inputs):
     def path(self, value):
         require(type(value) is str and value, 'Malformed pilot evidence path')
         candidate = self.base / value
+        # Inspect raw components before abspath collapses `link/..`. Opening
+        # that spelling follows the link first; lexical normalization must not
+        # silently reinterpret the producer's path as another file.
+        cursor = Path(candidate.anchor)
+        for component in candidate.parts[1:]:
+            if component == '..':
+                require(cursor.is_dir(), 'Pilot evidence has an invalid parent component')
+                cursor = cursor.parent
+            else:
+                cursor = cursor / component
+            require(not cursor.is_symlink(), 'Pilot evidence contains a symlink')
         lexical = Path(os.path.abspath(candidate))
         require(lexical.is_relative_to(self.root), 'Pilot evidence path escapes its pair')
         for part in (lexical, *lexical.parents):
@@ -86,13 +97,16 @@ def _semantic(value, recordings):
     return result
 
 
-def _embedded(inputs, value, index, *, initial_records=False):
+def _embedded(inputs, value, index, trail=()):
     """Check every explicit reference/cursor, including unused extra claims."""
     if isinstance(value, list):
-        for item in value:
-            _embedded(inputs, item, index, initial_records=initial_records)
+        for at, item in enumerate(value):
+            _embedded(inputs, item, index, trail + (at,))
     elif isinstance(value, dict):
-        if not initial_records and 'file' in value and 'sha256' in value:
+        # Only the owning fixture's prepared filenames use its separate
+        # role/records resolution. A similarly named extra field is ordinary
+        # explicit evidence and cannot hide an unchecked reference.
+        if trail[:2] != ('fixture', 'initial_records') and 'file' in value and 'sha256' in value:
             reference(inputs, value, allow_empty=True)
         if set(value) == {'vi_frames', 'presentations', 'last_presentation'}:
             index.cursor(value)
@@ -101,7 +115,7 @@ def _embedded(inputs, value, index, *, initial_records=False):
         for key, item in value.items():
             if key == 'build_receipt' and isinstance(item, str):
                 inputs.json(item)
-            _embedded(inputs, item, index, initial_records=initial_records or key == 'initial_records')
+            _embedded(inputs, item, index, trail + (key,))
 
 
 def _rss_bytes():
@@ -276,7 +290,16 @@ def _run(inputs, path, role, build):
              'vi_frames': video['total_vi'], 'presentations': len(video['locations']),
              'avi_bytes': sum(row['bytes'] for row in run['recordings']),
              'decode_wall_seconds': decode_seconds, 'max_rss_bytes': _rss_bytes(),
-             'rss_scope': 'Audit Python process high water; decoder child not measured'}
+             'rss_scope': 'Audit Python process high water; decoder child not measured',
+             'window_measurements': [
+                 {'name': value['name'], 'source_elapsed_us': value['end_us'] - value['start_us'],
+                  'scene_frames': value['qualified']['observations']['scene_frames'],
+                  'valid_intervals': value['qualified']['summary']['valid_intervals'],
+                  'recording_presentations': value['video_bounds'][1] - value['video_bounds'][0],
+                  'recording_vi_frames': row['recording_end']['vi_frames'] - row['recording_start']['vi_frames'],
+                  'export_presentations': index.cursor(row['export_cycle_end']) - index.cursor(row['export_cycle_begin']),
+                  'export_vi_frames': row['export_cycle_end']['vi_frames'] - row['export_cycle_begin']['vi_frames']}
+                 for value, row in zip(windows, rows)]}
     return _semantic(semantic, recording_ids), stats, windows
 
 
