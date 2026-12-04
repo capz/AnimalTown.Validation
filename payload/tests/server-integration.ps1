@@ -1,8 +1,11 @@
-param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly,[string]$DolphinIso='',[switch]$DolphinPrepareOnly,[switch]$DolphinResources,[ValidateSet('development','full')][string]$ResourceProfile='development',[string]$ResourceOutputRoot='')
+param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly,[string]$DolphinIso='',[switch]$DolphinPrepareOnly,[switch]$DolphinResources,[ValidateSet('development','full')][string]$ResourceProfile='development',[string]$ResourceOutputRoot='',[ValidateSet('owner','guest-return','guest-rooms','guest-reconnect')][string]$DolphinOnlineScenario='owner',[ValidateSet('A','B')][string]$DolphinGuestCardSlot='A',[string]$DolphinGuestOutputRoot='')
 $ErrorActionPreference='Stop'
 if($DolphinIso -and (!$PublicTunnel -or !$env:GITHUB_ACTIONS)){throw 'Public Dolphin qualification requires the independent GitHub runner and -PublicTunnel'}
 if($DolphinPrepareOnly -and ($PublicTunnel -or $DolphinIso)){throw 'Prepare-only validation uses loopback without a public tunnel or console'}
 if($DolphinResources -and (!$DolphinIso -or !$PublicTunnel -or !$env:GITHUB_ACTIONS)){throw 'Matched resource collection requires the actual ISO and independent public runner'}
+if($DolphinOnlineScenario -ne 'owner' -and (!$DolphinIso -or $DolphinResources -or $DolphinPrepareOnly)){throw 'Console guest scenarios require their dedicated public ISO target'}
+if($DolphinOnlineScenario -eq 'owner' -and $DolphinGuestCardSlot -ne 'A'){throw 'Owner qualification retains its existing Slot A fixture'}
+if($DolphinGuestOutputRoot -and $DolphinOnlineScenario -eq 'owner'){throw 'An explicit guest output requires a guest target mode'}
 if($ResourceOutputRoot -and !$DolphinResources){throw 'An explicit resource output requires matched resource collection'}
 & (Join-Path $PSScriptRoot 'AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1')
 Set-Location (Split-Path $PSScriptRoot -Parent)
@@ -182,10 +185,43 @@ function RunDolphinResources([string]$Origin){
         if($resourceCleanupFailure){if($resourceFailure){Write-Host 'Resource cleanup failed; the original collection failure is preserved.'}else{throw $resourceCleanupFailure}}
     }
 }
+function GuestBuildContext([string]$Run,[string]$Slot){
+    # Freeze owning Git/version/lock identities before launch. The run/report
+    # cannot select its own source, main snapshot or validation implementation.
+    & ./tools/restore-validation.ps1 -VerifyOnly
+    if($LASTEXITCODE){throw 'Guest checks require the exact installed immutable payload'}
+    . ./tools/version.ps1
+    $cached=Get-Content out/version.json -Raw|ConvertFrom-Json
+    if($cached.mainCommit -cnotmatch '^[a-f0-9]{40}$'){throw 'Guest build lacks a frozen owning main snapshot'}
+    $identity=Get-BuildVersion $serverRoot -MainRef $cached.mainCommit -RequireCachedHistory
+    foreach($name in @('schema','commit','mainCommit','version','tag','dirty')){
+        if($cached.$name -cne $identity.$name){throw 'Guest build version differs from owning Git'}
+    }
+    if($identity.dirty -or $Run -cnotmatch '^[a-f0-9]{32}$'){throw 'Guest collection requires a clean source and fresh fixture identity'}
+    $expectedIso=Join-Path $serverRoot "out/AnimalTown-$($identity.version).nkit.iso"
+    if([IO.Path]::GetFullPath($DolphinIso) -cne [IO.Path]::GetFullPath($expectedIso)){throw 'Guest checks require the owning packaged ISO'}
+    $pin=Get-Content validation.lock.json -Raw|ConvertFrom-Json
+    @{schema=1;commit=$identity.commit;mainCommit=$identity.mainCommit;harnessCommit=$pin.commit;
+      harnessManifestSha256=(Get-FileHash out/validation/repository/payload.json -Algorithm SHA256).Hash.ToLowerInvariant();
+      version=$identity.version;tag=$identity.tag;isoName=[IO.Path]::GetFileName($DolphinIso);
+      isoSha256=(Get-FileHash -LiteralPath $DolphinIso -Algorithm SHA256).Hash.ToLowerInvariant();
+      onlineMode=$DolphinOnlineScenario;selectedCardSlot=$Slot;fixtureRunId=$Run}
+}
 function RunDolphinTarget([string]$Origin){
     if(!$env:GITHUB_ACTIONS -or !$PublicTunnel){throw 'Actual public Dolphin qualification runs only on the independent GitHub runner'}
-    $target='out/online-dolphin';$fixture="$target/fixture";$emulator="$target/emulator"
-    if(Test-Path -LiteralPath $target){Remove-Item -LiteralPath $target -Recurse -Force}
+    $guest=$DolphinOnlineScenario -ne 'owner'
+    $target=if($guest){if($DolphinGuestOutputRoot){$DolphinGuestOutputRoot}else{"out/online-dolphin-$DolphinOnlineScenario-$DolphinGuestCardSlot/"+[Guid]::NewGuid().ToString('N')}}else{'out/online-dolphin'}
+    $fixture="$target/fixture";$emulator="$target/emulator"
+    if($guest){
+        $pattern='^out/online-dolphin-'+[regex]::Escape($DolphinOnlineScenario+'-'+$DolphinGuestCardSlot)+'/[a-f0-9]{32}$'
+        if($target -cnotmatch $pattern){throw 'Guest output must be an explicit fresh case/GUID path'}
+        $probe=[IO.Path]::GetFullPath((Join-Path $serverRoot $target))
+        while($probe -and $probe -cne $serverRoot){
+            if((Test-Path -LiteralPath $probe) -and ((Get-Item -LiteralPath $probe -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Guest output contains a link'}
+            $probe=Split-Path $probe -Parent
+        }
+        if(Test-Path -LiteralPath $target){throw 'A guest target attempt cannot be reused'}
+    }elseif(Test-Path -LiteralPath $target){Remove-Item -LiteralPath $target -Recurse -Force}
     New-Item -ItemType Directory -Force -Path $target,$fixture,$emulator|Out-Null
     $taskUid=(& id -u).Trim();$taskGid=(& id -g).Trim()
     docker run --rm --user "${taskUid}:${taskGid}" --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/dolphin_network.py --probe ([Uri]$Origin).DnsSafeHost
@@ -199,29 +235,54 @@ function RunDolphinTarget([string]$Origin){
     # permits than a three-card import needs. Retain the database and tunnel,
     # but give this independent target fixture a fresh, fully enabled limiter.
     RestartBackend 'Dolphin target backend did not become ready'
-    $client=Start-Process dotnet -ArgumentList @('run','--project','tests/AnimalTown.OnlineChecks','-c','Release','--','--dolphin-fixture',$Origin,$fixture) -PassThru -RedirectStandardOutput "$target/fixture.log" -RedirectStandardError "$target/fixture-error.log"
+    $fixtureArguments=if($guest){@('--dolphin-guest-fixture',$Origin,$fixture,$DolphinGuestCardSlot)}else{@('--dolphin-fixture',$Origin,$fixture)}
+    $client=Start-Process dotnet -ArgumentList (@('run','--project','tests/AnimalTown.OnlineChecks','-c','Release','--')+$fixtureArguments) -PassThru -RedirectStandardOutput "$target/fixture.log" -RedirectStandardError "$target/fixture-error.log"
     try{
         $deadline=[DateTime]::UtcNow.AddMinutes(3)
         while(!(Test-Path "$fixture/status.json")){
             if($client.HasExited -or [DateTime]::UtcNow -gt $deadline){throw 'Private Dolphin fixture did not initialize'}
             Start-Sleep -Milliseconds 250
         }
-        python3 tools/profile-card-fixture.py $template "$fixture/card" "$emulator/MemoryCardA.USA.raw" --online-target
+        $selectedSlot=if($guest){$DolphinGuestCardSlot}else{'A'}
+        $preferences=if($guest){@('--resource-target')}else{@()}
+        python3 tools/profile-card-fixture.py $template "$fixture/card" "$emulator/MemoryCard$selectedSlot.USA.raw" --online-target @preferences
         if($LASTEXITCODE){throw 'Private Dolphin fixture card failed'}
-        docker run --rm --init --cap-add=SYS_PTRACE --shm-size=512m --user "${taskUid}:${taskGid}" -e GITHUB_ACTIONS=true --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/iso-smoke.py $DolphinIso $emulator --online-play --online-play-fixture $fixture --dsp-hle --component-cable
+        $onlineArguments=@('--online-play','--online-play-fixture',$fixture)
+        if($guest){
+            $otherSlot=if($selectedSlot -eq 'A'){'B'}else{'A'}
+            python3 tools/profile-card-fixture.py $template "$fixture/other-card" "$emulator/MemoryCard$otherSlot.USA.raw"
+            if($LASTEXITCODE){throw 'Unselected Dolphin fixture card failed'}
+            $onlineArguments+=@('--online-play-mode',$DolphinOnlineScenario,'--online-play-card-slot',$selectedSlot)
+            $public=Get-Content "$fixture/fixture-public.json" -Raw|ConvertFrom-Json
+            $frozenBuild=GuestBuildContext $public.run_id $selectedSlot
+            $buildReceipt="$target/online-play-build.json"
+            $frozenBuild|ConvertTo-Json|Set-Content -LiteralPath $buildReceipt
+            $onlineArguments+=@('--online-play-build-receipt',$buildReceipt)
+        }
+        docker run --rm --init --cap-add=SYS_PTRACE --shm-size=512m --user "${taskUid}:${taskGid}" -e GITHUB_ACTIONS=true --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/iso-smoke.py $DolphinIso $emulator @onlineArguments --dsp-hle --component-cable
         if($LASTEXITCODE){throw 'Actual SDK Dolphin online controls failed'}
         if(!$client.HasExited){$client.WaitForExit(10000)|Out-Null}
         if(!$client.HasExited -or $client.ExitCode){throw 'Dolphin companion fixture failed'}
-        dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-verify "$emulator/private-records" "$fixture/status.json"
+        if($guest){
+            dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-guest-verify "$emulator/private-records" "$emulator/private-other-records" $fixture "$fixture/status.json" "$fixture/card-verification.json"
+        }else{dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-verify "$emulator/private-records" "$fixture/status.json"}
         $verificationExitCode=$LASTEXITCODE
         python3 tools/online-play-smoke.py --finalize-report "$emulator/online-play-report.json" "$fixture/card-verification.json" $verificationExitCode
         $reportExitCode=$LASTEXITCODE
         if($verificationExitCode){throw 'Actual Dolphin home card did not verify'}
         if($reportExitCode){throw 'Actual Dolphin qualification report did not verify'}
-        $identity=Get-Content out/version.json -Raw|ConvertFrom-Json
-        @{schema=1;commit=$identity.commit;version=$identity.version;tag=$identity.tag;isoName=[IO.Path]::GetFileName($DolphinIso);isoSha256=(Get-FileHash -LiteralPath $DolphinIso -Algorithm SHA256).Hash.ToLowerInvariant()}|ConvertTo-Json|Set-Content "$target/online-play-build.json"
+        if($guest){
+            $currentBuild=GuestBuildContext $public.run_id $selectedSlot
+            foreach($name in $frozenBuild.Keys){if($currentBuild[$name] -cne $frozenBuild[$name]){throw 'Owning guest build changed during collection'}}
+            python3 tools/online-play-smoke.py --write-guest-run $emulator $fixture $buildReceipt
+            if($LASTEXITCODE){throw 'Guest original evidence graph did not assemble'}
+        }else{
+            $identity=Get-Content out/version.json -Raw|ConvertFrom-Json
+            @{schema=1;commit=$identity.commit;version=$identity.version;tag=$identity.tag;isoName=[IO.Path]::GetFileName($DolphinIso);isoSha256=(Get-FileHash -LiteralPath $DolphinIso -Algorithm SHA256).Hash.ToLowerInvariant();onlineMode=$DolphinOnlineScenario;selectedCardSlot=$selectedSlot}|ConvertTo-Json|Set-Content "$target/online-play-build.json"
+        }
         Copy-Item "$fixture/card-verification.json" "$target/card-verification.json"
-        Write-Host 'Actual GameCube SDK HTTPS/WSS, three humans, movement, chat, reconnect and verified home-card return passed on Dolphin; physical DOL-015 remains unqualified.'
+        if($guest){Write-Host "Actual console guest $DolphinOnlineScenario on Slot $selectedSlot passed three-human visit, accepted movement, clean exit and independent original-home/both-card verification; physical DOL-015 remains unqualified."}
+        else{Write-Host 'Actual GameCube SDK HTTPS/WSS, three humans, movement, chat, reconnect and verified home-card return passed on Dolphin; physical DOL-015 remains unqualified.'}
     }finally{
         [IO.File]::WriteAllText((Join-Path $serverRoot "$fixture/stop"),'stop')
         if(!$client.HasExited){Stop-Process -Id $client.Id}
@@ -232,6 +293,10 @@ function RunDolphinTarget([string]$Origin){
         }
         # Credentials and raw cards are deliberately excluded from evidence.
         Remove-Item -LiteralPath "$fixture/card","$emulator/private-records" -Recurse -Force -ErrorAction SilentlyContinue
+        if($guest){
+            Remove-Item -LiteralPath "$fixture/other-card","$fixture/initial-home","$fixture/initial-other","$emulator/private-other-records","$emulator/private-inputs" -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath "$fixture/private-home.json","$emulator/MemoryCardA.USA.raw","$emulator/MemoryCardB.USA.raw" -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 try {

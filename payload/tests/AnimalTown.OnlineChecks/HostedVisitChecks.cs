@@ -28,6 +28,7 @@ static partial class HostedVisitChecks
         check(forged.Status==409,"Guessed room IDs do not teleport a guest to a shop");
         var entered=await host.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7});
         check(entered.Status==200,"A nearby human enters the authoritative shop room");
+        await host.WaitForRoom(TownShop.Room);
         var message=new OnlineCommand{Kind=OnlineCommandKind.Chat,Text="hello from outdoors"};
         var sent=await guest.Command(message);var resent=await guest.Command(message);
         check(sent.Status==200&&resent.Status==200&&sent.Revision==resent.Revision,"Chat commit-before-reply retry has one event identity");
@@ -184,6 +185,17 @@ static partial class HostedVisitChecks
                 return;
             }
         }
+        // Reliable portal acceptance precedes the following actor-position
+        // frame. Navigation must use the committed room actually received.
+        public async Task WaitForRoom(int expected)
+        {
+            long deadline=Environment.TickCount64+8000;
+            while(Position.Room!=expected)
+            {
+                if(Environment.TickCount64>=deadline)throw new Exception("The accepted portal did not publish its committed room pose");
+                await Receive();
+            }
+        }
         public async Task WalkToResident(int npc)
         {
             var world=State.World!;long deadline=Environment.TickCount64+30000;
@@ -199,14 +211,16 @@ static partial class HostedVisitChecks
             }
             throw new Exception("Authenticated movement could not reach the fixture resident");
         }
-        public async Task WalkToPoint(float targetX,float targetZ)
+        public async Task WalkToPoint(float targetX,float targetZ,float arrivalRadius=.4f)
         {
+            if(!float.IsFinite(arrivalRadius)||arrivalRadius<=0||arrivalRadius>.4f)throw new ArgumentOutOfRangeException(nameof(arrivalRadius));
+            float arrivalSquared=arrivalRadius==.4f?.16f:arrivalRadius*arrivalRadius;
             var world=State.World!;long deadline=Environment.TickCount64+30000;
             while(Environment.TickCount64<deadline)
             {
                 float x=Position.X/65536f,z=Position.Z/65536f;
                 float dx=targetX-x,dz=targetZ-z;
-                if(dx*dx+dz*dz<.16f){await Move(default);return;}
+                if(dx*dx+dz*dz<arrivalSquared){await Move(default);return;}
                 var step=NextStep(world,x,z,targetX,targetZ,Position.Room);dx=step.X-x;dz=step.Z-z;
                 float scale=MathF.Max(.0001f,MathF.Sqrt(dx*dx+dz*dz));
                 await Move(new((sbyte)Math.Clamp((int)(dx/scale*127),-127,127),(sbyte)Math.Clamp((int)(dz/scale*127),-127,127),true));

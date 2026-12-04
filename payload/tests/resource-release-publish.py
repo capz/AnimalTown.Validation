@@ -70,13 +70,15 @@ throw 'The publisher reached GitHub before real resource acceptance'
     def tearDown(self):
         self.temporary.cleanup()
 
-    def invoke(self, mode=(), inputs=True, seconds=60):
+    def invoke(self, mode=(), inputs=True, seconds=60, binding=None):
         f = self.f
         command = ['pwsh', '-NoLogo', '-NoProfile', '-File', str(SOURCE / 'tools/publish-release.ps1'),
                    '-Root', str(f.source), '-Gh', str(self.gh), '-ResourceMainCommit', f.expected['main'],
                    '-ResourceVerifierSeconds', str(seconds), *mode]
         if inputs:
             command += ['-ResourceInputs', str(f.inputs)]
+        if binding:
+            command += ['-ResourcePublicationBinding', binding]
         environment = dict(os.environ, ANIMALTOWN_VERSION_BUILD_KIND='branch', GUARD_GH_LOG=str(self.gh_log))
         result = subprocess.run(command, env=environment, capture_output=True, timeout=90)
         text = (result.stdout + result.stderr).decode(errors='replace')
@@ -93,6 +95,12 @@ throw 'The publisher reached GitHub before real resource acceptance'
     def test_missing_full_graph_or_explicit_budget_has_no_github_operation(self):
         self.assertIn('Supply the explicit portable full resource graph', self.invoke(('-PublishOnly',), inputs=False))
         self.assertIn('Supply a measured total strict-verifier budget', self.invoke(('-PublishOnly',), seconds=0))
+
+    def test_public_entry_requires_guests_before_any_verifier_or_github_operation(self):
+        for mode in (('-PackageOnly',), ('-PublishOnly',), ()):
+            with self.subTest(mode=mode):
+                self.assertIn('Supply the explicit six-case console guest catalog',
+                              self.invoke(mode, binding='out/declared-but-unrestored.json'))
 
     def test_changed_prepared_asset_and_stale_version_fail_before_github(self):
         path = self.f.package / 'release-files/release-notes.md'
@@ -210,7 +218,7 @@ try{
         F.write(image, b'Explicit synthetic image transport, not a loaded verifier')
         bundle = self.root / 'bundle'
         F.R.export_publication(f.source, f.harness, f.expected['main'], f.inputs, f.receipt,
-                               image, 'sha256:' + '7' * 64, bundle)
+                               image, 'sha256:' + '7' * 64, bundle, f.guest_inputs)
         archive = self.root / 'producer.zip'
         with zipfile.ZipFile(archive, 'w') as stream:
             for path in sorted(bundle.rglob('*')):

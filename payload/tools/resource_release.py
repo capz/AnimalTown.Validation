@@ -26,6 +26,7 @@ from resource_sessions import fixture
 from resource_join import reference
 
 SUMMARY = 'release/scenarios/online/resource-capture-summary.json'
+GUEST_SUMMARY = 'release/scenarios/online/guest-capture-summary.json'
 KIND = 'animaltown-full-resource-release'
 PRIVATE = {'private-records', 'card'}
 PRIVATE_RECORDS = {'AnimalTown-Link0', 'AnimalTown-Link1', 'AnimalTown-Online0', 'AnimalTown-Online1'}
@@ -173,6 +174,160 @@ def summarize(source, harness, main, specification, destination):
     return summary
 
 
+def guest_graph(source, expected, version, specification):
+    # This is preparation, never target qualification. Keep its explicit
+    # original-only digest independent of the final Depot and external proof.
+    from guest_cases import prepare_guest_summary, owning_camera_fov
+    require(specification, 'An explicit six-case console guest catalog is required')
+    original = Path(specification)
+    original = original if original.is_absolute() else source / original
+    for path in (original, *original.parents):
+        require(not path.is_symlink(), 'Guest catalog contains a link')
+        if path == source:
+            break
+    path = original.resolve()
+    require(path.is_relative_to(source / 'out'), 'Guest catalog must belong to public owning output')
+    spec = object_file(path)
+    fov = owning_camera_fov(source, expected['source'])
+    result = prepare_guest_summary(spec, path.parent, dict(expected, camera_fov_degrees=fov))
+    summary, inputs = result['summary'], result['inputs']
+    owning = summary.get('owning', {})
+    require(all(owning.get(key) == value for key, value in expected.items() if key != 'harness_manifest_sha256') and
+            owning.get('harnessManifestSha256') == expected['harness_manifest_sha256'] and
+            owning.get('version') == version['version'] and owning.get('tag') == version['tag'] and
+            owning.get('isoName') == 'AnimalTown-' + version['version'] + '.nkit.iso',
+            'Guest catalog differs from the owning resource build')
+    inputs.read(path.name)
+    return {'path': path, 'spec': spec, 'summary': summary, 'inputs': inputs, 'camera_fov': fov}
+
+
+def guest_preview_plan(guest):
+    """Select fixed originals; this metadata/image inventory cannot qualify play."""
+    from guest_cases import (ROOM_STATES, capture_labels, catalog_cases, exact,
+                             read_guest_run, record, reference as original, status_record)
+    plan, seen_files = {}, set()
+    for row in catalog_cases(guest['spec']):
+        local, run = read_guest_run(guest['inputs'], row)
+        prefix = run['mode'] + '-' + run['slot'].lower()
+        def add(name, ref, limit, image=False):
+            path = original(local, ref)
+            require(path.stat().st_size <= limit and path not in seen_files,
+                    'Guest preview source is oversized, duplicated or shared across cases')
+            require(name not in plan and re.fullmatch(r'guest-(return|rooms|reconnect)-[ab]-[a-z0-9-]+\.(json|png)', name),
+                    'Unknown or duplicate guest preview filename')
+            if image:
+                require(path.suffix.lower() == '.png', 'Guest preview screenshot is not public PNG evidence')
+                with path.open('rb') as stream:
+                    require(stream.read(8) == b'\x89PNG\r\n\x1a\n', 'Guest preview screenshot is not an original PNG')
+            else:
+                require(path.suffix.lower() == '.json', 'Guest preview metadata is not an original JSON file')
+            seen_files.add(path)
+            plan[name] = (path, dict(ref))
+        report = record(local, run['report'], 1024 * 1024)
+        require(report.get('scenario') == 'online-play' and report.get('online_mode') == run['mode'] and
+                report.get('fixture_run_id') == run['run_id'] and report.get('selected_card_slot') == run['slot'] and
+                report.get('console_role') == 'guest' and type(report.get('selected_profile')) is int and report['selected_profile'] == 1 and
+                type(report.get('local_slot')) is int and report['local_slot'] == 2 and report.get('physical_hardware') is False,
+                'Guest preview report belongs to another case or role')
+        witness = record(local, run['card_receipt'], 65536)
+        final = status_record(local, run['protocol_status'], run['run_id'], run['slot'], False)
+        require(type(witness.get('schema')) is int and witness['schema'] == 1 and witness.get('kind') == 'console-guest' and
+                witness.get('run_id') == run['run_id'] and witness.get('role') == 'guest' and
+                witness.get('selected_card_slot') == run['slot'] and type(witness.get('selected_profile')) is int and witness['selected_profile'] == 1 and
+                type(witness.get('local_slot')) is int and witness['local_slot'] == 2 and witness.get('physical_hardware') is False and
+                witness.get('target_qualified') is False and witness.get('untouched_other_card_scope') == 'logical-records' and
+                type(witness.get('checkpoint_sha256')) is str and HEX64.fullmatch(witness['checkpoint_sha256']) and
+                witness['checkpoint_sha256'] == str(final.get('fingerprint', '')).lower(),
+                'Guest preview card witness belongs to another run, checkpoint or scope')
+        add(prefix + '-report.json', run['report'], 1024 * 1024)
+        add(prefix + '-card-verification.json', run['card_receipt'], 65536)
+        add(prefix + '-build.json', run['build_receipt'], 65536)
+        require([value.get('label') for value in run['captures']] == list(capture_labels(run['mode'])),
+                'Guest preview capture set/order differs')
+        for capture in run['captures']:
+            label = capture['label']; states = ROOM_STATES if label in ('house', 'shop') else ('both-visible',)
+            expected = [state + '-' + phase for state in states for phase in ('entry', 'settled')]
+            require([value.get('name') for value in capture['observations']] == expected,
+                    'Guest preview observations are missing, duplicated or reordered')
+            require(type(capture['settles']) is list and len(capture['settles']) == len(states),
+                    'Guest preview settling records are missing')
+            for state, settle in zip(states, capture['settles']):
+                exact(settle, ('entry', 'exit', 'min_scene_delta'), 'Unknown guest preview settling fields')
+                require(settle == dict(entry=state+'-entry', exit=state+'-settled', min_scene_delta=100),
+                        'Guest preview settling labels differ')
+                observation = capture['observations'][expected.index(state+'-settled')]
+                status_record(local, observation['status'], run['run_id'], run['slot'])
+                add(prefix + '-' + label + '-' + state + '.png', observation['screenshot'], 16 * 1024 * 1024, True)
+    guest['inputs'].unchanged()
+    return plan
+
+
+def public_preview_preflight(plan, directory, protected):
+    directory = Path(directory)
+    for cursor in (directory, *directory.parents):
+        require(not cursor.is_symlink(), 'Guest preview directory contains a link')
+    require(not directory.exists() or directory.is_dir(), 'Guest preview destination is not a directory')
+    entries = list(directory.iterdir()) if directory.exists() else []
+    existing = {path.name.casefold(): path for path in entries}
+    require(len(existing) == len(entries), 'Guest preview directory has case-aliased existing files')
+    for name, (original, ref) in plan.items():
+        target = directory / name
+        require(target.resolve() not in protected and not target.is_symlink(), 'Guest preview cannot replace original inputs')
+        if name.casefold() in existing:
+            require(existing[name.casefold()].name == name and target.is_file() and
+                    target.stat().st_size == ref['bytes'] and sha(target) == ref['sha256'],
+                    'Guest preview would replace unrelated or changed existing bytes')
+
+
+def write_public_previews(plan, directory):
+    """Write new exact originals after whole-plan preflight, without overwrites."""
+    directory = Path(directory); directory.mkdir(parents=True, exist_ok=True)
+    for name, (original, ref) in plan.items():
+        target = directory / name
+        if target.exists():
+            require(not target.is_symlink() and target.is_file() and target.stat().st_size == ref['bytes'] and
+                    sha(target) == ref['sha256'], 'Existing guest preview changed after preflight')
+            continue  # Identical owned preview is a byte-for-byte no-op.
+        with original.open('rb') as incoming, target.open('xb') as outgoing:
+            shutil.copyfileobj(incoming, outgoing, 65536)
+        require(target.stat().st_size == ref['bytes'] and sha(target) == ref['sha256'],
+                'Guest preview original changed during copying')
+
+
+def summarize_guests(source, harness, main, specification, guest_specification, destination, preview_directory=None):
+    source, expected, version, _, inputs, resource_summary = graph(source, harness, main, specification)
+    guest = guest_graph(source, expected, version, guest_specification)
+    require(guest['summary']['owning']['isoSha256'] == resource_summary['isoSha256'],
+            'Guest and resource captures used different console images')
+    destination = Path(destination)
+    require(not destination.is_symlink(), 'Guest summary destination is a link')
+    require(destination.resolve() not in set(inputs.snapshots) | set(guest['inputs'].snapshots),
+            'Guest summary cannot replace original capture inputs')
+    if preview_directory is not None:
+        preview = Path(preview_directory)
+        if not preview.is_absolute():
+            preview = source / preview
+        expected_preview = source / 'out/releases' / version['tag'] / 'release-files/scenarios/online'
+        require(preview == expected_preview and destination.resolve() == expected_preview / 'guest-capture-summary.json',
+                'Guest previews belong only in the owning flat release scenarios/online directory')
+        plan = guest_preview_plan(guest)
+        protected = set(inputs.snapshots) | set(guest['inputs'].snapshots)
+        public_preview_preflight(plan, preview, protected)
+        require(not destination.exists() or destination.is_file() and destination.read_bytes() == encoded(guest['summary']),
+                'Guest summary would replace unrelated existing bytes')
+        inputs.unchanged(); guest['inputs'].unchanged()
+        write_public_previews(plan, preview)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if preview_directory is None:
+        destination.write_bytes(encoded(guest['summary']))
+    elif not destination.exists():
+        with destination.open('xb') as stream:
+            stream.write(encoded(guest['summary']))
+    inputs.unchanged()
+    guest['inputs'].unchanged()
+    return guest['summary']
+
+
 def prepared(source, version, receipt_path):
     source = Path(source).resolve()
     receipt_path = owning_path(source, receipt_path)
@@ -228,6 +383,21 @@ def qualified(proof):
             'Strict original resource verification did not qualify the final package')
 
 
+def qualified_guests(proof):
+    from guest_cases import CASES
+    require(type(proof) is dict and proof.get('schema') == 1 and
+            proof.get('kind') == 'animaltown-console-guest-verification' and
+            proof.get('artifact_provenance_verified') is True and
+            proof.get('qualification_provenance_verified') is True and
+            proof.get('physical_hardware') is False and proof.get('comparison', {}).get('result') == 'pass',
+            'Strict original guest verification did not qualify the final package')
+    cases = proof.get('cases')
+    require(type(cases) is list and all(type(row) is dict for row in cases) and
+            [(row.get('mode'), row.get('slot')) for row in cases] == list(CASES) and
+            len({row.get('run_id') for row in cases}) == len(CASES),
+            'Strict guest proof omits, repeats or changes a required case')
+
+
 def verifier_image(image, timeout):
     # Resolve once and run by immutable local identity. Merely declaring that
     # FFmpeg/Docker exists is never an authorization path.
@@ -236,7 +406,29 @@ def verifier_image(image, timeout):
     return value
 
 
-def verify(source, harness, main, specification, receipt_path, image='animaltown-dolphin-test', seconds=None, binding=None, owned_container=None):
+def run_strict(command, container_name, remaining):
+    try:
+        return subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=remaining())
+    except BaseException:
+        # Both sequential verifiers use this single owned name; cancellation
+        # can stop whichever one is active without touching another process.
+        stopped = False
+        try:
+            stopped = subprocess.run(['docker', 'stop', '--time', '5', container_name],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
+            stopped = stopped.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if not stopped:
+            try:
+                subprocess.run(['docker', 'rm', '--force', container_name],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        raise
+
+
+def verify(source, harness, main, specification, receipt_path, image='animaltown-dolphin-test', seconds=None, binding=None, owned_container=None, guest_specification=None):
     require(type(seconds) is int and seconds > 0, 'Supply an explicit measured total verifier budget')
     require(binding, 'Restore a verified immutable producer artifact before public package finalization')
     began = time.monotonic()
@@ -249,12 +441,17 @@ def verify(source, harness, main, specification, receipt_path, image='animaltown
     paths, asset_set = prepared(source, version, receipt_path)
     require(asset_set['sha256'][paths[0].name] == summary['isoSha256'],
             'Prepared ISO differs from the original captured ISO')
-    origin, original_files = verify_origin(source, expected, version, specification, receipt_path, binding, remaining)
+    origin, original_files = verify_origin(source, expected, version, specification, receipt_path, binding, remaining, guest_specification)
+    guest = guest_graph(source, expected, version, guest_specification)
+    require(guest['summary']['owning']['isoSha256'] == summary['isoSha256'], 'Guest and resource captures used different console images')
     depot = paths[1]
     with zipfile.ZipFile(depot) as archive:
         matches = [entry for entry in archive.infolist() if entry.filename == SUMMARY]
         require(len(matches) == 1 and matches[0].file_size <= 1024 * 1024 and
                 archive.read(matches[0]) == encoded(summary), 'Final Depot lacks its unchanged capture-only summary')
+        matches = [entry for entry in archive.infolist() if entry.filename == GUEST_SUMMARY]
+        require(len(matches) == 1 and matches[0].file_size <= 1024 * 1024 and
+                archive.read(matches[0]) == encoded(guest['summary']), 'Final Depot lacks its unchanged six-case guest summary')
     package = source / 'out/releases' / version['tag']
     attempt = package / 'resource-proof' / uuid.uuid4().hex
     attempt.mkdir(parents=True)
@@ -264,15 +461,19 @@ def verify(source, harness, main, specification, receipt_path, image='animaltown
     # unrelated out/ files, credentials and cards never enter the verifier mount.
     # Same-filesystem links avoid an unmeasured second copy of full video. A
     # different-filesystem input fails closed rather than silently copying it.
-    for filename in inputs.files:
+    mounted = set(inputs.files) | set(guest['inputs'].files)
+    guest_depot = guest['inputs'].path(guest['spec']['build']['depot'])
+    for filename in sorted(mounted):
         original = Path(filename)
-        relative = original.relative_to(inputs.root)
+        relative = original.relative_to(source)
         require(not any(part.casefold() in PRIVATE for part in relative.parts) and
                 original.suffix.casefold() not in ('.raw', '.gci') and original.name not in PRIVATE_RECORDS,
                 'Private evidence cannot be mounted')
         destination = public / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
-        os.link(original, destination)
+        # The unchanged portable guest catalog reads the final prepared Depot
+        # at its declared location, without gaining an absolute-path escape.
+        os.link(depot if original == guest_depot else original, destination)
     verifier = attempt / 'verifier'
     for row in installation(source, harness, expected):
         if row['path'].startswith(('tools/', 'docs/performance/')):
@@ -282,7 +483,7 @@ def verify(source, harness, main, specification, receipt_path, image='animaltown
             shutil.copyfile(original, destination)
             require(sha(destination) == row['sha256'], 'Verifier snapshot differs from its immutable manifest')
     def mapped(value):
-        return '/proof-inputs/evidence/' + portable(inputs, value).relative_to(inputs.root).as_posix()
+        return '/proof-inputs/evidence/' + portable(inputs, value).relative_to(source).as_posix()
     final_spec = {'schema': 2, 'build': {key: mapped(value) for key, value in spec['build'].items()},
                   'baseline_report': mapped(spec['baseline_report']), 'online_report': mapped(spec['online_report'])}
     final_spec['build']['depot'] = '/final/' + depot.name
@@ -301,25 +502,7 @@ def verify(source, harness, main, specification, receipt_path, image='animaltown
                '/proof-inputs/final-inputs.json']
     for key, value in expected.items():
         command += ['--expected-' + key.replace('_', '-'), value]
-    try:
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False, timeout=remaining())
-    except BaseException:
-        # Stop only this uniquely owned verifier, preserving the original
-        # timeout/cancellation even if the bounded cleanup itself fails.
-        stopped = False
-        try:
-            stopped = subprocess.run(['docker', 'stop', '--time', '5', container_name],
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
-            stopped = stopped.returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            pass
-        if not stopped:
-            try:
-                subprocess.run(['docker', 'rm', '--force', container_name],
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
-            except (OSError, subprocess.SubprocessError):
-                pass
-        raise
+    result = run_strict(command, container_name, remaining)
     (attempt / 'strict-result.json').write_bytes(result.stdout)
     # Retain only the fixed failure category; arbitrary decoder stderr is not
     # promoted into the public summary or a trusted qualification decision.
@@ -332,7 +515,23 @@ def verify(source, harness, main, specification, receipt_path, image='animaltown
             'Strict proof differs from owning source/main/harness')
     require(proof.get('build', {}).get('depotSha256') == asset_set['sha256'][depot.name],
             'Strict proof is not for the final prepared Depot')
+    guest_command = list(command)
+    at = guest_command.index('/proof-inputs/verifier/tools/verify-online-resources.py')
+    guest_command[at] = '/proof-inputs/verifier/tools/verify-online-guests.py'
+    guest_command[at + 1] = '/proof-inputs/evidence/' + guest['path'].relative_to(source).as_posix()
+    guest_command += ['--expected-camera-fov', str(guest['camera_fov'])]
+    guest_result = run_strict(guest_command, container_name, remaining)
+    (attempt / 'strict-guest-result.json').write_bytes(guest_result.stdout)
+    require(guest_result.returncode == 0, 'Actual strict guest verifier failed or is unavailable')
+    guest_proof = json_bytes(guest_result.stdout)
+    qualified_guests(guest_proof)
+    require(guest_proof.get('build') == proof['build'], 'Strict guest and resource proofs differ from the final prepared build')
+    keys = ('case_id', 'mode', 'slot', 'run_id')
+    require([{key: row.get(key) for key in keys} for row in guest_proof['cases']] ==
+            [{key: row[key] for key in keys} for row in guest['summary']['cases']],
+            'Strict guest proof reused or replaced an original case attempt')
     inputs.unchanged()
+    guest['inputs'].unchanged()
     require(owning_expected(source, harness, expected['source'], main) == expected and
             object_file(source / 'out/version.json') == version, 'Owning identities changed during strict verification')
     installation(source, harness, expected)
@@ -344,6 +543,8 @@ def verify(source, harness, main, specification, receipt_path, image='animaltown
                 'prepared_receipt_sha256': sha(receipt_path),
                 'prepared_asset_set_sha256': hashlib.sha256(encoded(asset_set)).hexdigest(),
                 'capture_sha256': summary['capture_sha256'], 'verifier_image': immutable_image,
+                'guest_capture_sha256': guest['summary']['capture_digest'],
+                'strict_guest_proof_sha256': sha(attempt / 'strict-guest-result.json'),
                 'strict_proof_sha256': sha(attempt / 'strict-result.json'),
                 'final_inputs_sha256': sha(declaration), 'physical_hardware': False,
                 'producer_artifact': origin, 'original_files': original_files}
@@ -378,6 +579,7 @@ def recheck(source, receipt_path, proof_path, expected_proof_sha256):
     require(proof['prepared_receipt_sha256'] == sha(receipt_path) and
             proof['prepared_asset_set_sha256'] == hashlib.sha256(encoded(asset_set)).hexdigest() and
             proof['strict_proof_sha256'] == sha(proof_path.with_name('strict-result.json')) and
+            proof['strict_guest_proof_sha256'] == sha(proof_path.with_name('strict-guest-result.json')) and
             proof['final_inputs_sha256'] == sha(proof_path.with_name('final-inputs.json')),
             'Prepared bytes or strict evidence changed after verification')
     return asset_set
@@ -410,9 +612,9 @@ def archive_inventory(archive):
             'Missing bounded publication transport context')
     metadata_bytes = archive.read(metadata)
     context = json_bytes(metadata_bytes)
-    require(type(context) is dict and type(context.get('schema')) is int and context.get('schema') == 1 and context.get('kind') == KIND and
+    require(type(context) is dict and type(context.get('schema')) is int and context.get('schema') == 2 and context.get('kind') == KIND and
             set(context) == {'schema', 'kind', 'qualification_decision', 'expected', 'version', 'tag',
-                             'resource_inputs', 'prepared_receipt', 'verifier_image', 'files'} and
+                             'resource_inputs', 'guest_inputs', 'prepared_receipt', 'verifier_image', 'files'} and
             context.get('qualification_decision') == 'not-evaluated' and
             type(context.get('files')) is list and context['files'], 'Unknown publication transport context')
     image = context['verifier_image']
@@ -436,6 +638,9 @@ def archive_inventory(archive):
             'Publication archive contains an undeclared directory')
     for name, (size, _) in wanted.items():
         require(archive.getinfo(name).file_size == size, 'Publication archive declared length differs')
+    for key in ('resource_inputs', 'guest_inputs', 'prepared_receipt'):
+        require('files/' + publication_path(context[key]) in wanted,
+                'Publication context names an undeclared graph or receipt')
     return context, wanted, sum(row.file_size for row in entries if not row.is_dir())
 
 
@@ -508,7 +713,7 @@ def retain_origin(source, archive_path, artifact_id, artifact_sha256, producer_r
     return locator.relative_to(source).as_posix()
 
 
-def verify_origin(source, expected, version, specification, receipt, binding, remaining):
+def verify_origin(source, expected, version, specification, receipt, binding, remaining, guest_specification=None):
     binding = Path(binding)
     if not binding.is_absolute():
         binding = source / binding
@@ -542,6 +747,7 @@ def verify_origin(source, expected, version, specification, receipt, binding, re
         require(hashlib.sha256(encoded(context)).hexdigest() == record['context_sha256'] and context['expected'] == expected and
                 context['version'] == version['version'] and context['tag'] == version['tag'] and
                 source / context['resource_inputs'] == owning_path(source, specification) and
+                guest_specification and source / context['guest_inputs'] == owning_path(source, guest_specification) and
                 source / context['prepared_receipt'] == owning_path(source, receipt),
                 'Producer artifact does not own this exact graph and final prepared set')
         for name, (size, fingerprint) in inventory.items():
@@ -589,9 +795,11 @@ def unpack_publication(archive_path, expected_sha256, bundle, maximum_bytes):
     return bundle
 
 
-def export_publication(source, harness, main, specification, receipt_path, image_archive, image_id, output):
+def export_publication(source, harness, main, specification, receipt_path, image_archive, image_id, output, guest_specification=None):
     source, expected, version, spec, inputs, summary = graph(source, harness, main, specification)
     paths, _ = prepared(source, version, receipt_path)
+    guest = guest_graph(source, expected, version, guest_specification)
+    require(guest['summary']['owning']['isoSha256'] == summary['isoSha256'], 'Guest and resource captures used different console images')
     require(re.fullmatch(r'sha256:[0-9a-f]{64}', image_id), 'Malformed frozen verifier image identity')
     image_archive, output = Path(image_archive).resolve(), Path(output).resolve()
     require(image_archive.is_file() and not image_archive.is_symlink() and image_archive.stat().st_size > 0,
@@ -601,6 +809,8 @@ def export_publication(source, harness, main, specification, receipt_path, image
     # consumer recomputes strict proof after restoring the exact final assets.
     selected = set(paths + [owning_path(source, receipt_path), owning_path(source, specification)])
     selected.update(Path(path) for path in inputs.files)
+    selected.add(guest['path'])
+    selected.update(Path(path) for path in guest['inputs'].files)
     selected.update(source / path for path in ('out/version.json', 'out/version-context.json',
                     'out/validation-plan.json', 'out/build-revisions.txt', 'out/server/BUILD.txt'))
     selected.update(path for path in (source / 'out/tools-published-binaries').rglob('*') if path.is_file())
@@ -617,9 +827,10 @@ def export_publication(source, harness, main, specification, receipt_path, image
     verifier = output / 'verifier/dolphin-image.tar'
     verifier.parent.mkdir()
     os.link(image_archive, verifier)
-    context = {'schema': 1, 'kind': KIND, 'qualification_decision': 'not-evaluated',
+    context = {'schema': 2, 'kind': KIND, 'qualification_decision': 'not-evaluated',
                'expected': expected, 'version': version['version'], 'tag': version['tag'],
                'resource_inputs': publication_path(owning_path(source, specification).relative_to(source).as_posix()),
+               'guest_inputs': publication_path(guest['path'].relative_to(source).as_posix()),
                'prepared_receipt': publication_path(owning_path(source, receipt_path).relative_to(source).as_posix()),
                'verifier_image': {'file': 'verifier/dolphin-image.tar', 'id': image_id,
                                   'bytes': image_archive.stat().st_size, 'sha256': sha(image_archive)},
@@ -629,6 +840,7 @@ def export_publication(source, harness, main, specification, receipt_path, image
             object_file(source / 'out/version.json') == version, 'Owning identities changed during transport export')
     installation(source, Path(harness).resolve(), expected)
     inputs.unchanged()
+    guest['inputs'].unchanged()
     prepared(source, version, receipt_path)
     return output / 'publication-context.json'
 
@@ -639,8 +851,8 @@ def restore_publication(source, harness, main, bundle, expected_source, expected
     expected = owning_expected(source, harness, expected_source, main)
     context = object_file(bundle / 'publication-context.json')
     require(type(context) is dict and set(context) == {'schema', 'kind', 'qualification_decision', 'expected', 'version',
-                'tag', 'resource_inputs', 'prepared_receipt', 'verifier_image', 'files'} and
-            context['schema'] == 1 and type(context['schema']) is int and context['kind'] == KIND and
+                'tag', 'resource_inputs', 'guest_inputs', 'prepared_receipt', 'verifier_image', 'files'} and
+            context['schema'] == 2 and type(context['schema']) is int and context['kind'] == KIND and
             context['qualification_decision'] == 'not-evaluated' and context['expected'] == expected and
             context['tag'] == expected_tag and type(context['version']) is str and
             expected_tag == 'v' + context['version'], 'Publication transport differs from trusted owning identities')
@@ -660,7 +872,7 @@ def restore_publication(source, harness, main, bundle, expected_source, expected
         require(relative.casefold() not in names, 'Duplicate publication transport path')
         names.add(relative.casefold())
         allowed.add('files/' + relative)
-    for key in ('resource_inputs', 'prepared_receipt'):
+    for key in ('resource_inputs', 'guest_inputs', 'prepared_receipt'):
         require('files/' + publication_path(context[key]) in allowed, 'Publication context names an undeclared file')
     actual = set()
     for path in bundle.rglob('*'):
@@ -703,7 +915,7 @@ def restore_publication(source, harness, main, bundle, expected_source, expected
             'Restored build version differs from owning context')
     prepared(source, version, source / context['prepared_receipt'])
     installation(source, harness, expected)
-    result = {'resource_inputs': context['resource_inputs'], 'prepared_receipt': context['prepared_receipt'],
+    result = {'resource_inputs': context['resource_inputs'], 'guest_inputs': context['guest_inputs'], 'prepared_receipt': context['prepared_receipt'],
               'verifier_image_archive': str(image_path), 'verifier_image_id': expected_image_id,
               'publication_binding': publication_binding}
     if github_output:
@@ -717,12 +929,17 @@ def restore_publication(source, harness, main, bundle, expected_source, expected
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='operation', required=True)
-    for operation in ('summary', 'verify'):
+    for operation in ('summary', 'guest-summary', 'verify'):
         command = sub.add_parser(operation)
         for name in ('source-root', 'harness-root', 'main-commit', 'inputs'):
             command.add_argument('--' + name, required=True)
-        if operation == 'summary':
+        if operation != 'summary':
+            command.add_argument('--guest-inputs', required=True)
+        if operation in ('summary', 'guest-summary'):
             command.add_argument('--output', type=Path, required=True)
+            if operation == 'guest-summary':
+                command.add_argument('--public-preview-directory', type=Path,
+                                     help='Copy fixed original guest JSON/settled PNG previews before final packaging; NONQUALIFYING')
         else:
             command.add_argument('--prepared-receipt', type=Path, required=True)
             command.add_argument('--verifier-image', default='animaltown-dolphin-test')
@@ -733,7 +950,7 @@ def main():
     for name in ('source-root', 'prepared-receipt', 'proof', 'expected-proof-sha256'):
         command.add_argument('--' + name, required=True)
     command = sub.add_parser('export')
-    for name in ('source-root', 'harness-root', 'main-commit', 'inputs', 'prepared-receipt',
+    for name in ('source-root', 'harness-root', 'main-commit', 'inputs', 'guest-inputs', 'prepared-receipt',
                  'verifier-image-archive', 'verifier-image-id', 'output-root'):
         command.add_argument('--' + name, required=True)
     command = sub.add_parser('unpack')
@@ -751,7 +968,7 @@ def main():
             recheck(args.source_root, args.prepared_receipt, args.proof, args.expected_proof_sha256)
         elif args.operation == 'export':
             print(export_publication(args.source_root, args.harness_root, args.main_commit, args.inputs,
-                                     args.prepared_receipt, args.verifier_image_archive, args.verifier_image_id, args.output_root))
+                                     args.prepared_receipt, args.verifier_image_archive, args.verifier_image_id, args.output_root, args.guest_inputs))
         elif args.operation == 'unpack':
             print(unpack_publication(args.archive, args.expected_archive_sha256, args.bundle_root, args.maximum_extracted_bytes))
         elif args.operation == 'restore':
@@ -762,9 +979,12 @@ def main():
         elif args.operation == 'summary':
             common = (args.source_root, args.harness_root, args.main_commit, args.inputs)
             summarize(*common, args.output)
+        elif args.operation == 'guest-summary':
+            summarize_guests(args.source_root, args.harness_root, args.main_commit, args.inputs, args.guest_inputs,
+                             args.output, args.public_preview_directory)
         else:
             common = (args.source_root, args.harness_root, args.main_commit, args.inputs)
-            print(verify(*common, args.prepared_receipt, args.verifier_image, args.maximum_verification_seconds, args.publication_binding, args.owned_container_name))
+            print(verify(*common, args.prepared_receipt, args.verifier_image, args.maximum_verification_seconds, args.publication_binding, args.owned_container_name, args.guest_inputs))
         return 0
     except (EvidenceError, ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError, zipfile.BadZipFile) as error:
         print('Resource release refused: ' + type(error).__name__, file=sys.stderr)

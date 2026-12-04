@@ -533,11 +533,11 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestDolphinTargetFixture.cs",
-      "sha256": "596fb956014510d9a4a88a8fd3f47a3186eeb4ff9604fb50aa895bb6d8cdbf7c"
+      "sha256": "7f64c9c2554f56bf5452ad8a0a74c262163866e00a1a79863a0a107e0775ff6f"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestTargetChecks.cs",
-      "sha256": "a8538eb91dabb16c26051c6742e6454a70d3ac2eec89c7f2cca75efee8815197"
+      "sha256": "4808de58e6902e4d2e2fb369b2a8babbeb0fd37a5b74e42d4c4235fd5178715d"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestTargetInputs.cs",
@@ -549,15 +549,15 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedCommerceChecks.cs",
-      "sha256": "5360df95f9700d40d165e3c432b8c56333678cdccc701f34c8f27c74a630db94"
+      "sha256": "8378c3a81d7deeacaff75bbf070d485e8047558de3d4f902c8e78033ed1c934f"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedJobFamiliesChecks.cs",
-      "sha256": "2a81340383a36fb92ae09c522e15867eb64fcdf9b2bdf6711495c09452a95c93"
+      "sha256": "171a94f85f566cdfc330fa74869b2803b6dc3a2de1dd08bb885f288b897c25da"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedVisitChecks.cs",
-      "sha256": "c98b6ae10d8ee27e7197dfadb42d1b11bcb3f6d8c9675e342a4b37789043515b"
+      "sha256": "0d5d538a886ded6389d06334c8a7a65a1bc51cac1ae0fcf8be0c9c0c517944a0"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/IdlePollingChecks.cs",
@@ -577,7 +577,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/Program.cs",
-      "sha256": "1a995c6c6f126c12ee2116d721e78463562bf77723daeca012f847cf185328d0"
+      "sha256": "362066877c45455cf419fa666183d45b3a28775e023a6179ae2ec257e9bc5e02"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
@@ -621,7 +621,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/VisitChecks.cs",
-      "sha256": "f8871475020a8eb59b5e326200fd0d7284f8d2d8e2d7bd199cd9d261eb9d8d33"
+      "sha256": "a78c58ff6aa2cea8d4e1fb5edc56312ef453cdf924de85bb49ab6e20acdbadf3"
     },
     {
       "path": "tests/AnimalTown.OnlineSmoke/AnimalTown.OnlineSmoke.csproj",
@@ -812,6 +812,14 @@
       "sha256": "891a86f7a72bec92325de8e11f7f9be72338082adb3592e11f5e0291977b0a01"
     },
     {
+      "path": "tests/guest-cases.py",
+      "sha256": "2e9c9b47cfe4380a657602b2e9d9311916cf9eed743800f5064f7e6c3a5d18b8"
+    },
+    {
+      "path": "tests/guest-preview.py",
+      "sha256": "24891ec39fd9b8f6383ed90bab64d9d14e42909c6d6328339fb1064ff5024107"
+    },
+    {
       "path": "tests/JobMaximumFixture.cs",
       "sha256": "43b8cc82bf66563674512091d0da00cd050cc2bf2e96e31a147b5c42e1864fc7"
     },
@@ -989,7 +997,7 @@
     },
     {
       "path": "tests/online-play-report.py",
-      "sha256": "065d0e75c109ee1fce6f2c3609881a5ae938895dd6a56893f6313eb8752224c9"
+      "sha256": "cfe8f36830e2a0af8eb78a9108c49c8aacae5a6308eaf369a61be85e06496ddb"
     },
     {
       "path": "tests/profile-capture-size.py",
@@ -1001,7 +1009,7 @@
     },
     {
       "path": "tests/release-bundle.py",
-      "sha256": "0bedb0302af95cae0c8744d2c85685bd283acdd7e07ab5b1e8565d4816d7ea63"
+      "sha256": "f4cecd449355f4fb288335e81d27711273ddb4b0d2df09f19c735e6fd346de89"
     },
     {
       "path": "tests/release-publish.ps1",
@@ -1033,11 +1041,11 @@
     },
     {
       "path": "tests/resource-release-publish.py",
-      "sha256": "9a32397e41e84c9614fd4501bdd84ac69e3bb7e889a38e9b8b4150ca2fc1e6c8"
+      "sha256": "e79e779552e11afafce736cd0e86c1a08d1373a42b4c855a8dff66cc97c0b3e6"
     },
     {
       "path": "tests/resource-release.py",
-      "sha256": "d38e563a33d98a32ce47598707b9ec677d4c1cd5ab12ff0bcc57b942ab0ee7bd"
+      "sha256": "18050cec9d23323f88981a74a430cee51505ca9e8b4164e184aaff6e5ac7c7fe"
     },
     {
       "path": "tests/resource-session-graph.py",
@@ -1061,7 +1069,7 @@
     },
     {
       "path": "tests/server-integration.ps1",
-      "sha256": "96f98fe7a1ff889ec3311527907e9ab077c949b57727b59f7d6e4abfcac76cb6"
+      "sha256": "d99583e753ae26228033e3f39bb0fc339b7284c314007923a769ab4ec3db2412"
     },
     {
       "path": "tests/SparseSnowReturnFixture.cs",
@@ -1104,8 +1112,12 @@
       "sha256": "6ebd023b0952fb518f24b0b36ebecad5038f1e018fb39d14bf923d1d845d4146"
     },
     {
+      "path": "tools/guest_cases.py",
+      "sha256": "d0313eba72a72d9e606f4fbfe33fcca0a9f04c4d37dd4d3464e52c2f212f0f20"
+    },
+    {
       "path": "tools/iso-smoke.py",
-      "sha256": "5ebcf981d5780d050d2d90b4ced43e728a09c3d5c1656e8df4d195d82df3c20f"
+      "sha256": "da1dedf11da682489d2ea9b53f7983b83febea9e9fab0ec4e19543caf2489b7e"
     },
     {
       "path": "tools/jobs_smoke.py",
@@ -1113,7 +1125,7 @@
     },
     {
       "path": "tools/online-play-smoke.py",
-      "sha256": "cc2ed1bbac5fd1e34831da85935cc3e8caa63450b46f84a245e834aeae94f2fa"
+      "sha256": "ace975c6065b57bfa640aff16b490c466e93ff2c3dd569dce05ab6bb11b5bfda"
     },
     {
       "path": "tools/online-review-smoke.py",
@@ -1161,7 +1173,7 @@
     },
     {
       "path": "tools/resource_release.py",
-      "sha256": "46121f64fdadd4af1b458b40fb9418c2d42a029479d09f46e04f892bbbd1bf03"
+      "sha256": "80c2ae0bf0aa31bd3ac4c4db437733792aed584b0a986bf4866a579f2b300fff"
     },
     {
       "path": "tools/resource_sessions.py",
@@ -1178,6 +1190,10 @@
     {
       "path": "tools/resource-target-smoke.py",
       "sha256": "4bd631a56659a3a7bf4e784f3d58001d2dde3284571b62c2d26117eecaf6b61b"
+    },
+    {
+      "path": "tools/verify-online-guests.py",
+      "sha256": "75e0dde14e9bfe56904e6f0c91e4bc4f2ac690becdf3fbeaffd6acd0e927926c"
     },
     {
       "path": "tools/verify-online-resources.py",
