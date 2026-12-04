@@ -37,6 +37,67 @@ def initialize(root, files):
 
 
 class PilotChecks(unittest.TestCase):
+    def startup_report(self,sequence=1,run='12345678-1234-4234-8234-123456789abc'):
+        from resource_capture import startup_observation
+        return {'schema':1,'producer':'animaltown-resource-target','run_id':run,'role':'baseline',
+                'profile':'development','qualification_decision':'not-evaluated','stages':{},
+                'failure_reason':'PRIVATE-ERROR-SENTINEL',
+                'startup':startup_observation(run,'baseline','home-wait','ANIMALTOWN GAME CONSTRUCT BEGIN',
+                    [{'completed':True},{'held':{},'completed':False}],sequence)}
+
+    def test_startup_sampling_missing_malformed_and_raced_reads_never_reuse_old_data(self):
+        pair=self.root/'startup';path=pair/'baseline/resource-run.json';write(path,self.startup_report())
+        measurements={'roles':{}};identities={}
+        def sample():P.sample_role_reports(pair,measurements,identities,1);return measurements['roles']['baseline']
+        self.assertIn('startup',sample());self.assertNotIn('PRIVATE',json.dumps(measurements))
+        path.unlink();path.parent.rmdir();self.assertNotIn('startup',sample())
+        path.parent.mkdir()
+        path.write_text('{');self.assertNotIn('startup',sample())
+        write(path,self.startup_report());self.assertIn('startup',sample())
+        original=P.read_json
+        def race(file):
+            value=original(file);file.write_text(json.dumps(value)+'\n\n');return value
+        with patch.object(P,'read_json',side_effect=race):self.assertNotIn('startup',sample())
+        self.assertEqual(sample()['startup']['sequence'],1)
+        value=self.startup_report(2);value['startup']['raw']='PRIVATE';write(path,value)
+        self.assertNotIn('startup',sample());self.assertNotIn('PRIVATE',json.dumps(measurements))
+
+    def test_startup_identity_replacement_and_stale_progress_remain_unavailable(self):
+        for replacement in ('run','role','sequence','counter'):
+            with self.subTest(replacement=replacement):
+                pair=self.root/replacement;path=pair/'baseline/resource-run.json'
+                measurements={'roles':{}};identities={};write(path,self.startup_report(2))
+                P.sample_role_reports(pair,measurements,identities,1)
+                value=self.startup_report(3)
+                if replacement=='run':value=self.startup_report(3,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+                elif replacement=='role':value['role']='online'
+                elif replacement=='sequence':value['startup']['sequence']=1
+                else:value['startup']['markers']['construct-begin']=0
+                write(path,value);P.sample_role_reports(pair,measurements,identities,2)
+                self.assertNotIn('startup',measurements['roles']['baseline'])
+                write(path,self.startup_report(4));P.sample_role_reports(pair,measurements,identities,3)
+                self.assertNotIn('startup',measurements['roles']['baseline'])
+
+    def test_failed_collection_finally_samples_current_public_startup(self):
+        source,harness,sha,_,cache=self.context_fixture()
+        context_path=P.prepare(source,harness,sha,sha,cache);pair=context_path.parent
+        context,_,_=P.load_context(context_path,validate_source=True)
+        report=pair/'baseline/resource-run.json';calls=[0]
+        class Process:
+            returncode=1
+            def poll(self):calls[0]+=1;return None if calls[0]==1 else 1
+        def launch(*args,**kwargs):write(report,self.startup_report(1));return Process()
+        def sleep(seconds):write(report,self.startup_report(2))
+        environment={'GITHUB_REPOSITORY':'capz/AnimalTown.Validation','GITHUB_RUN_ID':'1','GITHUB_RUN_ATTEMPT':'1'}
+        with patch.object(P,'require_ci'),patch.object(P,'load_context',return_value=(context,pair,source)),patch.dict(P.os.environ,environment),\
+             patch.object(P.subprocess,'Popen',side_effect=launch),patch.object(P.time,'sleep',side_effect=sleep):
+            with self.assertRaises(P.PilotError):P.collect(context_path)
+        public=json.loads((pair/'failure-public/collection-measurements.json').read_bytes())
+        self.assertEqual(public['roles']['baseline']['startup']['sequence'],2)
+        self.assertFalse(public['completed']);self.assertEqual(public['qualification_decision'],'not-evaluated')
+        self.assertNotIn('completion_observed_seconds',public['roles']['baseline'])
+        self.assertNotIn('PRIVATE',json.dumps(public))
+
     def setUp(self):
         output = ROOT.parent / 'out/resource-pilot-checks'
         output.mkdir(parents=True, exist_ok=True)

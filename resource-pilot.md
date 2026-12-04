@@ -68,6 +68,17 @@ harness and run identities. The workflow never uploads a blanket output tree,
 raw memory cards, private record directories, credential banks, collector logs
 or unaudited reports/video.
 
+During startup only, the original collector report also records fixed app-stage
+presence counts and progress through its first two recorded controller actions.
+It copies no log lines, exception text, species, button/axis values, screenshots
+or card data. Boot sampling stops before measured gameplay; the existing inputs,
+240-second home wait and qualification/card gates are unchanged. The pilot's
+sampled and final failure measurements rebuild only this exact typed allowlist.
+Missing, malformed or raced current reads are unavailable; replaced identities
+or regressing progress stop that role's public startup observations. An old
+summary is never substituted for a missing current read. These fields describe
+observed startup progress only, with no new role success or qualification claim.
+
 A later full qualification must supply final real NKit/Depot/package receipts,
 every required full sample and the original session/video/card relationships to
 the strict gate before publication. This pilot establishes no physical DOL-015

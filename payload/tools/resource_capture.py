@@ -10,6 +10,66 @@ import time
 
 BUTTONS=('A','B','X','Y','Z','L','R','START','D_UP','D_DOWN','D_LEFT','D_RIGHT')
 
+# Informational boot observations only; never resource qualification or a
+# replacement for the original controller/video records.
+STARTUP_STEPS=('before-first-action','profile-wait','second-action','home-wait','home-ready')
+STARTUP_MARKERS={
+    'title':'ANIMALTOWN TITLE READY','card-selected':'ANIMALTOWN SAVE CARD SELECTED',
+    'town-load':'ANIMALTOWN TOWN LOAD BEGIN','town-records':'ANIMALTOWN TOWN LOAD RECORDS READY',
+    'town-ready':'ANIMALTOWN TOWN LOAD READY','recovery-begin':'ANIMALTOWN ONLINE RECOVERY BEGIN',
+    'recovery-ready':'ANIMALTOWN ONLINE RECOVERY READY','profile-picker':'ANIMALTOWN PROFILE PICKER BEGIN',
+    'game-start':'ANIMALTOWN GAME START','construct-begin':'ANIMALTOWN GAME CONSTRUCT BEGIN',
+    'construct-ready':'ANIMALTOWN GAME CONSTRUCT READY','world-ready':'ANIMALTOWN READY',
+    'terrain-begin':'ANIMALTOWN STARTUP TERRAIN BEGIN','terrain-ready':'ANIMALTOWN STARTUP TERRAIN READY',
+    'model-begin':'ANIMALTOWN MODEL LOAD BEGIN','model-ready':'ANIMALTOWN MODEL LOAD READY',
+    'buildings-ready':'BUILDINGS READY',
+    'asset-failed':'ANIMALTOWN ASSET LOAD FAILED','admission-wait':'ANIMALTOWN STARTUP ADMISSION WAIT',
+    'session-failed':'ANIMALTOWN SESSION FAILED','town-failed':'TOWN LOAD ERROR:'}
+STARTUP_PHASES=('none','before','neutral','pressed','held','released','completed','failed')
+
+
+def startup_observation(run_id,role,step,text,actions,sequence):
+    counts=dict.fromkeys(STARTUP_MARKERS,0)
+    for raw in text.splitlines():
+        line=raw.split('N[OSREPORT]: ',1)[-1]
+        for key,marker in STARTUP_MARKERS.items():
+            if line==marker or line.startswith(marker+' '):counts[key]=min(65535,counts[key]+1)
+    recorded=actions[:2]
+    last=recorded[-1] if recorded else {}
+    phase='none' if not recorded else 'before'
+    for key in ('neutral','pressed','held','released'):
+        if key in last:phase=key
+    if last.get('completed') is True:phase='completed'
+    if 'failure_kind' in last:phase='failed'
+    return {'schema':1,'kind':'resource-startup-observation','run_id':run_id,'role':role,
+            'sequence':sequence,'step':step,'markers':counts,
+            'controller':{'started':len(recorded),'completed':sum(a.get('completed') is True for a in recorded),
+                          'phase':phase,'cleanup_failed':any('cleanup_failure_kind' in a for a in recorded)}}
+
+
+def checked_startup(value,run_id,role):
+    """Rebuild an exact typed public allowlist; arbitrary report data is rejected."""
+    import uuid
+    if type(value) is not dict or set(value)!={'schema','kind','run_id','role','sequence','step','markers','controller'}:
+        raise ValueError('Malformed startup summary')
+    if (type(value['schema']) is not int or value['schema']!=1 or value['kind']!='resource-startup-observation' or
+            type(run_id) is not str or str(uuid.UUID(run_id))!=run_id or value['run_id']!=run_id or
+            role not in ('baseline','online') or value['role']!=role or
+            type(value['sequence']) is not int or not 1<=value['sequence']<=2147483647 or
+            value['step'] not in STARTUP_STEPS):raise ValueError('Malformed startup identity')
+    markers=value['markers'];control=value['controller']
+    if type(markers) is not dict or set(markers)!=set(STARTUP_MARKERS) or any(type(n) is not int or not 0<=n<=65535 for n in markers.values()):
+        raise ValueError('Malformed startup counters')
+    if (type(control) is not dict or set(control)!={'started','completed','phase','cleanup_failed'} or
+            any(type(control[k]) is not int for k in ('started','completed')) or
+            not 0<=control['completed']<=control['started']<=2 or control['phase'] not in STARTUP_PHASES or
+            type(control['cleanup_failed']) is not bool):raise ValueError('Malformed startup controller progress')
+    if (control['started']==0)!=(control['phase']=='none') or control['phase']=='completed' and control['completed']!=control['started']:
+        raise ValueError('Inconsistent startup controller progress')
+    return {'schema':1,'kind':value['kind'],'run_id':run_id,'role':role,'sequence':value['sequence'],'step':value['step'],
+            'markers':{key:markers[key] for key in STARTUP_MARKERS},
+            'controller':{key:control[key] for key in ('started','completed','phase','cleanup_failed')}}
+
 
 class PresentedInputs:
     def __init__(self,controller,clock,check_alive,timeout_seconds=90,*,now=time.monotonic,pause=time.sleep):

@@ -1,5 +1,6 @@
 """Collector failure boundaries; these tests do not qualify Dolphin/hardware."""
 import importlib.util
+import copy
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,47 @@ target = importlib.util.module_from_spec(spec);spec.loader.exec_module(target)
 
 
 class CollectorChecks(unittest.TestCase):
+    def test_startup_observation_exposes_only_fixed_types_and_progress(self):
+        from resource_capture import checked_startup
+        private='PRIVATE-ENDPOINT-CREDENTIAL-ERROR-SPECIES-SENTINEL'
+        actions=[{'before':private,'buttons':[private],'completed':True},
+                 {'pressed':private,'held':private,'completed':False,'cleanup_failure_kind':private}]
+        text=('N[OSREPORT]: ANIMALTOWN TOWN LOAD BEGIN\n'
+              'N[OSREPORT]: ANIMALTOWN MODEL LOAD READY '+private+'\n'
+              'N[OSREPORT]: ANIMALTOWN ASSET LOAD FAILED '+private+'\n'+private)
+        run='12345678-1234-4234-8234-123456789abc';original=copy.deepcopy(actions)
+        summary=target.startup_observation(run,'baseline','home-wait',text,actions,3)
+        self.assertEqual(summary['markers']['town-load'],1)
+        self.assertEqual(summary['markers']['asset-failed'],1)
+        self.assertEqual(summary['controller'],{'started':2,'completed':1,'phase':'held','cleanup_failed':True})
+        self.assertNotIn(private,json.dumps(summary));self.assertEqual(actions,original)
+        self.assertEqual(checked_startup(summary,run,'baseline'),summary)
+
+    def test_startup_typed_allowlist_rejects_extra_missing_and_malformed_fields(self):
+        from resource_capture import checked_startup
+        run='12345678-1234-4234-8234-123456789abc'
+        valid=target.startup_observation(run,'baseline','profile-wait','',[],1)
+        changes=[lambda x:x.update(raw='PRIVATE'),lambda x:x.pop('markers'),
+                 lambda x:x['markers'].update(species=5),lambda x:x['markers'].update(title=True),
+                 lambda x:x['markers'].update(title=65536),lambda x:x['controller'].update(button='PRIVATE'),
+                 lambda x:x['controller'].update(started=True),lambda x:x['controller'].update(phase='PRIVATE'),
+                 lambda x:x.update(sequence=0),lambda x:x.update(role='online')]
+        for change in changes:
+            value=copy.deepcopy(valid);change(value)
+            with self.subTest(value=value),self.assertRaises((ValueError,TypeError)):checked_startup(value,run,'baseline')
+
+    def test_startup_sampling_stops_before_measured_gameplay(self):
+        run=object.__new__(target.ResourceRun)
+        run.startup_active=True;run.startup_sample_at=0;run.event_anchors=[]
+        run.c={'check_runtime_failure':lambda:None,'p':types.SimpleNamespace(poll=lambda:None),
+               'runtime_log_text':lambda:'ANIMALTOWN TITLE READY'}
+        run.observe_events=lambda text:None;samples=[]
+        run.persist=lambda:samples.append('boot')
+        with patch.object(target.time,'monotonic',return_value=1):run.alive()
+        run.startup_active=False
+        with patch.object(target.time,'monotonic',return_value=100):run.alive()
+        self.assertEqual(samples,['boot'])
+
     @staticmethod
     def frozen_packet_line(session=42):
         import profile_wire
