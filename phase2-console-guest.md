@@ -5,7 +5,7 @@ town. Preparation, host checks and report tests do not establish an actual
 console result or physical GameCube acceptance. The source and pilot pins remain
 unchanged until the reviewed harness is published and adopted.
 
-The driver provides `-DolphinOnlineScenario guest-return|guest-rooms` and
+The driver provides `-DolphinOnlineScenario guest-return|guest-rooms|guest-reconnect` and
 `-DolphinGuestCardSlot A|B` on `tests/server-integration.ps1`, with the existing
 `-PublicTunnel -DolphinIso EXACT_ISO` genuine CI requirements. The owner default
 and its movement/chat/reconnect gates are retained. Guest modes require the
@@ -46,6 +46,12 @@ validated in-view XY, with distinct owner/console/guest offsets. The shop route
 uses the validated aisle waypoints around its island. Every state has entry and
 settled source scene observations separated by at least 100 source scenes, with
 original camera/pose/control joins and actual per-room remote render masks.
+
+Reconnect fences only the disposable console's exact active connection. The
+driver requires fresh native reconnect/WSS/world synchronization, a new observed
+connection with the same visit, reservation, epoch, profile and seat, then new
+accepted stick movement. Separate before/after source captures retain both
+remote actors. The console replay cursor remains explicitly unknown.
 
 Every case freezes an owning source/main/version/ISO/harness/manifest receipt
 before launch and rechecks it after collection. The public graph contains only

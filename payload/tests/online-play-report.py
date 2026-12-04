@@ -421,6 +421,20 @@ class OnlineReportChecks(unittest.TestCase):
         path.write_bytes(b'mutated original')
         with self.assertRaisesRegex(AssertionError,'screenshot changed'):ONLINE.guest_capture_references(self.root,capture)
 
+    def test_guest_fenced_reconnect_requires_new_connection_and_same_membership(self):
+        before={'console':self.pose(1,10)};after={'console':dict(self.pose(1,10),connection_sha256='d'*64),'reconnected':True}
+        # Pose inputs are explicit synthetic protocol observations; no target
+        # or acceptance is claimed by this membership predicate.
+        for row in (before,after):row['console'].update(x=10,z=10)
+        self.assertTrue(ONLINE.guest_reconnected(before,after))
+        for key,value in (('visit_sha256','e'*64),('reservation_sha256','f'*64),('epoch',18),('selected_profile',0),('slot',0)):
+            changed=json.loads(json.dumps(after));changed['console'][key]=value
+            with self.subTest(key=key),self.assertRaises(AssertionError):ONLINE.guest_reconnected(before,changed)
+        changed=json.loads(json.dumps(after));changed['console']['connection_sha256']='a'*64
+        self.assertFalse(ONLINE.guest_reconnected(before,changed))
+        changed['console']['connection_sha256']='';self.assertRaises(AssertionError,ONLINE.guest_reconnected,before,changed)
+        after['reconnected']=False;self.assertFalse(ONLINE.guest_reconnected(before,after))
+
     def test_guest_room_plan_uses_portals_aisles_and_both_hidden_peer_cases(self):
         # Model only the controller/fixture protocol, not game or video success.
         # Real source-domain route/collision/movement checks live in C#.

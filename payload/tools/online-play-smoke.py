@@ -188,6 +188,17 @@ def movement_reference(movement):
             'action_indices':movement['input_actions']}
 
 
+def guest_reconnected(before,after):
+    prior,current=guest_pose(before),guest_pose(after)
+    if after.get('reconnected') is not True:return False
+    if any(not isinstance(row.get('connection_sha256'),str) or not re.fullmatch('[a-f0-9]{64}',row['connection_sha256']) for row in (prior,current)):
+        raise AssertionError('The fenced guest lacks an actual observed connection identity')
+    if current['connection_sha256']==prior['connection_sha256']:return False
+    if any(current.get(key)!=prior.get(key) for key in ('visit_sha256','reservation_sha256','epoch','slot','selected_profile')):
+        raise AssertionError('The fenced guest changed its accepted membership or home profile')
+    return True
+
+
 class GuestControl:
     """One fixture-owned request at a time; no arbitrary pose/room assignment."""
     def __init__(self,fixture,run,wait,inputs,evidence_root=None):
@@ -386,7 +397,7 @@ class GuestRooms:
 
 
 def run_guest(c,fixture,mode,slot):
-    if mode not in ('guest-return','guest-rooms'):raise ValueError('Guest reconnect evidence is not installed yet')
+    if mode not in ONLINE_MODES[1:]:raise ValueError('Unknown console guest case')
     from resource_capture import PresentedInputs
     root=c['root'];public=json.loads((fixture/'fixture-public.json').read_text())
     run=guest_run_id(public.get('run_id'))
@@ -502,13 +513,32 @@ def run_guest(c,fixture,mode,slot):
         # boot/spawn progress cannot stand in for the intended movement input.
         console=guest_pose(status())
         wait(lambda:type(guest_pose(status()).get('observed_pose')) is dict,'initial-authoritative-pose',45)
-        scenes.start('outdoor')
+        scenes.start('outdoor-before' if mode=='guest-reconnect' else 'outdoor')
         scenes.walk(points['outdoor-stage'])
         report['movement']=accepted_movement('movement');report['sdk_movement']=True
         scenes.walk(points['outdoor-stage'])
         scenes.pair('both-visible',points['outdoor-stage'],3)
         scenes.finish()
         if mode=='guest-rooms':GuestRooms(scenes,points,control,press,status).run()
+        if mode=='guest-reconnect':
+            prior_status,prior_ref=status_snapshot('reconnect-before');prior_pose=guest_pose(prior_status)
+            reconnect_before=inputs.cursor();marker_start=len(guest_markers(c['runtime_log_text']())[0])
+            sync_count=c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD SYNC READY')
+            control.command('fence');fence_id=control.sequence
+            def reconnected():
+                return guest_reconnected(prior_status,status()) and c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD SYNC READY')>sync_count
+            wait(reconnected,'fresh-fenced-guest-world-sync',600)
+            _,fresh_ref=status_snapshot('reconnect-after')
+            marker_text=guest_markers(c['runtime_log_text']())[0];marker_end=len(marker_text)
+            sync_marker=b'ANIMALTOWN ONLINE WORLD SYNC READY\n';sync_at=marker_text.find(sync_marker,marker_start)
+            if sync_at<0:raise AssertionError('The fresh guest resnapshot lacks its original native anchor')
+            report['reconnect']={'before_status':prior_ref['reference'],'after_status':fresh_ref['reference'],
+                'recording_before':reconnect_before,'recording_after':inputs.cursor(),'fence_control_id':fence_id,
+                'world_sync_ready':{'line':sync_marker.decode().rstrip('\n'),'marker_stream_byte_offset':sync_at},
+                'marker_start':marker_start,'marker_end':marker_end}
+            scenes.start('outdoor-after');scenes.walk(points['outdoor-stage'])
+            report['reconnect']['movement']=movement_reference(accepted_movement('reconnect-movement'))
+            scenes.walk(points['outdoor-stage']);scenes.pair('both-visible',points['outdoor-stage'],3);scenes.finish()
         # Every case must finish through the same selected-home publication,
         # acknowledgement, ordinary home world and independent card oracle.
         returning_at=len(c['runtime_log_text']());returning_before=inputs.cursor()
