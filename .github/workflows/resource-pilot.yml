@@ -114,7 +114,14 @@ jobs:
             -w /workspace -e GH_TOKEN -e ANIMALTOWN_VERSION_MAIN_REF \
             -e ANIMALTOWN_VERSION_BUILD_KIND -e ANIMALTOWN_BUILD_IMAGE="$BUILD_IMAGE" \
             "$BUILD_IMAGE" pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target game
-          sudo chown -R "$(id -u):$(id -g)" "$NUGET_PACKAGES" "$SOURCE_ROOT/out"
+          # Host restore also rewrites project bin/obj outside out/.
+          test "$SOURCE_ROOT" = "${GITHUB_WORKSPACE:?}/source"
+          test "$NUGET_PACKAGES" = "$GITHUB_WORKSPACE/.resource-pilot-nuget"
+          test -d "$SOURCE_ROOT/.git"
+          test ! -L "$SOURCE_ROOT"
+          test -d "$NUGET_PACKAGES"
+          test ! -L "$NUGET_PACKAGES"
+          sudo chown -R -- "$(id -u):$(id -g)" "$NUGET_PACKAGES" "$SOURCE_ROOT"
       - name: Build the existing Dolphin environment unchanged
         timeout-minutes: 15
         working-directory: source
