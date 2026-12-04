@@ -600,6 +600,10 @@
       "sha256": "17bb86d15ba94965254f02d81ffb59b71325674c80c0b1b83f24d85c9a9b5a9a"
     },
     {
+      "path": "tests/AnimalTown.OnlineChecks/UnattendedVisitChecks.cs",
+      "sha256": "01b6a9f4e81f14bba9167d39cb851de1b11be064d504ef80620a5e8ad3216b02"
+    },
+    {
       "path": "tests/AnimalTown.OnlineChecks/VisitChecks.cs",
       "sha256": "f8871475020a8eb59b5e326200fd0d7284f8d2d8e2d7bd199cd9d261eb9d8d33"
     },
