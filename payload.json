@@ -805,7 +805,7 @@
     },
     {
       "path": "tests/guest-cases.py",
-      "sha256": "8ef3e586b47c9e7384fa776aed2453b14b04f7593e60bc211a24fb9371e55658"
+      "sha256": "2e9c9b47cfe4380a657602b2e9d9311916cf9eed743800f5064f7e6c3a5d18b8"
     },
     {
       "path": "tests/guest-preview.py",
