@@ -1017,7 +1017,7 @@
     },
     {
       "path": "tests/resource-release.py",
-      "sha256": "43a2fadcc9f3659c5fe9ca06db0f5b5431fa8bf272dd2e79c6b8d8cd72c68766"
+      "sha256": "d38e563a33d98a32ce47598707b9ec677d4c1cd5ab12ff0bcc57b942ab0ee7bd"
     },
     {
       "path": "tests/resource-session-graph.py",

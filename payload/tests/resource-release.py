@@ -412,9 +412,10 @@ class ReleaseChecks(unittest.TestCase):
     def restored_source(self):
         f = self.f
         target = self.root / 'consumer'
-        subprocess.run(['git', 'clone', '-q', '--no-hardlinks', str(f.source), str(target)], check=True)
+        # Match the real pinned restore's byte-preserving checkout policy.
+        subprocess.run(['git', 'clone', '-q', '--no-hardlinks', '-c', 'core.autocrlf=false', str(f.source), str(target)], check=True)
         harness = target / 'out/validation/repository'
-        subprocess.run(['git', 'clone', '-q', '--no-hardlinks', str(f.harness), str(harness)], check=True)
+        subprocess.run(['git', 'clone', '-q', '--no-hardlinks', '-c', 'core.autocrlf=false', str(f.harness), str(harness)], check=True)
         for row in f.manifest['files']:
             write(target / row['path'], (harness / 'payload' / row['path']).read_bytes())
         return target, harness
@@ -422,7 +423,14 @@ class ReleaseChecks(unittest.TestCase):
     def test_closed_transport_roundtrip_preserves_every_original_byte(self):
         bundle = self.transport()
         self.origin()
-        target, harness = self.restored_source()
+        # A consumer must retain manifest bytes even when the host normally
+        # rewrites checkout line endings, as Windows hosted runners do.
+        config = self.root / 'consumer-global.gitconfig'
+        config.write_text('[core]\n\tautocrlf = true\n')
+        with patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': str(config), 'GIT_CONFIG_NOSYSTEM': '1'}):
+            target, harness = self.restored_source()
+            self.assertEqual(git(target, 'config', '--get', 'core.autocrlf'), 'false')
+            self.assertEqual(git(harness, 'config', '--get', 'core.autocrlf'), 'false')
         output = self.root / 'github-output'
         result = R.restore_publication(target, harness, self.f.expected['main'], bundle, self.f.expected['source'],
                                        self.f.version['tag'], 'sha256:' + '1' * 64, self.producer_archive, 123,
