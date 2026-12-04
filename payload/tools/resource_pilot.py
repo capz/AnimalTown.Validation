@@ -17,6 +17,7 @@ import time
 import uuid
 
 from resource_provenance import HEX40, HEX64, json_bytes
+from resource_capture import checked_startup, STARTUP_STEPS
 
 
 KIND = 'animaltown-resource-development-pilot'
@@ -259,6 +260,55 @@ def directory_bytes(root):
     return total
 
 
+def sample_role_reports(pair,measurements,identities,elapsed):
+    """Keep only current, typed startup observations; never retain a stale copy."""
+    for role in ('baseline','online'):
+        if not (pair/role).exists():
+            if role in measurements['roles']:
+                measurements['roles'][role].pop('startup',None)
+                measurements['roles'][role]['startup_unavailable']='report-unavailable'
+            continue
+        row=measurements['roles'].setdefault(role,{'first_observed_seconds':elapsed})
+        row.pop('startup',None);row.pop('startup_unavailable',None)
+        state=identities.setdefault(role,{})
+        if state.get('invalidated'):
+            row['startup_unavailable']='identity-or-progress-changed';continue
+        try:
+            path=pair/role/'resource-run.json';before=path.stat();report=read_json(path);after=path.stat()
+            if (before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_ino,after.st_size,after.st_mtime_ns):
+                row['startup_unavailable']='report-race';continue
+        except (OSError,ValueError):
+            row['startup_unavailable']='report-unavailable';continue
+        if (type(report) is not dict or type(report.get('schema')) is not int or report['schema']!=1 or
+                report.get('producer')!='animaltown-resource-target' or report.get('role')!=role or
+                report.get('profile')!='development' or report.get('qualification_decision')!='not-evaluated'):
+            state['invalidated']=True;row['startup_unavailable']='identity-or-progress-changed';continue
+        run_id=report.get('run_id')
+        if 'run_id' in state and run_id!=state['run_id']:
+            state['invalidated']=True;row['startup_unavailable']='identity-or-progress-changed';continue
+        try:
+            valid_id=type(run_id) is str and str(uuid.UUID(run_id))==run_id
+        except ValueError:valid_id=False
+        if not valid_id:
+            row['startup_unavailable']='summary-unavailable';continue
+        state['run_id']=run_id
+        # This is the existing observed card-proof claim, not a startup result.
+        stages=report.get('stages',{})
+        if type(stages) is dict and stages.get('card_verification'):
+            row.setdefault('completion_observed_seconds',elapsed)
+        try:summary=checked_startup(report.get('startup'),run_id,role)
+        except (ValueError,TypeError,KeyError):
+            row['startup_unavailable']='summary-unavailable';continue
+        old=state.get('summary')
+        if old is not None and (summary['sequence']<old['sequence'] or
+                summary['sequence']==old['sequence'] and summary!=old or
+                STARTUP_STEPS.index(summary['step'])<STARTUP_STEPS.index(old['step']) or
+                any(summary['markers'][key]<old['markers'][key] for key in old['markers']) or
+                any(summary['controller'][key]<old['controller'][key] for key in ('started','completed'))):
+            state['invalidated']=True;row['startup_unavailable']='identity-or-progress-changed';continue
+        state['summary']=summary;row['startup']=copy.deepcopy(summary)
+
+
 def collect(path):
     require_ci(os.environ)
     context, pair, source = load_context(path, validate_source=True)
@@ -275,6 +325,7 @@ def collect(path):
                '-ResourceProfile', 'development', '-ResourceOutputRoot', str(pair.relative_to(source))]
     began = time.monotonic()
     process = None
+    role_identities={}
     try:
         process = subprocess.Popen(command, cwd=source, start_new_session=True)
         while process.poll() is None:
@@ -282,14 +333,7 @@ def collect(path):
             measurements['wall_seconds'] = elapsed
             measurements['peak_pair_bytes'] = max(measurements['peak_pair_bytes'], directory_bytes(pair))
             measurements['minimum_free_bytes'] = min(measurements['minimum_free_bytes'], shutil.disk_usage(pair).free)
-            for role in ('baseline', 'online'):
-                if (pair / role).exists():
-                    row = measurements['roles'].setdefault(role, {'first_observed_seconds': elapsed})
-                    report_path = pair / role / 'resource-run.json'
-                    if report_path.is_file():
-                        report = read_json(report_path)
-                        if report.get('stages', {}).get('card_verification'):
-                            row.setdefault('completion_observed_seconds', elapsed)
+            sample_role_reports(pair,measurements,role_identities,elapsed)
             write_json(measurement_path, measurements)
             write_json(pair / 'failure-public/collection-measurements.json', measurements)
             require(elapsed < COLLECTION_SECONDS, 'Development collection exceeded its pilot deadline')
@@ -329,6 +373,7 @@ def collect(path):
             measurements['wall_seconds'] = time.monotonic() - began
             measurements['peak_pair_bytes'] = max(measurements['peak_pair_bytes'], directory_bytes(pair))
             measurements['minimum_free_bytes'] = min(measurements['minimum_free_bytes'], shutil.disk_usage(pair).free)
+            sample_role_reports(pair,measurements,role_identities,measurements['wall_seconds'])
             write_json(measurement_path, measurements)
             write_json(pair / 'failure-public/collection-measurements.json', measurements)
         except Exception as error:
