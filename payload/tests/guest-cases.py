@@ -239,6 +239,8 @@ class GuestChecks(unittest.TestCase):
 
     def test_preparation_is_original_only_nonqualifying_and_depot_cycle_free(self):
         fixture=GuestEvidenceFixture(self.root,manifest=self.manifest)
+        depot=(self.root/fixture.catalog['build']['depot']).resolve()
+        depot_key=str(depot)
         first=G.prepare_guest_summary(fixture.catalog,self.root,fixture.expected)
         summary,inventory=first['summary'],first['inventory']
         self.assertEqual(summary['qualification_decision'],'not-evaluated')
@@ -247,17 +249,17 @@ class GuestChecks(unittest.TestCase):
         selected={row['file'] for row in inventory['files']}
         self.assertFalse(selected & set(fixture.catalog['build'].values()))
         self.assertNotIn('guests.json',selected)
-        self.assertIn(str(self.root/fixture.catalog['build']['depot']),first['inputs'].files)
+        self.assertIn(depot_key,first['inputs'].files)
         self.assertEqual(len(inventory['cases']),6)
         self.assertTrue(all(row['original_files']>0 for row in inventory['cases']))
         # A final legitimate Depot attachment changes its complete ZIP hash,
         # while original case bytes and immutable ISO identities stay frozen.
-        with zipfile.ZipFile(self.root/fixture.catalog['build']['depot'],'a') as archive:
+        with zipfile.ZipFile(depot,'a') as archive:
             archive.writestr('release/scenarios/online/guest-return-a-report.json',b'{"qualification_decision":"not-evaluated"}')
         second=G.prepare_guest_summary(fixture.catalog,self.root,fixture.expected)
         self.assertEqual(second['summary']['capture_digest'],summary['capture_digest'])
-        self.assertNotEqual(second['inputs'].files[str(self.root/fixture.catalog['build']['depot'])]['sha256'],
-                            first['inputs'].files[str(self.root/fixture.catalog['build']['depot'])]['sha256'])
+        self.assertNotEqual(second['inputs'].files[depot_key]['sha256'],
+                            first['inputs'].files[depot_key]['sha256'])
         with self.assertRaises(G.EvidenceError):first['inputs'].unchanged()
         self.assertFalse(G.verify_guest_cases(fixture.catalog,self.root,fixture.expected)['qualification_provenance_verified'])
 
