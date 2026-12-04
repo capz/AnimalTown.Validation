@@ -199,14 +199,16 @@ static partial class HostedVisitChecks
             }
             throw new Exception("Authenticated movement could not reach the fixture resident");
         }
-        public async Task WalkToPoint(float targetX,float targetZ)
+        public async Task WalkToPoint(float targetX,float targetZ,float arrivalRadius=.4f)
         {
+            if(!float.IsFinite(arrivalRadius)||arrivalRadius<=0||arrivalRadius>.4f)throw new ArgumentOutOfRangeException(nameof(arrivalRadius));
+            float arrivalSquared=arrivalRadius==.4f?.16f:arrivalRadius*arrivalRadius;
             var world=State.World!;long deadline=Environment.TickCount64+30000;
             while(Environment.TickCount64<deadline)
             {
                 float x=Position.X/65536f,z=Position.Z/65536f;
                 float dx=targetX-x,dz=targetZ-z;
-                if(dx*dx+dz*dz<.16f){await Move(default);return;}
+                if(dx*dx+dz*dz<arrivalSquared){await Move(default);return;}
                 var step=NextStep(world,x,z,targetX,targetZ,Position.Room);dx=step.X-x;dz=step.Z-z;
                 float scale=MathF.Max(.0001f,MathF.Sqrt(dx*dx+dz*dz));
                 await Move(new((sbyte)Math.Clamp((int)(dx/scale*127),-127,127),(sbyte)Math.Clamp((int)(dz/scale*127),-127,127),true));

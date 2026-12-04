@@ -16,7 +16,44 @@ internal static class GuestTargetChecks
             var before=new SaveRepository(home).Load()!;var target=new SaveRepository(destination).Load()!;
             check(before.ActiveProfile==1&&before.Profiles.All(p=>p.Created)&&before.Town.Seed!=target.Town.Seed&&before.Town.Jobs.TownId!=target.Town.Jobs.TownId,"Guest fixture selects an existing nonzero profile in a separate private home");
             var points=DolphinTargetFixture.GuestPoints(target);
-            check(points.Select(p=>p.name).Distinct().Count()==7&&points.Any(p=>p.building==0&&p.room!=0)&&points.Any(p=>p.building==7&&p.room==TownShop.Room),"Guest route uses actual house and shop portal geometry");
+            check(points.Select(p=>p.name).Distinct().Count()==15&&points.Any(p=>p.building==0&&p.room!=0)&&points.Any(p=>p.building==7&&p.room==TownShop.Room),"Guest route uses actual house and shop portal geometry");
+            DolphinTargetFixture.GuestPoint Point(string name)=>points.Single(p=>p.name==name);
+            foreach(var role in new[]{"owner","console","guest"})
+            {
+                var house=Point("house-visible-"+role);var shop=Point("shop-visible-"+role);
+                check(house.room==1&&shop.room==24&&house.building==0&&shop.building==7&&house.x==shop.x&&house.z==shop.z,
+                    "Each human has exactly the same named overlap goal across the real house and shop rooms");
+                check(BuildingWorld.CanStand(target,house.room,house.x,house.z)&&BuildingWorld.CanStand(target,shop.room,shop.x,shop.z),
+                    "Both actual room layouts admit the overlap goal for "+role);
+                foreach(string otherRole in new[]{"owner","console","guest"}.Where(candidate=>candidate!=role))
+                {
+                    var otherGoal=Point("house-visible-"+otherRole);
+                    check(Math.Abs(house.x-otherGoal.x)>2*BuildingWorld.Radius,"Overlap goals keep distinct humans separated");
+                }
+                foreach(var room in new[]{"house","shop"})
+                {
+                    var traversal=room=="house"?new[]{Point("house-inside"),house,Point("house-exit")}:
+                        new[]{Point("shop-inside"),Point("shop-aisle-south"),Point("shop-aisle-north"),shop,Point("shop-aisle-north"),Point("shop-aisle-south"),Point("shop-exit")};
+                    for(int i=1;i<traversal.Length;i++)
+                        check(BuildingWorld.Segment(target,traversal[i].room,traversal[i-1].x,traversal[i-1].z,traversal[i].x,traversal[i].z),
+                            "Ordinary "+room+" movement reaches and returns from the overlap goal without crossing fixtures");
+                    float walkX=traversal[0].x,walkZ=traversal[0].z;
+                    foreach(var goal in traversal.Skip(1))
+                    {
+                        for(int tick=0;tick<256;tick++)
+                        {
+                            float dx=goal.x-walkX,dz=goal.z-walkZ,length=MathF.Sqrt(dx*dx+dz*dz);if(length<.24f)break;
+                            var input=new OnlineMovementInput((sbyte)(dx/length*127),(sbyte)(dz/length*127),true);
+                            OnlineMovementRules.Move(target,goal.room,input,.1f,ref walkX,ref walkZ,out _);
+                        }
+                        check(MathF.Sqrt((goal.x-walkX)*(goal.x-walkX)+(goal.z-walkZ)*(goal.z-walkZ))<.24f,
+                            "Production movement ticks can follow the "+room+" aisle route at the tighter guest arrival bound");
+                    }
+                }
+            }
+            var shopDoor=Point("shop-inside");var shopConsole=Point("shop-visible-console");
+            check(!BuildingWorld.Segment(target,TownShop.Room,shopDoor.x,shopDoor.z,shopConsole.x,shopConsole.z),
+                "The actual shop display island rejects a direct shortcut; named aisle movement is necessary");
             var description=JsonSerializer.SerializeToElement(DolphinTargetFixture.GuestPublicInputs(run,"B",home,destination,points));
             check(description.GetProperty("picker_initial_profile").GetInt32()==before.ActiveProfile&&description.GetProperty("picker_initial_profile").GetInt32()==1,"The public picker contract derives profile 1 from the actual stored home; A confirms without moving to profile 2");
             string account=Guid.NewGuid().ToString(),device=Guid.NewGuid().ToString(),reservation=Guid.NewGuid().ToString(),origin="https://guest.example";

@@ -51,6 +51,14 @@ static partial class DolphinTargetFixture
             int room=BuildingWorld.Space(entry.Item1);BuildingWorld.InsideDoor(destination,room,out x,out z);
             points.Add(new(entry.Item2+"-inside",room,x,z-.7f,entry.Item1));points.Add(new(entry.Item2+"-exit",room,x,z-.4f,entry.Item1));
         }
+        // The same three distinct actor goals in both actual interiors allow
+        // their original camera projections to be compared without relocating actors.
+        foreach(var entry in new[]{(0,"house"),(7,"shop")})
+            foreach(var role in new[]{("owner",.75f),("console",2f),("guest",3.25f)})
+                points.Add(new(entry.Item2+"-visible-"+role.Item1,BuildingWorld.Space(entry.Item1),role.Item2,1.35f,entry.Item1));
+        // Go around the production display island using ordinary movement.
+        points.Add(new("shop-aisle-south",TownShop.Room,1.5f,6.65f,7));
+        points.Add(new("shop-aisle-north",TownShop.Room,1.5f,1.35f,7));
         foreach(var point in points)if(!BuildingWorld.CanStand(destination,point.room,point.x,point.z,0,false))throw new FormatException("guest-route-point-blocked");
         return points.ToArray();
     }
@@ -174,7 +182,7 @@ static partial class DolphinTargetFixture
                             if(request.Op is "stage" or "walk")
                             {
                                 var point=points.Single(p=>p.name==(request.Op=="stage"?"outdoor-stage":request.Point));
-                                if(client.Position.Room!=point.room)throw new Exception("guest-walk-room-mismatch");await client.WalkToPoint(point.x+(request.Op=="stage"?(request.Companion==0?-2:2):0),point.z);
+                                if(client.Position.Room!=point.room)throw new Exception("guest-walk-room-mismatch");await client.WalkToPoint(point.x+(request.Op=="stage"?(request.Companion==0?-2:2):0),point.z,.24f);
                             }
                             else
                             {

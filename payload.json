@@ -533,11 +533,11 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestDolphinTargetFixture.cs",
-      "sha256": "596fb956014510d9a4a88a8fd3f47a3186eeb4ff9604fb50aa895bb6d8cdbf7c"
+      "sha256": "7f64c9c2554f56bf5452ad8a0a74c262163866e00a1a79863a0a107e0775ff6f"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestTargetChecks.cs",
-      "sha256": "a8538eb91dabb16c26051c6742e6454a70d3ac2eec89c7f2cca75efee8815197"
+      "sha256": "4808de58e6902e4d2e2fb369b2a8babbeb0fd37a5b74e42d4c4235fd5178715d"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestTargetInputs.cs",
@@ -557,7 +557,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedVisitChecks.cs",
-      "sha256": "c98b6ae10d8ee27e7197dfadb42d1b11bcb3f6d8c9675e342a4b37789043515b"
+      "sha256": "6f491b2edf7e40c6685ea35a976c1320092a2e35e01e4fb666e7573acf2c5273"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/OnlineReturnStageChecks.cs",
