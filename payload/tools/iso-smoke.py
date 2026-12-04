@@ -38,6 +38,8 @@ from datetime import datetime, timezone
 
 disc=Path(sys.argv[1]).resolve()
 root=Path(sys.argv[2]).resolve();root.mkdir(parents=True,exist_ok=True)
+if '--online-people' in sys.argv and '--online-play' not in sys.argv:
+    raise ValueError('People captures require the actual online target')
 if '--resource-play' in sys.argv and any(flag in sys.argv for flag in ('--season','--rtc-rollover','--daylight-clock','--daylight-location','--jobs','--online-play')):
     raise ValueError('Matched resource runs use the current clock and their dedicated fixture only')
 profile_seconds=int(sys.argv[sys.argv.index('--profile-seconds')+1]) if '--profile-seconds' in sys.argv else 25
@@ -3043,6 +3045,7 @@ if '--online-play' in sys.argv:
     guest_spec=importlib.util.spec_from_file_location('online_role_options',str(Path(__file__).with_name('online-play-smoke.py')))
     guest_module=importlib.util.module_from_spec(guest_spec);guest_spec.loader.exec_module(guest_module)
     online_target_mode,online_target_slot=guest_module.online_mode(sys.argv)
+    guest_module.people_capture_option(sys.argv)
     if online_target_mode!='owner':
         if any(not (root/('MemoryCard'+slot+'.USA.raw')).is_file() for slot in ('A','B')):
             raise ValueError('Console guest qualification requires both explicit private cards')
