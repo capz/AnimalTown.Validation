@@ -32,6 +32,12 @@ static class ChatIdentityChecks
             "Ring wrap retains ordered original cursors even when every message has equal text");
         check(retained.Cursor==1&&retained.Name=="Rowan"&&retained.Text=="Repeated text"&&ring.ChatAt(0).Cursor!=retained.Cursor,
             "A selected message value stays stable after its history slot is reused");
+        check(!Chat(ring,41,new(53,59),"Rejected sender","Rejected trailing bytes",true),
+            "A valid chat prefix with trailing bytes is rejected");
+        check(ring.ChatCount==32&&ring.Cursor==40&&ring.ChatAt(0).Cursor==9&&ring.ChatAt(31).Cursor==40&&retained.Cursor==1,
+            "Rejected trailing chat must not evict accepted history or change message/global/selected cursors");
+        for(int index=0;index<32;index++)check(ring.ChatAt(index).Cursor==index+9&&ring.ChatAt(index).Sender.Same(Speaker)&&ring.ChatAt(index).Text=="Repeated text",
+            "Every full-ring message remains unchanged after rejected trailing chat");
         check(Chat(ring,1,new(5,7),"Old replay","Old replay")&&ring.ChatCount==32&&ring.ChatAt(0).Cursor==9,
             "Replaying an evicted cursor does not insert it into the current history again");
         foreach(int invalid in new[]{-1,32})
@@ -39,6 +45,11 @@ static class ChatIdentityChecks
             bool refused=false;try{ring.ChatAt(invalid);}catch(ArgumentOutOfRangeException){refused=true;}
             check(refused,"History bounds still reject unavailable message indices");
         }
+        using var rejected=new OnlineVisitState();
+        check(!Chat(rejected,1,Speaker,"Rowan","Rejected prefix",true)&&rejected.ChatCount==0&&rejected.Cursor==0,
+            "Rejected trailing chat leaves an empty received history and cursor unchanged");
+        check(Chat(rejected,1,Speaker,"Rowan","Accepted complete message")&&rejected.ChatCount==1&&rejected.ChatAt(0).Cursor==1&&
+            rejected.ChatAt(0).Text=="Accepted complete message","A later complete event with the same cursor remains the only accepted message");
 
         using var resumed=new OnlineVisitState();
         const long watermark=(1L<<40)+7;
@@ -65,13 +76,14 @@ static class ChatIdentityChecks
         ring.Dispose();check(retained.Cursor==1&&retained.Text=="Repeated text","Clearing visit history cannot mutate a previously selected value");
     }
 
-    static bool Chat(OnlineVisitState state,long cursor,OnlineId speaker,string name,string text)
-        =>Event(state,cursor,4,w=>{w.Id(speaker);w.Text(name,32);w.Text(text,TownChat.MaximumLength);});
+    static bool Chat(OnlineVisitState state,long cursor,OnlineId speaker,string name,string text,bool trailing=false)
+        =>Event(state,cursor,4,w=>{w.Id(speaker);w.Text(name,32);w.Text(text,TownChat.MaximumLength);},trailing);
 
-    static bool Event(OnlineVisitState state,long cursor,int kind,Action<OnlinePacketWriter> payload)
+    static bool Event(OnlineVisitState state,long cursor,int kind,Action<OnlinePacketWriter> payload,bool trailing=false)
     {
         var bytes=new byte[OnlineWire.MaxPayloadSize];var writer=new OnlinePacketWriter(bytes);
         writer.Byte(OnlineGameplayCodec.Event);writer.Long(cursor);writer.Int(kind);payload(writer);
+        if(trailing)writer.Byte(0x7f);
         // The frame sequence is deliberately unrelated to the 64-bit durable
         // event cursor. Received identity must come from the payload itself.
         return state.Apply(new(OnlineFrameType.ReliableEvent,writer.Count,73,991),bytes,0,writer.Count);

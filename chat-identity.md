@@ -18,6 +18,8 @@ and bounded production snapshot pages. It checks later hidden/world events,
 equal-text messages, replay duplicates, history wrap/eviction, retained selected
 values, cursor values above 32 bits, snapshot continuation and the existing report
 command's sender/cursor fields. It performs no network, server, UI or card actions.
+It also rejects valid chat prefixes with trailing bytes without changing empty
+or full history, any retained message, the global cursor or a selected value.
 
 Testing an unpublished source/harness pair requires an explicitly labeled managed
 test overlay in an isolated source clone. That overlay cannot authorize publication
