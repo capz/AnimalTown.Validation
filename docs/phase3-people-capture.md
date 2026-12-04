@@ -30,6 +30,14 @@ report and unmute effects; it exports no account rows, credentials or card
 contents. A changed cursor, different report text, missing successful receipt,
 unexpected previous operation or stopped presentation fails the segment.
 
+`--people-observer-checks` runs the focused command-body/receipt parser checks.
+`--people-observer-db-checks` additionally uses the existing disposable
+`ANIMALTOWN_TEST_CONNECTION` and its own generated schema to test the observer's
+SQL joins, bounds and negative cases through a read-only connection. This is
+an observer-I/O check, not a server gameplay claim. The opt-in target runs it
+before starting the real console fixture. Every actual target observation
+then reads the production server's committed rows.
+
 Original screenshots are named `online-play-people-*.png`. The explicitly
 nonqualifying `online-people-capture.json` retains the bounded observations and
 their screenshot names. Its observations do not prove that the rendered UI

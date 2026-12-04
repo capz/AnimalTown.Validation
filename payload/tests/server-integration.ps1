@@ -236,6 +236,10 @@ function RunDolphinTarget([string]$Origin){
     # permits than a three-card import needs. Retain the database and tunnel,
     # but give this independent target fixture a fresh, fully enabled limiter.
     RestartBackend 'Dolphin target backend did not become ready'
+    if($DolphinPeopleCapture){
+        dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --people-observer-db-checks
+        if($LASTEXITCODE){throw 'People capture observer database checks failed'}
+    }
     $fixtureArguments=if($guest){@('--dolphin-guest-fixture',$Origin,$fixture,$DolphinGuestCardSlot)}else{@('--dolphin-fixture',$Origin,$fixture)}
     if($DolphinPeopleCapture){$fixtureArguments+=@('--people-capture')}
     $client=Start-Process dotnet -ArgumentList (@('run','--project','tests/AnimalTown.OnlineChecks','-c','Release','--')+$fixtureArguments) -PassThru -RedirectStandardOutput "$target/fixture.log" -RedirectStandardError "$target/fixture-error.log"

@@ -4,7 +4,7 @@ using AnimalTown.Online;
 
 if(args.Length>0){int resourceArguments=args[0] switch{"--dolphin-resource-fixture"=>4,"--dolphin-resource-baseline-verify"=>4,"--dolphin-resource-verify"=>5,_=>0};if(resourceArguments!=0&&args.Length!=resourceArguments)throw new ArgumentException("Invalid resource fixture argument count");}
 
-if(args.Length>0&&args[0]=="--dolphin-fixture"){await DolphinTargetFixture.Run(args[1],args[2],args.Contains("--prepare-only"));return;}
+if(args.Length>0&&args[0]=="--dolphin-fixture"){await DolphinTargetFixture.Run(args[1],args[2],args.Contains("--prepare-only"),args.Contains("--people-capture"));return;}
 if(args.Length>0&&args[0]=="--dolphin-verify"){DolphinTargetFixture.Verify(args[1],args[2]);return;}
 if(args.Length>0&&args[0]=="--dolphin-guest-fixture")
 {
@@ -23,6 +23,18 @@ if(args.Length>0&&args[0]=="--http-rate-limit"){await RateLimitChecks.Run(args[1
 
 int checks = 0;
 void Check(bool condition, string reason) { checks++; if (!condition) throw new Exception(reason); }
+if(args.Length>0&&args[0]=="--people-observer-checks")
+{
+    if(args.Length!=1)throw new ArgumentException("People observer checks require no extra arguments");
+    DolphinPeopleCaptureChecks.Run(Check);Console.WriteLine($"{checks} People receipt observer checks passed.");return;
+}
+if(args.Length>0&&args[0]=="--people-observer-db-checks")
+{
+    if(args.Length!=1)throw new ArgumentException("People observer database checks require no extra arguments");
+    DolphinPeopleCaptureChecks.Run(Check);
+    await DolphinPeopleCaptureChecks.RunDatabase(Environment.GetEnvironmentVariable("ANIMALTOWN_TEST_CONNECTION")??throw new Exception("A disposable test database is required"),Check);
+    Console.WriteLine($"{checks} People receipt/database observer checks passed.");return;
+}
 if(args.Length>0&&args[0]=="--people-model-checks")
 {
     if(args.Length!=1)throw new ArgumentException("People model checks require no extra arguments");
@@ -48,6 +60,7 @@ if(args.Length==1&&args[0]=="--resource-target-checks"){Console.WriteLine($"{che
 GuestTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--guest-target-checks"){Console.WriteLine($"{checks} guest target fixture/oracle checks passed.");return;}
 OnlineModerationChecks.Run(Check);
+DolphinPeopleCaptureChecks.Run(Check);
 PairingFailureChecks.Run(Check);
 Check(OnlineWebSocketUpgrade.AcceptKey("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "RFC 6455 published handshake vector");
 var random = new Mask();
