@@ -809,7 +809,7 @@
     },
     {
       "path": "tests/guest-cases.py",
-      "sha256": "062e20055c82f8b09d24805c7ad7e03b874c33cc050cf7cf378a69519378f3df"
+      "sha256": "77cf2989f1b5e0a6b028a3ceab322dc34b4da9b1ec5b22b45166bbb6a7e63d34"
     },
     {
       "path": "tests/JobMaximumFixture.cs",
@@ -1105,7 +1105,7 @@
     },
     {
       "path": "tools/guest_cases.py",
-      "sha256": "a4f37fa1fbfc3c8fddaf520bbe580da05bd24d2e0e40ad1c07a7fa57f1d5c993"
+      "sha256": "d0313eba72a72d9e606f4fbfe33fcca0a9f04c4d37dd4d3464e52c2f212f0f20"
     },
     {
       "path": "tools/iso-smoke.py",
