@@ -135,6 +135,31 @@ class GuestEvidenceFixture:
     def save_catalog(self):
         self.catalog_path.write_bytes(G.encoded(self.catalog))
 
+    def add_preview_records(self):
+        """Public attachment fixtures only; AVI still cannot qualify a target."""
+        import struct
+        import zlib
+        for case_id,run in self.runs.items():
+            run['report']=self.put(case_id,'report.json',dict(scenario='online-play',online_mode=run['mode'],
+                fixture_run_id=run['run_id'],selected_card_slot=run['slot'],console_role='guest',selected_profile=1,
+                local_slot=2,physical_hardware=False,passed=False,scope='synthetic nonqualifying attachment fixture'))
+            run['card_receipt']=self.put(case_id,'card-verification.json',dict(schema=1,kind='console-guest',role='guest',
+                run_id=run['run_id'],selected_card_slot=run['slot'],selected_profile=1,local_slot=2,physical_hardware=False,
+                target_qualified=False,untouched_other_card_scope='logical-records',checkpoint_sha256='d'*64,
+                passed=False,scope='synthetic nonqualifying attachment fixture'))
+            for capture in run['captures']:
+                for observation in capture['observations']:
+                    # A valid tiny synthetic PNG, not a rendered game frame.
+                    label=case_id+'-'+capture['label']+'-'+observation['name']
+                    def chunk(kind,data):
+                        return struct.pack('>I',len(data))+kind+data+struct.pack('>I',zlib.crc32(kind+data))
+                    png=(b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>2I5B',1,1,8,2,0,0,0))+
+                         chunk(b'tEXt',b'Scope\0SYNTHETIC NONQUALIFYING '+label.encode())+
+                         chunk(b'IDAT',zlib.compress(b'\x00\x00\x00\x00'))+chunk(b'IEND',b''))
+                    observation['screenshot']=self.put(case_id,label+'.png',png)
+            self.save_case(case_id)
+        self.save_catalog()
+
 
 class GuestChecks(unittest.TestCase):
     def setUp(self):

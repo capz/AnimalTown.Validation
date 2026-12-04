@@ -805,7 +805,11 @@
     },
     {
       "path": "tests/guest-cases.py",
-      "sha256": "77cf2989f1b5e0a6b028a3ceab322dc34b4da9b1ec5b22b45166bbb6a7e63d34"
+      "sha256": "8ef3e586b47c9e7384fa776aed2453b14b04f7593e60bc211a24fb9371e55658"
+    },
+    {
+      "path": "tests/guest-preview.py",
+      "sha256": "dda245eb7773eb6559aae28542a666d8df8245ebe87aee3b28b461d255a94444"
     },
     {
       "path": "tests/JobMaximumFixture.cs",
@@ -997,7 +1001,7 @@
     },
     {
       "path": "tests/release-bundle.py",
-      "sha256": "0bedb0302af95cae0c8744d2c85685bd283acdd7e07ab5b1e8565d4816d7ea63"
+      "sha256": "f4cecd449355f4fb288335e81d27711273ddb4b0d2df09f19c735e6fd346de89"
     },
     {
       "path": "tests/release-publish.ps1",
@@ -1033,7 +1037,7 @@
     },
     {
       "path": "tests/resource-release.py",
-      "sha256": "8b0634f7b1c4257a14f2f084ca9ed233a98f253ac24179928834c0b7a9a6eb1c"
+      "sha256": "18050cec9d23323f88981a74a430cee51505ca9e8b4164e184aaff6e5ac7c7fe"
     },
     {
       "path": "tests/resource-session-graph.py",
@@ -1161,7 +1165,7 @@
     },
     {
       "path": "tools/resource_release.py",
-      "sha256": "ff1760a925f410a40e6e13bc37657e4fba32eaafb63f0e3cae69025d04fafe0c"
+      "sha256": "f4049f54b3ad9ba0e03b4f628be2b72feb08afc903307577ec0c2a09635e28b9"
     },
     {
       "path": "tools/resource_sessions.py",

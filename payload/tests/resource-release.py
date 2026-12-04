@@ -226,6 +226,27 @@ class ReleaseChecks(unittest.TestCase):
         expected = R.owning_expected(self.f.source, self.f.harness, self.f.expected['source'], self.f.expected['main'])
         self.assertEqual(R.guest_graph(self.f.source, expected, self.f.version, self.f.guest_inputs)['summary']['capture_digest'], digest)
 
+    def test_guest_preview_guarded_cli_copies_fixed_originals_without_qualifying(self):
+        f=self.f;f.guests.add_preview_records();f.guest_summary.unlink()
+        command=[sys.executable,'-B',str(ROOT/'tools/resource_release.py'),'guest-summary',
+                 '--source-root',str(f.source),'--harness-root',str(f.harness),'--main-commit',f.expected['main'],
+                 '--inputs',str(f.inputs),'--guest-inputs',str(f.guest_inputs),'--output',str(f.guest_summary),
+                 '--public-preview-directory',str(f.guest_summary.parent)]
+        result=subprocess.run(command,capture_output=True,timeout=60)
+        self.assertEqual(result.returncode,0,result.stderr.decode())
+        summary=json.loads(f.guest_summary.read_bytes())
+        self.assertEqual(summary['qualification_decision'],'not-evaluated')
+        expected=R.owning_expected(f.source,f.harness,f.expected['source'],f.expected['main'])
+        guest=R.guest_graph(f.source,expected,f.version,f.guest_inputs)
+        plan=R.guest_preview_plan(guest)
+        self.assertEqual(len(plan),50)
+        for name,(original,_) in plan.items():self.assertEqual((f.guest_summary.parent/name).read_bytes(),original.read_bytes())
+        for extra in ('../outside','other/scenarios/online'):
+            wrong=list(command);wrong[-1]=str(f.source/extra)
+            result=subprocess.run(wrong,capture_output=True,timeout=60)
+            self.assertNotEqual(result.returncode,0)
+        self.assertFalse((f.source/'other').exists())
+
     def test_guest_catalog_omitted_duplicate_or_swapped_case_cannot_export(self):
         f = self.f
         original = json.loads(f.guest_inputs.read_bytes())
@@ -552,6 +573,8 @@ class ReleaseChecks(unittest.TestCase):
             R.unpack_publication(archive, R.sha(archive), output, 100 * 1024**2)
         self.assertFalse(output.exists())
 
+
+PreviewChecks = load('release_guest_preview_checks', ROOT / 'tests/guest-preview.py').PreviewChecks
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

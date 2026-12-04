@@ -53,6 +53,29 @@ the owning committed source. Both verifiers must qualify that exact final
 build; no owner-only result or editable guest pass flag can substitute. The
 external proof retains both strict result hashes and publication rechecks both.
 
+Optional original-byte previews can be prepared with:
+
+```text
+resource_release.py guest-summary --source-root SOURCE --harness-root HARNESS \
+  --main-commit MAIN40 --inputs RESOURCE_INPUTS --guest-inputs GUEST_INPUTS \
+  --output SOURCE/out/releases/TAG/release-files/scenarios/online/guest-capture-summary.json \
+  --public-preview-directory SOURCE/out/releases/TAG/release-files/scenarios/online
+```
+
+The guarded directory is exactly the owning tag's existing flat online evidence
+directory. It receives each case's unchanged report, card-verification witness
+and frozen build JSON, plus its required settled-state original PNGs (32 across
+the six cases). Names are deterministic, for example `guest-return-a-report.json`,
+`guest-reconnect-b-build.json` and `guest-rooms-b-house-inside-owner-only.png`.
+All references, identities, names and destinations are checked before copying.
+Missing, stale, duplicated, cross-case, private or non-PNG evidence is refused.
+Existing identical preview bytes are a no-op; input aliases, links, case aliases
+and conflicting existing files are refused. Unrelated files are left untouched.
+No images are transformed, no input directories/log trees are swept, and existing
+Depot namespaces/file/byte limits remain unchanged. The summary still says
+`qualification_decision: not-evaluated`; preview construction never replaces
+either actual strict verifier. Attach these previews before final preparation.
+
 Every release GitHub operation rechecks the fresh proof and prepared assets.
 Original artifact files also retain checked file identities/stat snapshots, so
 later operations need not repeatedly rehash all original videos. The immutable

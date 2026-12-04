@@ -201,7 +201,102 @@ def guest_graph(source, expected, version, specification):
     return {'path': path, 'spec': spec, 'summary': summary, 'inputs': inputs, 'camera_fov': fov}
 
 
-def summarize_guests(source, harness, main, specification, guest_specification, destination):
+def guest_preview_plan(guest):
+    """Select fixed originals; this metadata/image inventory cannot qualify play."""
+    from guest_cases import (ROOM_STATES, capture_labels, catalog_cases, exact,
+                             read_guest_run, record, reference as original, status_record)
+    plan, seen_files, seen_images = {}, set(), set()
+    for row in catalog_cases(guest['spec']):
+        local, run = read_guest_run(guest['inputs'], row)
+        prefix = run['mode'] + '-' + run['slot'].lower()
+        def add(name, ref, limit, image=False):
+            path = original(local, ref)
+            require(path.stat().st_size <= limit and path not in seen_files,
+                    'Guest preview source is oversized, duplicated or shared across cases')
+            require(name not in plan and re.fullmatch(r'guest-(return|rooms|reconnect)-[ab]-[a-z0-9-]+\.(json|png)', name),
+                    'Unknown or duplicate guest preview filename')
+            if image:
+                require(path.suffix.lower() == '.png' and ref['sha256'] not in seen_images,
+                        'Guest preview screenshot was reused or is not public PNG evidence')
+                with path.open('rb') as stream:
+                    require(stream.read(8) == b'\x89PNG\r\n\x1a\n', 'Guest preview screenshot is not an original PNG')
+                seen_images.add(ref['sha256'])
+            else:
+                require(path.suffix.lower() == '.json', 'Guest preview metadata is not an original JSON file')
+            seen_files.add(path)
+            plan[name] = (path, dict(ref))
+        report = record(local, run['report'], 1024 * 1024)
+        require(report.get('scenario') == 'online-play' and report.get('online_mode') == run['mode'] and
+                report.get('fixture_run_id') == run['run_id'] and report.get('selected_card_slot') == run['slot'] and
+                report.get('console_role') == 'guest' and type(report.get('selected_profile')) is int and report['selected_profile'] == 1 and
+                type(report.get('local_slot')) is int and report['local_slot'] == 2 and report.get('physical_hardware') is False,
+                'Guest preview report belongs to another case or role')
+        witness = record(local, run['card_receipt'], 65536)
+        final = status_record(local, run['protocol_status'], run['run_id'], run['slot'], False)
+        require(type(witness.get('schema')) is int and witness['schema'] == 1 and witness.get('kind') == 'console-guest' and
+                witness.get('run_id') == run['run_id'] and witness.get('role') == 'guest' and
+                witness.get('selected_card_slot') == run['slot'] and type(witness.get('selected_profile')) is int and witness['selected_profile'] == 1 and
+                type(witness.get('local_slot')) is int and witness['local_slot'] == 2 and witness.get('physical_hardware') is False and
+                witness.get('target_qualified') is False and witness.get('untouched_other_card_scope') == 'logical-records' and
+                type(witness.get('checkpoint_sha256')) is str and HEX64.fullmatch(witness['checkpoint_sha256']) and
+                witness['checkpoint_sha256'] == str(final.get('fingerprint', '')).lower(),
+                'Guest preview card witness belongs to another run, checkpoint or scope')
+        add(prefix + '-report.json', run['report'], 1024 * 1024)
+        add(prefix + '-card-verification.json', run['card_receipt'], 65536)
+        add(prefix + '-build.json', run['build_receipt'], 65536)
+        require([value.get('label') for value in run['captures']] == list(capture_labels(run['mode'])),
+                'Guest preview capture set/order differs')
+        for capture in run['captures']:
+            label = capture['label']; states = ROOM_STATES if label in ('house', 'shop') else ('both-visible',)
+            expected = [state + '-' + phase for state in states for phase in ('entry', 'settled')]
+            require([value.get('name') for value in capture['observations']] == expected,
+                    'Guest preview observations are missing, duplicated or reordered')
+            require(type(capture['settles']) is list and len(capture['settles']) == len(states),
+                    'Guest preview settling records are missing')
+            for state, settle in zip(states, capture['settles']):
+                exact(settle, ('entry', 'exit', 'min_scene_delta'), 'Unknown guest preview settling fields')
+                require(settle == dict(entry=state+'-entry', exit=state+'-settled', min_scene_delta=100),
+                        'Guest preview settling labels differ')
+                observation = capture['observations'][expected.index(state+'-settled')]
+                status_record(local, observation['status'], run['run_id'], run['slot'])
+                add(prefix + '-' + label + '-' + state + '.png', observation['screenshot'], 16 * 1024 * 1024, True)
+    guest['inputs'].unchanged()
+    return plan
+
+
+def public_preview_preflight(plan, directory, protected):
+    directory = Path(directory)
+    for cursor in (directory, *directory.parents):
+        require(not cursor.is_symlink(), 'Guest preview directory contains a link')
+    require(not directory.exists() or directory.is_dir(), 'Guest preview destination is not a directory')
+    entries = list(directory.iterdir()) if directory.exists() else []
+    existing = {path.name.casefold(): path for path in entries}
+    require(len(existing) == len(entries), 'Guest preview directory has case-aliased existing files')
+    for name, (original, ref) in plan.items():
+        target = directory / name
+        require(target.resolve() not in protected and not target.is_symlink(), 'Guest preview cannot replace original inputs')
+        if name.casefold() in existing:
+            require(existing[name.casefold()].name == name and target.is_file() and
+                    target.stat().st_size == ref['bytes'] and sha(target) == ref['sha256'],
+                    'Guest preview would replace unrelated or changed existing bytes')
+
+
+def write_public_previews(plan, directory):
+    """Write new exact originals after whole-plan preflight, without overwrites."""
+    directory = Path(directory); directory.mkdir(parents=True, exist_ok=True)
+    for name, (original, ref) in plan.items():
+        target = directory / name
+        if target.exists():
+            require(not target.is_symlink() and target.is_file() and target.stat().st_size == ref['bytes'] and
+                    sha(target) == ref['sha256'], 'Existing guest preview changed after preflight')
+            continue  # Identical owned preview is a byte-for-byte no-op.
+        with original.open('rb') as incoming, target.open('xb') as outgoing:
+            shutil.copyfileobj(incoming, outgoing, 65536)
+        require(target.stat().st_size == ref['bytes'] and sha(target) == ref['sha256'],
+                'Guest preview original changed during copying')
+
+
+def summarize_guests(source, harness, main, specification, guest_specification, destination, preview_directory=None):
     source, expected, version, _, inputs, resource_summary = graph(source, harness, main, specification)
     guest = guest_graph(source, expected, version, guest_specification)
     require(guest['summary']['owning']['isoSha256'] == resource_summary['isoSha256'],
@@ -210,8 +305,26 @@ def summarize_guests(source, harness, main, specification, guest_specification, 
     require(not destination.is_symlink(), 'Guest summary destination is a link')
     require(destination.resolve() not in set(inputs.snapshots) | set(guest['inputs'].snapshots),
             'Guest summary cannot replace original capture inputs')
+    if preview_directory is not None:
+        preview = Path(preview_directory)
+        if not preview.is_absolute():
+            preview = source / preview
+        expected_preview = source / 'out/releases' / version['tag'] / 'release-files/scenarios/online'
+        require(preview == expected_preview and destination.resolve() == expected_preview / 'guest-capture-summary.json',
+                'Guest previews belong only in the owning flat release scenarios/online directory')
+        plan = guest_preview_plan(guest)
+        protected = set(inputs.snapshots) | set(guest['inputs'].snapshots)
+        public_preview_preflight(plan, preview, protected)
+        require(not destination.exists() or destination.is_file() and destination.read_bytes() == encoded(guest['summary']),
+                'Guest summary would replace unrelated existing bytes')
+        inputs.unchanged(); guest['inputs'].unchanged()
+        write_public_previews(plan, preview)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_bytes(encoded(guest['summary']))
+    if preview_directory is None:
+        destination.write_bytes(encoded(guest['summary']))
+    elif not destination.exists():
+        with destination.open('xb') as stream:
+            stream.write(encoded(guest['summary']))
     inputs.unchanged()
     guest['inputs'].unchanged()
     return guest['summary']
@@ -826,6 +939,9 @@ def main():
             command.add_argument('--guest-inputs', required=True)
         if operation in ('summary', 'guest-summary'):
             command.add_argument('--output', type=Path, required=True)
+            if operation == 'guest-summary':
+                command.add_argument('--public-preview-directory', type=Path,
+                                     help='Copy fixed original guest JSON/settled PNG previews before final packaging; NONQUALIFYING')
         else:
             command.add_argument('--prepared-receipt', type=Path, required=True)
             command.add_argument('--verifier-image', default='animaltown-dolphin-test')
@@ -866,7 +982,8 @@ def main():
             common = (args.source_root, args.harness_root, args.main_commit, args.inputs)
             summarize(*common, args.output)
         elif args.operation == 'guest-summary':
-            summarize_guests(args.source_root, args.harness_root, args.main_commit, args.inputs, args.guest_inputs, args.output)
+            summarize_guests(args.source_root, args.harness_root, args.main_commit, args.inputs, args.guest_inputs,
+                             args.output, args.public_preview_directory)
         else:
             common = (args.source_root, args.harness_root, args.main_commit, args.inputs)
             print(verify(*common, args.prepared_receipt, args.verifier_image, args.maximum_verification_seconds, args.publication_binding, args.owned_container_name, args.guest_inputs))
