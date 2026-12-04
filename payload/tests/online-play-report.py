@@ -15,6 +15,7 @@ from unittest.mock import Mock, patch
 
 sys.dont_write_bytecode=True
 MODULE_PATH=Path(__file__).resolve().parents[1]/'tools/online-play-smoke.py'
+sys.path.insert(0,str(MODULE_PATH.parent))
 SPEC=importlib.util.spec_from_file_location('online_play_smoke',MODULE_PATH)
 ONLINE=importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ONLINE)
@@ -27,7 +28,7 @@ class OnlineReportChecks(unittest.TestCase):
     def setUp(self):
         self.temporary=tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.root=Path(self.temporary.name)
+        self.root=Path(self.temporary.name).resolve()
         self.report_path=self.root/'online-play-report.json'
         self.verification_path=self.root/'card-verification.json'
         self.write({'scenario':'online-play','physical_hardware':False,'passed':False,'gameplay_passed':True})
@@ -286,6 +287,12 @@ class OnlineReportChecks(unittest.TestCase):
         control=ONLINE.GuestControl(self.root,run,wait,inputs)
         first=control.command('stage',companion=0);second=control.command('stop')
         self.assertEqual((first['id'],second['id']),(1,2));self.assertEqual(len(control.receipts),2)
+        for row in control.receipts:
+            self.assertEqual(set(row),{'request','ack','request_file','ack_file','recording_before','recording_after'})
+            for name in ('request','ack'):
+                reference=row[name+'_file'];original=(self.root/reference['file']).read_bytes()
+                self.assertEqual(json.loads(original),row[name])
+                self.assertEqual(hashlib.sha256(original).hexdigest(),reference['sha256'])
         def stale(predicate,label,seconds):return predicate()
         control.wait=stale
         with self.assertRaises(AssertionError):
@@ -299,5 +306,119 @@ class OnlineReportChecks(unittest.TestCase):
             with self.subTest(op=op),self.assertRaises(ValueError):control.command(op,**fields)
         self.assertFalse((self.root/'control.json').exists())
 
+    def test_guest_original_export_is_closed_and_never_copies_blanket_logs_or_cards(self):
+        user=self.root/'user';(user/'Config').mkdir(parents=True);(user/'Dump/Frames').mkdir(parents=True)
+        for name in ('Dolphin.ini','GFX.ini','GCPadNew.ini','Logger.ini'):(user/'Config'/name).write_bytes((name+' original\n').encode())
+        (user/'Dump/Frames/first.avi').write_bytes(b'original AVI bytes')
+        (self.root/'emulator.log').write_text('PRIVATE-LOG-SENTINEL')
+        (self.root/'MemoryCardA.USA.raw').write_text('PRIVATE-CARD-SENTINEL')
+        package=self.root/'package.json';package.write_bytes(b'{"schema":1}')
+        report={'fixture_run_id':'12345678123442348234123456789abc','controller_actions':[],
+                'companion_controls':[]}
+        with patch.object(ONLINE,'DOLPHIN_PACKAGE',package),patch.object(ONLINE,'guest_markers',return_value=(b'ANIMALTOWN READY\n',{'kind':'explicit-test-derivation'})):
+            ONLINE.guest_original_evidence({'root':self.root,'user':user,'runtime_log_text':lambda:'PRIVATE-LOG-SENTINEL'},report)
+        original=report['originals']
+        self.assertEqual(set(original),{'native_markers','marker_derivation','recordings','configurations','dolphin_package','controller_journal','control_journal'})
+        self.assertEqual(len(original['recordings']),1)
+        self.assertNotIn('controller_actions',report);self.assertNotIn('companion_controls',report)
+        self.assertEqual((self.root/original['native_markers']['file']).read_bytes(),b'ANIMALTOWN READY\n')
+        self.assertEqual((self.root/original['recordings'][0]['file']).read_bytes(),b'original AVI bytes')
+        public=json.dumps(original)
+        self.assertNotIn('PRIVATE',public);self.assertNotIn('MemoryCard',public);self.assertNotIn('emulator.log',public)
+        self.assertEqual(report['return_marker_end'],len(b'ANIMALTOWN READY\n'))
+        with patch.object(ONLINE,'DOLPHIN_PACKAGE',package),patch.object(ONLINE,'guest_markers',return_value=(b'ANIMALTOWN READY\n',{})),self.assertRaises(FileExistsError):
+            ONLINE.guest_original_evidence({'root':self.root,'user':user,'runtime_log_text':lambda:''},report)
+
+    def test_guest_original_reference_rejects_escape_and_replacement(self):
+        path=self.root/'original.json';path.write_bytes(b'original')
+        reference=ONLINE.guest_file(path,self.root)
+        self.assertEqual(reference['bytes'],8)
+        self.assertEqual(reference['sha256'],hashlib.sha256(b'original').hexdigest())
+        with self.assertRaises(ValueError):ONLINE.guest_file(MODULE_PATH,self.root)
+        with self.assertRaises(FileExistsError):
+            ONLINE.guest_original(self.root,'online-guest-original.json',b'a')
+            ONLINE.guest_original(self.root,'online-guest-original.json',b'b')
+
+    def test_guest_assembler_keeps_report_out_of_hash_cycle_and_requires_same_build(self):
+        # This is an assembler contract fixture, not a synthetic target pass:
+        # no recording/video verifier is replaced by the assembler's result.
+        report,receipt=self.guest();self.finish();self.finalize()
+        report=self.read();fixture=self.root/'fixture';fixture.mkdir()
+        (fixture/'card-verification.json').write_bytes(self.verification_path.read_bytes())
+        (fixture/'status.json').write_text(json.dumps({'run_id':report['fixture_run_id'],'returned':True}))
+        build=self.root/'build.json';build.write_bytes(b'{"frozen":"owning-build"}')
+        report.update(build_receipt=ONLINE.guest_original(self.root,'online-guest-build.json',build.read_bytes()),
+                      fixture_public=ONLINE.guest_json(self.root,'online-guest-fixture.json',{'run_id':report['fixture_run_id']}),
+                      windows=[],return_marker_start=0,return_marker_end=1,return_recording={'recording_before':{},'recording_after':{}})
+        native=self.root/'native.log';native.write_text('\n')
+        status=ONLINE.guest_json(self.root,'online-guest-status-movement.json',{'run_id':report['fixture_run_id']})
+        report['movement'].update(status_before={'reference':status},status_after={'reference':status},
+                                  recording_before={},recording_after={},input_actions=[0])
+        report['originals']={'native_markers':ONLINE.guest_file(native,self.root),'marker_derivation':{},'recordings':[],
+                             'configurations':{},'dolphin_package':status,'controller_journal':status,'control_journal':status}
+        self.write(report);before=self.report_path.read_bytes()
+        result=ONLINE.write_guest_run(self.root,fixture,build)
+        self.assertEqual(before,self.report_path.read_bytes())
+        run=json.loads(result.read_text())
+        self.assertEqual(run['report']['sha256'],hashlib.sha256(before).hexdigest())
+        self.assertNotIn(result.name,json.dumps(report));self.assertNotIn('passed',run)
+        result.unlink();build.write_text('{"changed":"build"}')
+        with self.assertRaisesRegex(AssertionError,'context changed'):ONLINE.write_guest_run(self.root,fixture,build)
+
+    def test_guest_settling_uses_new_source_scenes_and_rejects_mask_loss(self):
+        scenes=object.__new__(ONLINE.GuestScenes);scenes.current={'name':'house','observations':[]}
+        scenes.persist=lambda:None;scenes.control=types.SimpleNamespace(receipts=[])
+        scenes.status_snapshot=lambda name:(None,{'reference':{'file':name+'.json'}})
+        scenes.module=types.SimpleNamespace(progress=lambda after,before:(after-before)&0xffffffff)
+        goal={'room':1,'x':2,'z':1.35};world=lambda sequence,mask=3:dict(sequence=sequence,session=5,room=1,local_slot=2,roster_mask=7,remote_draw_mask=mask,player_x=2,player_z=1.35)
+        scenes.observed=lambda name,*args:dict(name=name,world=world(10))
+        rows=iter([{'world':world(30)},{'world':world(109)},{'world':world(110)}]);scenes.sample=lambda *a,**k:next(rows)
+        scenes.pair('inside-both',goal,3)
+        self.assertEqual([row['name'] for row in scenes.current['observations']],['inside-both-entry','inside-both-settled'])
+        self.assertEqual(scenes.current['settles'],[{'entry':'inside-both-entry','exit':'inside-both-settled','min_scene_delta':100}])
+        scenes.sample=lambda *a,**k:{'world':world(111,1)}
+        with self.assertRaisesRegex(AssertionError,'mask or pose'):scenes.pair('inside-both',goal,3)
+
+    def test_guest_catalog_requires_fixed_six_fresh_cases_from_same_build(self):
+        keys=('version','iso','nkit_receipt','depot','revisions','depot_build_receipt','package_lock','sdk_package',
+              'engine_package','sdk_config','validation_lock','validation_receipt','validation_manifest')
+        build={}
+        for key in keys:
+            path=self.root/(key+'.original');path.write_bytes(key.encode());build[key]=path.name
+        build_map=self.root/'build-map.json';build_map.write_text(json.dumps(build))
+        paths=[];receipts=[]
+        for index,(mode,slot) in enumerate((mode,slot) for mode in ONLINE.ONLINE_MODES[1:] for slot in ('A','B')):
+            directory=self.root/(mode+'-'+slot);directory.mkdir();identifier=format(index+1,'032x')
+            receipt={name:'same-owning-'+name for name in ('commit','mainCommit','harnessCommit','harnessManifestSha256','version','tag','isoName','isoSha256')}
+            receipt.update(fixtureRunId=identifier,onlineMode=mode,selectedCardSlot=slot)
+            receipt_path=directory/'build.json';receipt_path.write_text(json.dumps(receipt));receipts.append(receipt_path)
+            run={'mode':mode,'slot':slot,'run_id':identifier,'build_receipt':ONLINE.guest_file(receipt_path,directory)}
+            path=directory/'run.json';path.write_text(json.dumps(run));paths.append(path)
+        output=self.root/'catalog.json';ONLINE.write_guest_catalog(build_map,output,paths)
+        catalog=json.loads(output.read_text())
+        self.assertEqual(len(catalog['cases']),6);self.assertEqual(catalog['build'],build)
+        self.assertNotIn('passed',catalog)
+        with self.assertRaises(ValueError):ONLINE.write_guest_catalog(build_map,output,paths)
+        output.unlink()
+        with self.assertRaisesRegex(ValueError,'case order'):ONLINE.write_guest_catalog(build_map,output,paths[::-1])
+        changed=json.loads(receipts[-1].read_text());changed['commit']='another-source';receipts[-1].write_text(json.dumps(changed))
+        run=json.loads(paths[-1].read_text());run['build_receipt']=ONLINE.guest_file(receipts[-1],paths[-1].parent);paths[-1].write_text(json.dumps(run))
+        with self.assertRaisesRegex(ValueError,'different owning builds'):ONLINE.write_guest_catalog(build_map,output,paths)
+        build['version']='missing.json';build_map.write_text(json.dumps(build))
+        with self.assertRaises(ValueError):ONLINE.write_guest_catalog(build_map,output,paths)
+
+    def test_guest_capture_adapts_original_b4_screenshot_refs_without_editing_them(self):
+        path=self.root/'observed.png';path.write_bytes(b'original PNG stand-in, no video qualification')
+        original={'file':path.name,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
+        capture={'observations':[{'screenshot':dict(original),'camera_evidence':{'camera_eye':{'screenshot':dict(original)}}}],
+                 'export_cycle_observations':[{'screenshot':dict(original)}]}
+        result=ONLINE.guest_capture_references(self.root,capture)
+        expected=ONLINE.guest_file(path,self.root)
+        self.assertEqual(result['observations'][0]['screenshot'],expected)
+        self.assertEqual(result['observations'][0]['camera_evidence']['camera_eye']['screenshot'],expected)
+        self.assertEqual(result['export_cycle_observations'][0]['screenshot'],expected)
+        self.assertNotIn('bytes',capture['observations'][0]['screenshot'])
+        path.write_bytes(b'mutated original')
+        with self.assertRaisesRegex(AssertionError,'screenshot changed'):ONLINE.guest_capture_references(self.root,capture)
 
 if __name__=='__main__':unittest.main()

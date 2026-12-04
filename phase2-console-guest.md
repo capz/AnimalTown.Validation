@@ -5,12 +5,12 @@ town. Preparation, host checks and report tests do not establish an actual
 console result or physical GameCube acceptance. The source and pilot pins remain
 unchanged until the reviewed harness is published and adopted.
 
-The first bundle provides `-DolphinOnlineScenario guest-return` and
+The driver provides `-DolphinOnlineScenario guest-return` and
 `-DolphinGuestCardSlot A|B` on `tests/server-integration.ps1`, with the existing
 `-PublicTunnel -DolphinIso EXACT_ISO` genuine CI requirements. The owner default
-and its movement/chat/reconnect gates are retained. The next guest modes are
-`guest-rooms` and `guest-reconnect`; they fail closed until their driver and
-original scene/video checks are installed.
+and its movement/chat/reconnect gates are retained. Guest modes require the
+matching original-evidence verifier from the same immutable payload; a report
+or successful card check alone cannot establish complete guest acceptance.
 
 The normal guest uses the ordinary two-card chooser, profile 1 and **Visit a
 friend** action. Two actual managed peers occupy owner slot 0 and guest slot 1
@@ -38,6 +38,33 @@ slots 0/1 and the actual house/shop portals. Unknown controls, stale ACKs and
 changed role/card/profile cannot become success. The fixture labels its own
 status `target_qualified: false`; it never supplies the target's pass decision.
 
+Every case freezes an owning source/main/version/ISO/harness/manifest receipt
+before launch and rechecks it after collection. The public graph contains only
+explicit original AVI segments, six configurations, source scene images and
+qualification packets, run-bound control/status JSON, the actual emulator
+package receipt and the independent final card witness. A pinned derivation
+exports only allowlisted native markers; blanket emulator logs and private
+cards are not part of this graph. Final assembly runs after C# verification and
+hashes the final report without adding a report-to-run backlink.
+
+Guest attempts use fresh
+`out/online-dolphin-<mode>-<A|B>/<GuidN>` directories and reject reuse or links.
+An owning caller can select one exact fresh path with `-DolphinGuestOutputRoot`.
+It assembles the closed catalog with:
+
+```text
+python3 tools/online-play-smoke.py --write-guest-catalog BUILD_MAP_JSON OUTPUT RETURN_A RETURN_B ROOMS_A ROOMS_B RECONNECT_A RECONNECT_B
+```
+
+The build map contains the existing exact thirteen B5 artifact keys. Its paths
+are relative to that map file (or owning absolute inputs), and must lie inside
+the output catalog's public root. Each explicit run is
+`emulator/online-guest-run.json`; all references within it are relative to its
+own emulator directory. The catalog checks fixed case order, unique fresh run
+identities and identical frozen build identities. It emits no acceptance flag;
+the strict original-evidence CLI receives expected identities from owning build
+state separately. No glob, latest attempt or report-selected identity is used.
+
 ## Required final consumer wiring
 
 Manual invocations do not close Phase 2. Bundle 6 must explicitly adopt the
@@ -51,10 +78,9 @@ candidate's report.
 
 `actions/release-tests/action.yml` currently invokes only the default owner
 scenario and retains only `out/online-dolphin`. Its consumer must explicitly
-select the guest cases and retain their distinct
-`out/online-dolphin-guest-{return|rooms|reconnect}-{A|B}` directories. The build
-receipt now binds the requested mode and selected slot in addition to the exact
-source/version/ISO identity. Retain the original AVI and scene/control evidence
+select the guest cases and retain their explicit fresh attempt directories.
+The build receipt binds the requested mode, slot and run to the exact
+source/main/version/ISO/harness/manifest identity. Retain the original AVI and scene/control evidence
 by explicit case and immutable CI artifact identity; never upload private
 subdirectories or a blanket output tree. Runtime and storage placement require
 actual measurements before assigning full-case budgets.

@@ -12,7 +12,10 @@ import uuid
 import math
 
 ONLINE_MODES=('owner','guest-return','guest-rooms','guest-reconnect')
-GUEST_POINTS=('outdoor-stage','house-approach','house-inside','house-exit','shop-approach','shop-inside','shop-exit')
+DOLPHIN_PACKAGE=Path('/usr/local/share/animaltown/dolphin-package.json')
+GUEST_POINTS=('outdoor-stage','house-approach','house-inside','house-exit','shop-approach','shop-inside','shop-exit',
+              'house-visible-owner','house-visible-console','house-visible-guest',
+              'shop-visible-owner','shop-visible-console','shop-visible-guest','shop-aisle-south','shop-aisle-north')
 
 
 def online_mode(arguments):
@@ -80,6 +83,45 @@ def original_other_card(root,slot):
     return hashlib.sha256(other.read_bytes()).hexdigest()==original
 
 
+def guest_file(path,root):
+    import hashlib
+    path,root=Path(path).absolute(),Path(root).resolve()
+    if not path.resolve().is_relative_to(root):raise ValueError('Guest evidence escaped its owning run')
+    probe=path
+    while True:
+        if probe.is_symlink():raise ValueError('Guest evidence contains a link')
+        if probe.resolve()==root:break
+        if probe==probe.parent:raise ValueError('Guest evidence escaped its owning run')
+        probe=probe.parent
+    path=path.resolve()
+    before=path.stat();digest=hashlib.sha256()
+    with path.open('rb') as stream:
+        while block:=stream.read(1024*1024):digest.update(block)
+    after=path.stat()
+    if (before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns):
+        raise AssertionError('Guest original evidence changed while hashing')
+    return {'file':path.relative_to(root).as_posix(),'bytes':after.st_size,'sha256':digest.hexdigest()}
+
+
+def guest_original(root,name,data):
+    if not re.fullmatch('online-guest-[a-z0-9-]+\\.json',name):raise ValueError('Unknown guest evidence filename')
+    path=Path(root)/name
+    with path.open('xb') as stream:stream.write(data)
+    return guest_file(path,root)
+
+
+def guest_json(root,name,value):
+    return guest_original(root,name,(json.dumps(value,separators=(',',':'))+'\n').encode())
+
+
+def guest_markers(text):
+    # This producer is part of the immutable installed payload. The marker
+    # module checks its own bytes against that manifest before deriving data.
+    from guest_cases import native_marker_export
+    manifest=Path(__file__).resolve().parents[1]/'out/validation/repository/payload.json'
+    return native_marker_export(text,json.loads(manifest.read_text()))
+
+
 def guest_return_order(text,start,revision):
     """Use actual durable journal transitions, after the return was requested."""
     phases=[]
@@ -94,7 +136,7 @@ def guest_return_order(text,start,revision):
 
 def guest_receipt(report,verification):
     guest_run_id(report.get('fixture_run_id'))
-    if (report.get('online_mode')!='guest-return' or type(verification.get('schema')) is not int or
+    if (report.get('online_mode') not in ONLINE_MODES[1:] or type(verification.get('schema')) is not int or
             verification.get('schema')!=1 or verification.get('kind')!='console-guest' or
             verification.get('role')!='guest' or verification.get('local_slot')!=2 or
             verification.get('run_id')!=report.get('fixture_run_id') or
@@ -140,10 +182,17 @@ def accepted_guest_movement(before,after):
     return 0<advance<0x80000000 and math.hypot(last['x']-first['x'],last['z']-first['z'])>.3
 
 
+def movement_reference(movement):
+    return {'before_status':movement['status_before']['reference'],'after_status':movement['status_after']['reference'],
+            'recording_before':movement['recording_before'],'recording_after':movement['recording_after'],
+            'action_indices':movement['input_actions']}
+
+
 class GuestControl:
     """One fixture-owned request at a time; no arbitrary pose/room assignment."""
-    def __init__(self,fixture,run,wait,inputs):
+    def __init__(self,fixture,run,wait,inputs,evidence_root=None):
         self.fixture,self.run,self.wait,self.inputs=fixture,run,wait,inputs
+        self.evidence=Path(evidence_root) if evidence_root is not None else fixture
         self.sequence=0;self.receipts=[];self.last=None
 
     def command(self,operation,**fields):
@@ -157,25 +206,106 @@ class GuestControl:
         if 'point' in fields and fields['point'] not in GUEST_POINTS:raise ValueError('Unknown guest fixture waypoint')
         self.sequence+=1
         request=dict(schema=1,id=self.sequence,run_id=self.run,op=operation,**fields)
-        row={'request':request,'before':self.inputs.cursor()};self.receipts.append(row)
+        row={'request':request,'recording_before':self.inputs.cursor()};self.receipts.append(row)
+        data=(json.dumps(request,separators=(',',':'))+'\n').encode()
+        row['request_file']=guest_original(self.evidence,'online-guest-control-'+format(self.sequence,'03d')+'-request.json',data)
         temporary=self.fixture/'control.json.tmp'
-        temporary.write_text(json.dumps(request)+'\n');temporary.replace(self.fixture/'control.json')
+        temporary.write_bytes(data);temporary.replace(self.fixture/'control.json')
         def accepted():
             path=self.fixture/'ack.json'
             if not path.exists():return None
-            ack=json.loads(path.read_text())
+            data=path.read_bytes();ack=json.loads(data)
             if self.last is not None and ack==self.last:return None
             if (type(ack.get('schema')) is not int or ack.get('schema')!=1 or ack.get('kind')!='console-guest-control-ack' or ack.get('run_id')!=self.run or
                     type(ack.get('id')) is not int or ack.get('id')!=self.sequence or ack.get('op')!=operation or ack.get('accepted') is not True):
                 raise AssertionError('Stale or rejected guest fixture acknowledgement')
-            return ack
-        ack=self.wait(accepted,'managed-'+operation,180)
-        row.update(ack=ack,after=self.inputs.cursor());self.last=ack
+            return ack,data
+        ack,data=self.wait(accepted,'managed-'+operation,180)
+        row.update(ack=ack,ack_file=guest_original(self.evidence,'online-guest-control-'+format(self.sequence,'03d')+'-ack.json',data),recording_after=self.inputs.cursor());self.last=ack
         return ack
 
 
+class GuestScenes:
+    """Use the existing B4 recorder for real source scene and frozen export data."""
+    def __init__(self,c,report,inputs,clock,wait,status_snapshot,control,alive):
+        import importlib.util
+        path=Path(__file__).with_name('resource-target-smoke.py')
+        spec=importlib.util.spec_from_file_location('guest_source_observer',path)
+        self.module=importlib.util.module_from_spec(spec);spec.loader.exec_module(self.module)
+        self.c,self.root,self.report,self.inputs,self.clock=c,c['root'],report,inputs,clock
+        self.wait,self.status_snapshot,self.control,self.alive=wait,status_snapshot,control,alive
+        self.last={};self.sample_id=0;self.current=None;self.action_at=0
+        report['windows']=[]
+
+    def persist(self):write_report(self.root/'online-play-report.json',self.report)
+    def prefix(self,button=None,release=False):return self.module.ResourceRun.prefix(self,button,release=release)
+    def new_window(self,name):return self.module.ResourceRun.new_window(self,name)
+    def adopt_start(self,row,prior):return self.module.ResourceRun.adopt_start(self,row,prior)
+    def start(self,name):return self.module.ResourceRun.start_window(self,name)
+    def sample(self,room=None,fresh=None,seconds=180):return self.module.ResourceRun.sample(self,room,fresh,seconds=seconds)
+    def export_cycle(self,identity):return self.module.ResourceRun.export_cycle(self,identity)
+    def finish(self):return self.module.ResourceRun.finish_window(self)
+
+    def observed(self,name,goal,mask,fresh=None):
+        def acceptable():
+            ack=self.sample(goal['room'],fresh)
+            world=ack['world']
+            if world['session']!=self.current['start_marker']['session']:raise AssertionError('Guest scene belongs to another capture')
+            if world['local_slot']!=2 or world['roster_mask']!=7:raise AssertionError('Guest scene lost its three-human role')
+            if world['remote_draw_mask']!=mask:return None
+            if math.hypot(world['player_x']-goal['x'],world['player_z']-goal['z'])>.28:return None
+            value,observed=self.status_snapshot(None)
+            actual=guest_pose(value)
+            if actual['room']!=world['room'] or any(abs(actual[axis]-world['player_'+axis])>.28 for axis in ('x','z')):return None
+            actors={row['slot']:row for row in value.get('companions',[])}
+            for peer in (0,1):
+                previous=[row['ack'] for row in self.control.receipts if row['request'].get('companion')==peer]
+                if not previous:continue
+                expected=next(row for row in previous[-1]['companions'] if row['slot']==peer)
+                current=actors.get(peer)
+                if current is None or any(current.get(key)!=expected.get(key) for key in ('room','epoch')) or any(abs(current[axis]-expected[axis])>.28 for axis in ('x','z')):return None
+            return ack,observed
+        ack,observed=self.wait(acceptable,'source-scene-'+name,180)
+        _,reference=self.status_snapshot('scene-'+self.current['name']+'-'+name,observed)
+        ack.update(name=name,goal=dict(goal),status=reference['reference'],control_ids=[row['request']['id'] for row in self.control.receipts])
+        return ack
+
+    def pair(self,name,goal,mask):
+        entry=self.observed(name+'-entry',goal,mask)
+        self.current.setdefault('observations',[]).append(entry);self.persist()
+        first=previous=entry['world']['sequence'];session=entry['world']['session']
+        deadline=time.monotonic()+180
+        while True:
+            if time.monotonic()>=deadline:raise TimeoutError('Guest source scene did not settle')
+            ack=self.sample(goal['room'],previous,seconds=max(.01,deadline-time.monotonic()))
+            world=ack['world'];delta=self.module.progress(world['sequence'],previous)
+            if (world['session']!=session or world['local_slot']!=2 or world['roster_mask']!=7 or
+                    world['remote_draw_mask']!=mask or math.hypot(world['player_x']-goal['x'],world['player_z']-goal['z'])>.28):
+                raise AssertionError('Guest settled scene changed its actual room, role, mask or pose')
+            previous=world['sequence']
+            if self.module.progress(previous,first)<100:continue
+            _,reference=self.status_snapshot('scene-'+self.current['name']+'-'+name+'-settled')
+            ack.update(name=name+'-settled',goal=dict(goal),protocol_status=reference,
+                       control_ids=[row['request']['id'] for row in self.control.receipts])
+            ack['status']=ack.pop('protocol_status')['reference']
+            self.current['observations'].append(ack)
+            self.current.setdefault('settles',[]).append({'entry':name+'-entry','exit':name+'-settled','min_scene_delta':100})
+            self.persist();return entry
+
+    def walk(self,goal,tolerance=.24):
+        previous=None
+        for _ in range(400):
+            ack=self.sample(goal['room'],previous);world=ack['world'];previous=world['sequence']
+            if world['session']!=self.current['start_marker']['session'] or world['local_slot']!=2:
+                raise AssertionError('Guest route lost its actual source session or seat')
+            dx,dz=goal['x']-world['player_x'],goal['z']-world['player_z'];distance=math.hypot(dx,dz)
+            if distance<=tolerance:return ack
+            self.inputs.move(.5+dx/distance*.5,.5-dz/distance*.5,max(1,min(3,int(distance/.09/2))))
+        raise TimeoutError('Console did not reach its ordinary route waypoint')
+
+
 def run_guest(c,fixture,mode,slot):
-    if mode!='guest-return':raise ValueError('Guest room and reconnect acceptance are not installed yet')
+    if mode!='guest-return':raise ValueError('Guest room and reconnect original evidence are not installed yet')
     from resource_capture import PresentedInputs
     root=c['root'];public=json.loads((fixture/'fixture-public.json').read_text())
     run=guest_run_id(public.get('run_id'))
@@ -185,11 +315,22 @@ def run_guest(c,fixture,mode,slot):
         raise AssertionError('Guest fixture must have its one ordinary friend choice')
     selected=root/('MemoryCard'+slot+'.USA.raw');other=root/('MemoryCard'+('B' if slot=='A' else 'A')+'.USA.raw')
     clock=guest_clock(c['user'])
+    build_path=Path(sys.argv[sys.argv.index('--online-play-build-receipt')+1]).resolve()
+    build=json.loads(build_path.read_text())
+    if build.get('fixtureRunId')!=run or build.get('onlineMode')!=mode or build.get('selectedCardSlot')!=slot:
+        raise AssertionError('The prelaunch build receipt belongs to another guest case')
+    build_ref=guest_original(root,'online-guest-build.json',build_path.read_bytes())
+    fixture_ref=guest_original(root,'online-guest-fixture.json',(fixture/'fixture-public.json').read_bytes())
     report={'scenario':'online-play','online_mode':mode,'console_role':'guest','fixture_run_id':run,
             'selected_card_slot':slot,'selected_profile':1,'passed':False,'gameplay_passed':False,
             'shutdown_passed':False,'card_exported':False,'card_verification_passed':False,
-            'physical_hardware':False,'target':'Dolphin / broadband adapter HLE','screenshots':[]}
-    def status():return guest_identity(json.loads((fixture/'status.json').read_text()),run,slot)
+            'physical_hardware':False,'target':'Dolphin / broadband adapter HLE','screenshots':[],
+            'build_receipt':build_ref,'fixture_public':fixture_ref}
+    def read_status():
+        before=inputs.cursor()
+        data=(fixture/'status.json').read_bytes()
+        return guest_identity(json.loads(data),run,slot),data,before,inputs.cursor()
+    def status():return read_status()[0]
     def alive():
         c['check_runtime_failure']()
         if c['p'].poll() is not None:raise AssertionError('Dolphin stopped during the console guest visit')
@@ -216,7 +357,38 @@ def run_guest(c,fixture,mode,slot):
             c['screenshot']('online-play-guest-loading.png')
             return c['onboarding_signature'](c['rgb']('online-play-guest-loading.png'),'world')
         wait(loaded,label+'-rendered',180);shot(label)
-    control=GuestControl(fixture,run,wait,inputs);report['companion_controls']=control.receipts
+    control=GuestControl(fixture,run,wait,inputs,root);report['companion_controls']=control.receipts
+    report['status_snapshots']={}
+    def status_snapshot(name,observed=None):
+        value,data,before,after=observed if observed is not None else read_status()
+        if name is None:return value,(value,data,before,after)
+        row={'reference':guest_original(root,'online-guest-status-'+name+'.json',data),
+             'recording_before':before,'recording_after':after}
+        report['status_snapshots'][name]=row
+        return value,row
+    scenes=GuestScenes(c,report,inputs,clock,wait,status_snapshot,control,alive)
+    points={row['name']:row for row in public['route']}
+    def accepted_movement(label):
+        initial_status,initial_ref=status_snapshot(label+'-before')
+        baseline=json.loads(json.dumps(guest_pose(initial_status)))
+        accepted=None;accepted_observation=None;movement_actions=[]
+        def moved():
+            nonlocal accepted,accepted_observation
+            observed=read_status();pose=guest_pose(observed[0])
+            if accepted_guest_movement(baseline,pose):accepted=pose;accepted_observation=observed;return True
+            return False
+        for _ in range(60):
+            movement_actions.append(len(inputs.actions));inputs.move(.5,.1,3)
+            if moved():break
+        wait(moved,'accepted-'+label,45)
+        _,accepted_ref=status_snapshot(label+'-after',accepted_observation)
+        def movement_scene():
+            world=scenes.sample(accepted['room'])['world']
+            return all(abs(world['player_'+axis]-accepted['observed_pose'][axis])<=.28 for axis in ('x','z'))
+        wait(movement_scene,label+'-source-scene',45)
+        return {'before':baseline,'after':accepted,'status_before':initial_ref,'status_after':accepted_ref,
+                'recording_before':initial_ref['recording_before'],'recording_after':inputs.cursor(),
+                'input_actions':movement_actions}
     try:
         if not original_other_card(root,slot):raise AssertionError('The unselected prepared card changed during boot')
         before=c['committed_card_sequence'](selected,details=True)
@@ -236,7 +408,7 @@ def run_guest(c,fixture,mode,slot):
         press('A');wait(lambda:'ANIMALTOWN ONLINE MENU READY' in c['runtime_log_text'](),'online-menu')
         press('D_DOWN');press('A')  # The approved Visit a friend row, never Open gate.
         wait(lambda:status().get('joined') is True and status().get('actors')==3,'three-humans',900,True)
-        current=status();console=guest_pose(current)
+        current,_=status_snapshot('joined');console=guest_pose(current)
         if console.get('slot')!=2 or current.get('distinct_destination') is not True:
             raise AssertionError('The console did not join a different town as guest slot 2')
         world(2,'guest-town')
@@ -249,26 +421,23 @@ def run_guest(c,fixture,mode,slot):
         # boot/spawn progress cannot stand in for the intended movement input.
         console=guest_pose(status())
         wait(lambda:type(guest_pose(status()).get('observed_pose')) is dict,'initial-authoritative-pose',45)
-        console=guest_pose(status());baseline=json.loads(json.dumps(console))
-        accepted=None
-        def moved():
-            nonlocal accepted
-            pose=guest_pose(status())
-            if accepted_guest_movement(baseline,pose):accepted=pose;return True
-            return False
-        for _ in range(60):
-            inputs.move(.5,.1,3)
-            if moved():break
-        wait(moved,'accepted-guest-movement',45)
-        report['movement']={'before':baseline,'after':accepted};report['sdk_movement']=True
-        # A first normal return isolates the selected-home oracle before portal
-        # and reconnect extensions are allowed to add further expectations.
-        returning_at=len(c['runtime_log_text']())
+        scenes.start('outdoor')
+        scenes.walk(points['outdoor-stage'])
+        report['movement']=accepted_movement('movement');report['sdk_movement']=True
+        scenes.walk(points['outdoor-stage'])
+        scenes.pair('both-visible',points['outdoor-stage'],3)
+        scenes.finish()
+
+        # Every case must finish through the same selected-home publication,
+        # acknowledgement, ordinary home world and independent card oracle.
+        returning_at=len(c['runtime_log_text']());returning_before=inputs.cursor()
+        report['return_marker_start']=len(guest_markers(c['runtime_log_text']())[0])
         press('START')
         for _ in range(3):press('D_DOWN')
         press('A')
         wait(lambda:status().get('returned') is True,'publication-and-server-ack',600)
-        revision=status()['revision']
+        returning,return_ref=status_snapshot('return-ack')
+        revision=returning['revision'];report['return_status']=return_ref
         if type(revision) is not int or revision<=0 or not guest_return_order(c['runtime_log_text'](),returning_at,revision):
             raise AssertionError('Guest return lacks Publishing, read-back Published and acknowledged Ready order')
         report['ordered_return_journal']=True
@@ -276,6 +445,7 @@ def run_guest(c,fixture,mode,slot):
         report['ready_after_ack']=True
         wait(lambda:c['runtime_log_text']().count('ANIMALTOWN ONLINE MENU READY')>=2,'returned-menu')
         press('B');world(3,'returned-private-home')
+        report['return_recording']={'recording_before':returning_before,'recording_after':inputs.cursor()}
         report['card_sequence_after']=c['committed_card_sequence'](selected)
         if report['card_sequence_after']<=report['card_sequence_before']:
             raise AssertionError('Guest return did not publish its selected home')
@@ -456,6 +626,8 @@ def finish(context,shutdown):
     if report.get('gameplay_passed') is not True:return
     stage='shutdown'
     try:
+        if report.get('console_role')=='guest' and report.get('windows'):
+            guest_original_evidence(c,report)
         if report.get('failure_stage'):raise AssertionError('A failed online qualification cannot be resumed as successful')
         if shutdown['forced_kill'] or not shutdown['clean_exit'] or shutdown['returncode']!=0:
             log=root/'emulator.log'
@@ -478,11 +650,159 @@ def finish(context,shutdown):
         if report.get('console_role')=='guest':
             other='B' if slot=='A' else 'A'
             write_records(root/'private-other-records',c['options_card_files'](root/('MemoryCard'+other+'.USA.raw')))
+            if report.get('windows'):
+                records=c['options_card_files'](root/('MemoryCard'+slot+'.USA.raw'))
+                for name,key in (('AnimalTown-Debug','dev_config'),('AnimalTown-Video','options')):
+                    data=records.get(key)
+                    if not isinstance(data,bytes):raise AssertionError('Missing original public guest preference')
+                    path=root/name
+                    with path.open('xb') as stream:stream.write(data)
+                    report['originals']['configurations'][name]=guest_file(path,root)
         report['card_exported']=True
     except Exception as error:
         report.setdefault('failure_stage',stage);report['failure_kind']=type(error).__name__
         raise
     finally:write_report(root/'online-play-report.json',report)
+
+
+def guest_original_evidence(context,report):
+    """Retain an explicit public graph; no private card or blanket log export."""
+    c=context;root=Path(c['root']);text,derivation=guest_markers(c['runtime_log_text']())
+    path=root/'online-guest-native.log'
+    with path.open('xb') as stream:stream.write(text)
+    original={'native_markers':guest_file(path,root),'marker_derivation':derivation,
+              'recordings':[],'configurations':{}}
+    for name in ('Dolphin.ini','GFX.ini','GCPadNew.ini','Logger.ini'):
+        original['configurations'][name]=guest_file(Path(c['user'])/'Config'/name,root)
+    # These are the exact segmented files opened by the one owning AVI clock.
+    # The strict consumer later rejects gaps, duplicate reuse and altered bytes.
+    for path in sorted((Path(c['user'])/'Dump/Frames').glob('*.avi')):
+        original['recordings'].append(guest_file(path,root))
+    if not original['recordings']:raise AssertionError('Missing original guest recording')
+    original['dolphin_package']=guest_original(root,'online-guest-dolphin-package.json',DOLPHIN_PACKAGE.read_bytes())
+    original['controller_journal']=guest_json(root,'online-guest-controller.json',
+        {'schema':1,'kind':'console-guest-controller','run_id':report['fixture_run_id'],'actions':report['controller_actions']})
+    original['control_journal']=guest_json(root,'online-guest-controls.json',
+        {'schema':1,'run_id':report['fixture_run_id'],'receipts':report['companion_controls']})
+    # Keep the final report bounded. The immutable original journals above are
+    # referenced directly by the run, rather than duplicated inside a summary.
+    report.pop('controller_actions');report.pop('companion_controls')
+    report['originals']=original;report['return_marker_end']=len(text)
+
+
+def guest_capture_references(root,value):
+    """Adapt B4 screenshot receipts without changing any original image bytes."""
+    if type(value) is list:return [guest_capture_references(root,item) for item in value]
+    if type(value) is not dict:return value
+    result={}
+    for key,item in value.items():
+        if key=='screenshot':
+            if type(item) is not dict or set(item) not in ({'file','sha256'},{'file','sha256','bytes'}):
+                raise ValueError('Malformed original guest screenshot receipt')
+            actual=guest_file(Path(root)/item['file'],root)
+            if actual['sha256']!=item['sha256'] or 'bytes' in item and item['bytes']!=actual['bytes']:
+                raise AssertionError('Original guest screenshot changed before assembly')
+            result[key]=actual
+        else:result[key]=guest_capture_references(root,item)
+    return result
+
+
+def write_guest_run(root,fixture,build_path):
+    """Assemble after C# verification; the final report never hashes this file."""
+    root,fixture,build_path=map(lambda value:Path(value).resolve(),(root,fixture,build_path))
+    report_path=root/'online-play-report.json';report=json.loads(report_path.read_text())
+    proof_path=fixture/'card-verification.json';proof=json.loads(proof_path.read_text())
+    guest_receipt(report,proof)
+    if not all(report.get(name) is True for name in ('passed','shutdown_passed','card_verification_passed')):
+        raise AssertionError('Guest assembly requires the final owning card and clean-exit checks')
+    frozen=root/report['build_receipt']['file']
+    if guest_file(frozen,root)!=report['build_receipt'] or frozen.read_bytes()!=build_path.read_bytes():
+        raise AssertionError('Owning guest build context changed during collection')
+    final_status=guest_original(root,'online-guest-status-final.json',(fixture/'status.json').read_bytes())
+    final_proof=guest_original(root,'online-guest-card-verification.json',proof_path.read_bytes())
+    originals=report['originals'];marker_text=(root/originals['native_markers']['file']).read_text()
+    captures=[]
+    from profile_wire import qualification_log_packet
+    for window in report['windows']:
+        if window.get('status')!='collected':raise AssertionError('An unfinished guest capture cannot be omitted')
+        start=window['start_marker'];session=start['session']
+        pattern='ANIMALTOWN QUALIFICATION START '+format(session,'08x')+' '
+        matching=[(sum(len(value.encode()) for value in marker_text.splitlines(keepends=True)[:i]),line.rstrip('\n'))
+                  for i,line in enumerate(marker_text.splitlines(keepends=True)) if line.startswith(pattern)]
+        if len(matching)!=1:raise AssertionError('Guest capture lacks its unique original source START')
+        offset,line=matching[0]
+        selected=[line for line in marker_text.splitlines() if (packet:=qualification_log_packet(line)) is not None and
+                  packet[2]|packet[3]<<16==session]
+        path=root/('online-guest-window-'+str(window['id'])+'-qualification.log')
+        with path.open('xb') as stream:stream.write(('\n'.join(selected)+'\n').encode())
+        capture={key:window[key] for key in ('recording_start','recording_end','export_cycle_begin',
+                 'export_cycle_end','export_cycle_observations','observations','settles')}
+        capture.update(label=window['name'],qualification_log=guest_file(path,root),
+                       start_marker={**{key:start[key] for key in ('session','sequence','clock_us')},
+                                     'line':line,'marker_stream_byte_offset':offset})
+        captures.append(guest_capture_references(root,capture))
+    movement=report['movement']
+    run={'schema':1,'kind':'animaltown-console-guest-run','run_id':report['fixture_run_id'],
+         'mode':report['online_mode'],'slot':report['selected_card_slot'],'selected_profile':1,'local_slot':2,
+         'build_receipt':report['build_receipt'],'fixture_public':report['fixture_public'],
+         'protocol_status':final_status,'report':guest_file(report_path,root),'card_receipt':final_proof,
+         'card_verifier_exit_code':0,'shutdown':report['shutdown'],**originals,'captures':captures,
+         'movement':movement_reference(movement),
+         'return':{'status':final_status,**report['return_recording'],'marker_start':report['return_marker_start'],
+                   'marker_end':report['return_marker_end']},'reconnect':report.get('reconnect')}
+    guest_json(root,'online-guest-run.json',run)
+    return root/'online-guest-run.json'
+
+
+def write_guest_catalog(build_map,output,runs):
+    """Fixed explicit six-case assembly; acceptance belongs to the verifier."""
+    output=Path(output).absolute();base=output.parent.resolve()
+    probe=output
+    while probe!=probe.parent:
+        if probe.is_symlink():raise ValueError('Guest catalog output must be unlinked')
+        probe=probe.parent
+    if output.exists():raise ValueError('Guest catalog output must be new and unlinked')
+    if not base.is_dir():raise ValueError('Guest catalog requires an existing owning public root')
+    build_map=Path(build_map).resolve();build=json.loads(build_map.read_text())
+    keys={'version','iso','nkit_receipt','depot','revisions','depot_build_receipt','package_lock','sdk_package',
+          'engine_package','sdk_config','validation_lock','validation_receipt','validation_manifest'}
+    if type(build) is not dict or set(build)!=keys:raise ValueError('Guest catalog requires the exact owning thirteen-artifact map')
+    def relative(path):
+        path=Path(path)
+        if not path.is_absolute():path=build_map.parent/path
+        path=path.absolute();probe=path
+        while True:
+            if probe.is_symlink():raise ValueError('Guest catalog contains a link')
+            if probe.resolve()==base:break
+            if probe==probe.parent:raise ValueError('Guest catalog escaped its public root')
+            probe=probe.parent
+        if not path.is_file():raise ValueError('Guest catalog is missing an explicit original')
+        path=path.resolve()
+        if not path.is_relative_to(base):raise ValueError('Guest catalog escaped its public root')
+        return path,path.relative_to(base).as_posix()
+    bound_build={}
+    for key,value in build.items():
+        if not isinstance(value,str):raise ValueError('Malformed explicit owning build path')
+        _,bound_build[key]=relative(value)
+    if len(runs)!=6:raise ValueError('Exactly six explicit console guest runs are required')
+    cases=[];identities=set();expected_build=None
+    for (mode,slot),value in zip(((mode,slot) for mode in ONLINE_MODES[1:] for slot in ('A','B')),runs):
+        path,_=relative(value);run=json.loads(path.read_text());identifier=guest_run_id(run.get('run_id'))
+        if run.get('mode')!=mode or run.get('slot')!=slot or identifier in identities:raise ValueError('Guest catalog case order, role or fresh identity differs')
+        identities.add(identifier)
+        ref=run.get('build_receipt',{});receipt_path=path.parent/ref.get('file','')
+        if guest_file(receipt_path,path.parent)!=ref:raise ValueError('Guest catalog frozen receipt bytes differ')
+        receipt=json.loads(receipt_path.read_text())
+        if (receipt.get('fixtureRunId')!=identifier or receipt.get('onlineMode')!=mode or receipt.get('selectedCardSlot')!=slot or
+                type(receipt.get('commit')) is not str):raise ValueError('Guest catalog case and frozen owning receipt differ')
+        fields=('commit','mainCommit','harnessCommit','harnessManifestSha256','version','tag','isoName','isoSha256')
+        owning={name:receipt[name] for name in fields}
+        if expected_build is not None and owning!=expected_build:raise ValueError('Guest cases were produced by different owning builds')
+        expected_build=owning
+        cases.append({'mode':mode,'slot':slot,'run_id':identifier,'run':guest_file(path,base)})
+    # This output adds no editable pass flag and does not change any original.
+    with output.open('x') as stream:json.dump({'schema':1,'kind':'animaltown-console-guests','build':bound_build,'cases':cases},stream,indent=2);stream.write('\n')
+    return output
 
 
 def write_report(path,report):
@@ -523,6 +843,11 @@ def finalize_report(report_path,verification_path,verification_exit_code):
 if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser(description='Finalize the online report after canonical C# home-card verification.')
-    parser.add_argument('--finalize-report',nargs=3,metavar=('REPORT','VERIFICATION','VERIFIER_EXIT_CODE'),required=True)
+    operation=parser.add_mutually_exclusive_group(required=True)
+    operation.add_argument('--finalize-report',nargs=3,metavar=('REPORT','VERIFICATION','VERIFIER_EXIT_CODE'))
+    operation.add_argument('--write-guest-run',nargs=3,metavar=('EMULATOR','FIXTURE','BUILD'))
+    operation.add_argument('--write-guest-catalog',nargs=8,metavar=('BUILD_MAP','OUTPUT','RETURN_A','RETURN_B','ROOMS_A','ROOMS_B','RECONNECT_A','RECONNECT_B'))
     args=parser.parse_args()
-    finalize_report(args.finalize_report[0],args.finalize_report[1],int(args.finalize_report[2]))
+    if args.finalize_report:finalize_report(args.finalize_report[0],args.finalize_report[1],int(args.finalize_report[2]))
+    elif args.write_guest_run:write_guest_run(*args.write_guest_run)
+    else:write_guest_catalog(args.write_guest_catalog[0],args.write_guest_catalog[1],args.write_guest_catalog[2:])
