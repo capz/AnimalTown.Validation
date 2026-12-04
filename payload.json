@@ -49,7 +49,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/Program.cs",
-      "sha256": "ccf5819b98f2a7d479099dc11504ab1b254a850af472adc63d9355a3f4e61883"
+      "sha256": "9a5b01641eb021be10c6a4b459a6f8c9651871d0ea33ccd5b42fc5d0e474b790"
     },
     {
       "path": "tests/AnimalTown.CardChecks/VideoOptionsChecks.cs",
@@ -208,6 +208,10 @@
       "sha256": "fd4401946a41ab1ac0e7087c8696e8b68b6e60e2a15b5d8de782a57e415c1ec1"
     },
     {
+      "path": "tests/AnimalTown.Checks/NpcVisitChecks.cs",
+      "sha256": "ab52f5bc324c29ec34a8310c0173db0779a98f0cc31dd0be709fcc8bcddb87b1"
+    },
+    {
       "path": "tests/AnimalTown.Checks/OfflineJobChecks.cs",
       "sha256": "346604f5ddf872235e91ab5bc3b3824ee8e6c1716cefdd381359cc643f6d3eb0"
     },
@@ -313,7 +317,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/TerrainLifeChecks.cs",
-      "sha256": "fe4260ef3219c197f5dcf02a0f1905bf75e4ce3b4180c3e5034946e92ed77c6b"
+      "sha256": "d18a87ffd07c15dd8d2e17f24bba5841f0ccd9042f8a920fa965724f51535696"
     },
     {
       "path": "tests/AnimalTown.Checks/TerrainResidencyChecks.cs",

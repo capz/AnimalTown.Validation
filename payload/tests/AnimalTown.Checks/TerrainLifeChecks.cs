@@ -10,6 +10,7 @@ internal static class TerrainLifeChecks
         JobLetterChecks.Run(check);
         JobMailChecks.Run(check);
         JobTravelChecks.Run(check);
+        NpcVisitChecks.Run(check);
         JobWorldChecks.Run(check);
         JobMailboxCapacityChecks.Run(check);
         JobRecoveryChecks.Run(check);
