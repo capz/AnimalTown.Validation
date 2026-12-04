@@ -23,6 +23,11 @@ if(args.Length>0&&args[0]=="--http-rate-limit"){await RateLimitChecks.Run(args[1
 
 int checks = 0;
 void Check(bool condition, string reason) { checks++; if (!condition) throw new Exception(reason); }
+if(args.Length>0&&args[0]=="--gameplay-return-checks")
+{
+    if(args.Length!=1)throw new ArgumentException("Gameplay return checks require no extra arguments");
+    GuestGameplayReturnChecks.Run(Check);Console.WriteLine($"{checks} gameplay return oracle checks passed.");return;
+}
 if(args.Length>0&&args[0]=="--chat-identity-checks")
 {
     if(args.Length!=1)throw new ArgumentException("Chat identity checks require no extra arguments");
@@ -90,6 +95,7 @@ foreach(byte[] invalid in new[]{new byte[]{0x81,0},new byte[]{0xc2,0},new byte[]
 IdlePollingChecks.Run(Check);
 CodecChecks.Run(Check);
 ChatIdentityChecks.Run(Check);
+GuestGameplayReturnChecks.Run(Check);
 foreach(string? invalid in new string?[]{null,"","0","61","99999999999999999","-1","1.5","1e2","tomorrow","60\r\n"," 1","１"})
 {
     var retry=new OnlineHttpRetry();Check(!retry.TryWait(429,invalid,out _),"Malformed or unbounded HTTP retry delays are rejected");
