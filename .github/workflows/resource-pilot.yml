@@ -109,9 +109,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           docker run --rm --init \
-            --mount "type=bind,src=$SOURCE_ROOT,dst=/work" \
+            --mount "type=bind,src=$SOURCE_ROOT,dst=/workspace" \
             --mount "type=bind,src=$NUGET_PACKAGES,dst=/root/.nuget/packages" \
-            -w /work -e GH_TOKEN -e ANIMALTOWN_VERSION_MAIN_REF \
+            -w /workspace -e GH_TOKEN -e ANIMALTOWN_VERSION_MAIN_REF \
             -e ANIMALTOWN_VERSION_BUILD_KIND -e ANIMALTOWN_BUILD_IMAGE="$BUILD_IMAGE" \
             "$BUILD_IMAGE" pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target game
           sudo chown -R "$(id -u):$(id -g)" "$NUGET_PACKAGES" "$SOURCE_ROOT/out"
