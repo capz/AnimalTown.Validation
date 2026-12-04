@@ -23,6 +23,16 @@ if(args.Length>0&&args[0]=="--http-rate-limit"){await RateLimitChecks.Run(args[1
 
 int checks = 0;
 void Check(bool condition, string reason) { checks++; if (!condition) throw new Exception(reason); }
+if(args.Length>0&&args[0]=="--people-model-checks")
+{
+    if(args.Length!=1)throw new ArgumentException("People model checks require no extra arguments");
+    OnlineModerationChecks.Run(Check);Console.WriteLine($"{checks} People model checks passed.");return;
+}
+if(args.Length>0&&args[0]=="--chat-identity-checks")
+{
+    if(args.Length!=1)throw new ArgumentException("Chat identity checks require no extra arguments");
+    ChatIdentityChecks.Run(Check);Console.WriteLine($"{checks} received chat identity checks passed.");return;
+}
 if(args.Length>0&&args[0]=="--unattended-visits")
 {
     if(args.Length!=2)throw new ArgumentException("Unattended visit checks require one disposable backend origin");
@@ -37,6 +47,7 @@ ResourceTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--resource-target-checks"){Console.WriteLine($"{checks} resource target input/control checks passed.");return;}
 GuestTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--guest-target-checks"){Console.WriteLine($"{checks} guest target fixture/oracle checks passed.");return;}
+OnlineModerationChecks.Run(Check);
 PairingFailureChecks.Run(Check);
 Check(OnlineWebSocketUpgrade.AcceptKey("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "RFC 6455 published handshake vector");
 var random = new Mask();
@@ -84,6 +95,7 @@ foreach(byte[] invalid in new[]{new byte[]{0x81,0},new byte[]{0xc2,0},new byte[]
 }
 IdlePollingChecks.Run(Check);
 CodecChecks.Run(Check);
+ChatIdentityChecks.Run(Check);
 foreach(string? invalid in new string?[]{null,"","0","61","99999999999999999","-1","1.5","1e2","tomorrow","60\r\n"," 1","１"})
 {
     var retry=new OnlineHttpRetry();Check(!retry.TryWait(429,invalid,out _),"Malformed or unbounded HTTP retry delays are rejected");
