@@ -16,7 +16,10 @@ The normal guest uses the ordinary two-card chooser, profile 1 and **Visit a
 friend** action. Two actual managed peers occupy owner slot 0 and guest slot 1
 before the console joins slot 2. Source draw observations must include both
 remote slots 0 and 1. The console moves using journalled presentation-clock
-inputs, then returns through Publishing → read-back Published → acknowledged
+inputs. Movement requires a fresh authoritative input acknowledgement and a
+displaced observed pose in the same connection, epoch, visit, reservation,
+profile and room, after world/draw readiness. It returns through Publishing →
+read-back Published → acknowledged
 Ready, leaves the online menu and renders its original home again.
 
 A clean emulator exit precedes both private exports and the independent C#
@@ -24,7 +27,8 @@ oracle. The oracle reloads the selected card with production save code and check
 its original town/seed/resident identities, profile and private holdings against
 the retained private initial state, as well as the acknowledged fingerprint and
 Ready journal. It compares all logical records on the other card. Separately,
-the driver compares that other raw image before play and after clean shutdown.
+the driver freezes that other prepared raw image before launching the emulator,
+rejects any boot-time change and compares it again after clean shutdown.
 Only then can the report pass. Raw images, credential records, initial snapshots,
 private oracle and raw-image digest are removed by the owning cleanup.
 

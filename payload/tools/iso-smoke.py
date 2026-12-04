@@ -3047,6 +3047,7 @@ if '--online-play' in sys.argv:
         if any(not (root/('MemoryCard'+slot+'.USA.raw')).is_file() for slot in ('A','B')):
             raise ValueError('Console guest qualification requires both explicit private cards')
         config=user/'Config'/'Dolphin.ini';config.write_text(config.read_text().replace('SlotB = 255','SlotB = 1'))
+        guest_module.prepare_guest_cards(root,online_target_slot)
 if '--save-cards' in sys.argv:
     mode=sys.argv[sys.argv.index('--save-cards')+1]
     config=user/'Config'/'Dolphin.ini';text=config.read_text()

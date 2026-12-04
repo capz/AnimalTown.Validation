@@ -237,7 +237,8 @@ function RunDolphinTarget([string]$Origin){
         $identity=Get-Content out/version.json -Raw|ConvertFrom-Json
         @{schema=1;commit=$identity.commit;version=$identity.version;tag=$identity.tag;isoName=[IO.Path]::GetFileName($DolphinIso);isoSha256=(Get-FileHash -LiteralPath $DolphinIso -Algorithm SHA256).Hash.ToLowerInvariant();onlineMode=$DolphinOnlineScenario;selectedCardSlot=$selectedSlot}|ConvertTo-Json|Set-Content "$target/online-play-build.json"
         Copy-Item "$fixture/card-verification.json" "$target/card-verification.json"
-        Write-Host 'Actual GameCube SDK HTTPS/WSS, three humans, movement, chat, reconnect and verified home-card return passed on Dolphin; physical DOL-015 remains unqualified.'
+        if($guest){Write-Host "Actual console guest $DolphinOnlineScenario on Slot $selectedSlot passed three-human visit, accepted movement, clean exit and independent original-home/both-card verification; physical DOL-015 remains unqualified."}
+        else{Write-Host 'Actual GameCube SDK HTTPS/WSS, three humans, movement, chat, reconnect and verified home-card return passed on Dolphin; physical DOL-015 remains unqualified.'}
     }finally{
         [IO.File]::WriteAllText((Join-Path $serverRoot "$fixture/stop"),'stop')
         if(!$client.HasExited){Stop-Process -Id $client.Id}

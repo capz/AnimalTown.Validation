@@ -61,6 +61,25 @@ def guest_clock(user):
     return AviGuestClock(Path(user)/'Dump/Frames',track_locations=True)
 
 
+def prepare_guest_cards(root,slot):
+    """Freeze the prepared image before any emulator process can mount it."""
+    import hashlib
+    if slot not in ('A','B'):raise ValueError('Invalid selected guest card')
+    root=Path(root);other=root/('MemoryCard'+('B' if slot=='A' else 'A')+'.USA.raw')
+    if not (root/('MemoryCard'+slot+'.USA.raw')).is_file():raise ValueError('Missing prepared guest home card')
+    private=root/'private-inputs';private.mkdir(exist_ok=True)
+    with (private/'other-card.sha256').open('x') as stream:stream.write(hashlib.sha256(other.read_bytes()).hexdigest())
+    (private/'other-card.sha256').chmod(0o600)
+
+
+def original_other_card(root,slot):
+    import hashlib
+    root=Path(root);original=(root/'private-inputs/other-card.sha256').read_text()
+    if not re.fullmatch('[0-9a-f]{64}',original):raise AssertionError('Invalid prepared other-card fingerprint')
+    other=root/('MemoryCard'+('B' if slot=='A' else 'A')+'.USA.raw')
+    return hashlib.sha256(other.read_bytes()).hexdigest()==original
+
+
 def guest_return_order(text,start,revision):
     """Use actual durable journal transitions, after the return was requested."""
     phases=[]
@@ -87,6 +106,9 @@ def guest_receipt(report,verification):
     if verification.get('untouched_other_card_scope')!='logical-records':raise AssertionError('Unselected-card oracle scope is missing')
     for name in ('sdk_https','sdk_wss','three_humans','remote_actors_drawn','sdk_movement','published_and_acknowledged'):
         if report.get(name) is not True:raise AssertionError('Guest gameplay observation is missing: '+name)
+    movement=report.get('movement',{})
+    if not accepted_guest_movement(movement.get('before'),movement.get('after')):
+        raise AssertionError('Guest movement lacks a fresh authoritative input acknowledgement')
     if (report.get('local_slot')!=2 or report.get('selected_profile')!=1 or
             report.get('remote_slots_drawn')!=[0,1] or report.get('distinct_destination') is not True or
             report.get('ordered_return_journal') is not True or report.get('ready_after_ack') is not True or
@@ -99,6 +121,23 @@ def guest_pose(status):
     if pose.get('slot')!=2 or pose.get('selected_profile')!=1 or any(type(pose.get(axis)) not in (int,float) or not math.isfinite(pose[axis]) for axis in ('x','z')):
         raise AssertionError('Missing actual console guest pose')
     return pose
+
+
+def accepted_guest_movement(before,after):
+    if type(before) is not dict or type(after) is not dict:return False
+    for row in (before,after):
+        if row.get('slot')!=2 or row.get('selected_profile')!=1:return False
+        if type(row.get('epoch')) is not int or not 1<=row['epoch']<=0xffffffff or type(row.get('room')) is not int or not 0<=row['room']<32:return False
+        if any(not isinstance(row.get(name),str) or not re.fullmatch('[0-9a-f]{64}',row[name]) for name in ('connection_sha256','visit_sha256','reservation_sha256')):return False
+        pose=row.get('observed_pose')
+        if (type(pose) is not dict or type(pose.get('acknowledged_input')) is not int or
+                not 0<=pose['acknowledged_input']<=0xffffffff or pose.get('room')!=row.get('room') or
+                type(row.get('acknowledged_input')) is not int or row.get('acknowledged_input')!=pose['acknowledged_input'] or
+                any(type(pose.get(axis)) not in (int,float) or not math.isfinite(pose[axis]) for axis in ('x','z'))):return False
+    if any(before.get(key)!=after.get(key) for key in ('epoch','connection_sha256','visit_sha256','reservation_sha256','slot','selected_profile','room')):return False
+    first,last=before['observed_pose'],after['observed_pose']
+    advance=(last['acknowledged_input']-first['acknowledged_input'])&0xffffffff
+    return 0<advance<0x80000000 and math.hypot(last['x']-first['x'],last['z']-first['z'])>.3
 
 
 class GuestControl:
@@ -145,11 +184,6 @@ def run_guest(c,fixture,mode,slot):
     if type(public.get('friend_choice_index')) is not int or public.get('friend_choice_index')!=0:
         raise AssertionError('Guest fixture must have its one ordinary friend choice')
     selected=root/('MemoryCard'+slot+'.USA.raw');other=root/('MemoryCard'+('B' if slot=='A' else 'A')+'.USA.raw')
-    import hashlib
-    other_before=hashlib.sha256(other.read_bytes()).digest()
-    private=root/'private-inputs';private.mkdir(exist_ok=True)
-    with (private/'other-card.sha256').open('x') as stream:stream.write(other_before.hex())
-    (private/'other-card.sha256').chmod(0o600)
     clock=guest_clock(c['user'])
     report={'scenario':'online-play','online_mode':mode,'console_role':'guest','fixture_run_id':run,
             'selected_card_slot':slot,'selected_profile':1,'passed':False,'gameplay_passed':False,
@@ -184,6 +218,7 @@ def run_guest(c,fixture,mode,slot):
         wait(loaded,label+'-rendered',180);shot(label)
     control=GuestControl(fixture,run,wait,inputs);report['companion_controls']=control.receipts
     try:
+        if not original_other_card(root,slot):raise AssertionError('The unselected prepared card changed during boot')
         before=c['committed_card_sequence'](selected,details=True)
         if not before or before.get('active')!=public['picker_initial_profile']:
             raise AssertionError('Stored card and advertised picker selection differ')
@@ -210,15 +245,22 @@ def run_guest(c,fixture,mode,slot):
         report.update(local_slot=2,remote_slots_drawn=[0,1],remote_actors_drawn=True,distinct_destination=True,
                       sdk_https=True,sdk_wss=True,three_humans=True)
         shot('remote-owner-and-guest')
-        initial=(console['x'],console['z'])
+        # Observe the current participant only after world/render readiness;
+        # boot/spawn progress cannot stand in for the intended movement input.
+        console=guest_pose(status())
+        wait(lambda:type(guest_pose(status()).get('observed_pose')) is dict,'initial-authoritative-pose',45)
+        console=guest_pose(status());baseline=json.loads(json.dumps(console))
+        accepted=None
         def moved():
+            nonlocal accepted
             pose=guest_pose(status())
-            return math.hypot(pose['x']-initial[0],pose['z']-initial[1])>.3
+            if accepted_guest_movement(baseline,pose):accepted=pose;return True
+            return False
         for _ in range(60):
-            if moved():break
             inputs.move(.5,.1,3)
+            if moved():break
         wait(moved,'accepted-guest-movement',45)
-        report['sdk_movement']=True
+        report['movement']={'before':baseline,'after':accepted};report['sdk_movement']=True
         # A first normal return isolates the selected-home oracle before portal
         # and reconnect extensions are allowed to add further expectations.
         returning_at=len(c['runtime_log_text']())
@@ -237,7 +279,7 @@ def run_guest(c,fixture,mode,slot):
         report['card_sequence_after']=c['committed_card_sequence'](selected)
         if report['card_sequence_after']<=report['card_sequence_before']:
             raise AssertionError('Guest return did not publish its selected home')
-        if hashlib.sha256(other.read_bytes()).digest()!=other_before:raise AssertionError('The unselected card changed during the guest visit')
+        if not original_other_card(root,slot):raise AssertionError('The unselected prepared card changed during the guest visit')
         control.command('stop')
         report.update(returned_home_world=True,published_and_acknowledged=True,gameplay_passed=True)
     except Exception as error:
@@ -427,11 +469,9 @@ def finish(context,shutdown):
         slot=report.get('selected_card_slot','A')
         if slot not in ('A','B'):raise AssertionError('Invalid selected online card')
         if report.get('console_role')=='guest':
-            import hashlib
             report['other_card_unchanged']=False
             other='B' if slot=='A' else 'A'
-            original=(root/'private-inputs/other-card.sha256').read_text()
-            if not re.fullmatch('[0-9a-f]{64}',original) or hashlib.sha256((root/('MemoryCard'+other+'.USA.raw')).read_bytes()).hexdigest()!=original:
+            if not original_other_card(root,slot):
                 raise AssertionError('The unselected raw card changed before clean shutdown completed')
             report['other_card_unchanged']=True
         write_records(root/'private-records',c['options_card_files'](root/('MemoryCard'+slot+'.USA.raw')))

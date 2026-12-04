@@ -153,6 +153,7 @@ class OnlineReportChecks(unittest.TestCase):
                 'remote_slots_drawn':[0,1],'distinct_destination':True,'ordered_return_journal':True,
                 'ready_after_ack':True,'returned_home_world':True,'other_card_unchanged':True}
         report.update({name:True for name in ('sdk_https','sdk_wss','three_humans','remote_actors_drawn','sdk_movement','published_and_acknowledged')})
+        report['movement']={'before':self.pose(1,10),'after':self.pose(2,10.5)}
         receipt=dict(VERIFIED,schema=1,kind='console-guest',role='guest',local_slot=2,run_id=run,selected_card_slot=slot,selected_profile=1)
         receipt.update({name:True for name in ('selected_card_origin','untouched_other_card','private_inventory','home_seed','resident_ids','distinct_destination')})
         receipt['untouched_other_card_scope']='logical-records'
@@ -160,6 +161,11 @@ class OnlineReportChecks(unittest.TestCase):
         private=self.root/'private-inputs';private.mkdir(exist_ok=True)
         (private/'other-card.sha256').write_text(hashlib.sha256(raw.read_bytes()).hexdigest())
         self.write(report);self.verification_path.write_text(json.dumps(receipt));return report,receipt
+
+    def pose(self,ack,x):
+        return {'slot':2,'selected_profile':1,'room':0,'epoch':17,'connection_sha256':'a'*64,
+                'visit_sha256':'b'*64,'reservation_sha256':'c'*64,'acknowledged_input':ack,
+                'observed_pose':{'acknowledged_input':ack,'room':0,'x':x,'z':10}}
 
     def test_guest_slot_b_exports_selected_and_other_cards_before_its_oracle(self):
         self.guest();seen=[]
@@ -173,6 +179,29 @@ class OnlineReportChecks(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError,'unselected raw card changed'):self.finish()
         self.assertTrue(self.read()['shutdown_passed']);self.assertFalse(self.read()['other_card_unchanged'])
         self.assertFalse(self.read()['card_exported']);self.export.assert_not_called()
+
+    def test_guest_raw_baseline_is_frozen_before_mount_and_cannot_absorb_boot_writes(self):
+        for slot in ('A','B'):(self.root/('MemoryCard'+slot+'.USA.raw')).write_bytes(b'Prepared card '+slot.encode())
+        ONLINE.prepare_guest_cards(self.root,'B')
+        original=(self.root/'private-inputs/other-card.sha256').read_bytes()
+        self.assertTrue(ONLINE.original_other_card(self.root,'B'))
+        (self.root/'MemoryCardA.USA.raw').write_bytes(b'Unexpected boot-time mutation')
+        self.assertFalse(ONLINE.original_other_card(self.root,'B'))
+        with self.assertRaises(FileExistsError):ONLINE.prepare_guest_cards(self.root,'B')
+        self.assertEqual((self.root/'private-inputs/other-card.sha256').read_bytes(),original)
+
+    def test_guest_movement_requires_fresh_acknowledged_input_in_the_same_session(self):
+        before=self.pose(4,10);after=self.pose(5,10.5)
+        self.assertTrue(ONLINE.accepted_guest_movement(before,after))
+        for change in (lambda row:row['observed_pose'].update(acknowledged_input=4),
+                       lambda row:row.update(acknowledged_input=4,observed_pose={'acknowledged_input':4,'room':0,'x':10.5,'z':10}),
+                       lambda row:row.update(acknowledged_input=None,observed_pose=None),
+                       lambda row:row.update(connection_sha256='d'*64),
+                       lambda row:row.update(room=1),
+                       lambda row:row.update(epoch=18)):
+            value=json.loads(json.dumps(after));change(value)
+            with self.subTest(value=value):self.assertFalse(ONLINE.accepted_guest_movement(before,value))
+        self.assertFalse(ONLINE.accepted_guest_movement(after,before))
 
     def test_guest_receipt_cannot_substitute_other_run_card_or_profile(self):
         for field,value in (('run_id','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),('selected_card_slot','A'),('selected_profile',0),('local_slot',0),('role','owner')):
