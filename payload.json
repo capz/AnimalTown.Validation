@@ -976,6 +976,14 @@
       "sha256": "4fb76dbcf2801507a1ff59df9e206fc78253caecdcdef41dedadcc286c5c6278"
     },
     {
+      "path": "tests/resource-pilot-audit.py",
+      "sha256": "87757a23296bbcdd4a69831390c951c525f702a4faed697d9de3cc0069bf8dc0"
+    },
+    {
+      "path": "tests/resource-pilot.py",
+      "sha256": "f076209577cb55e1355c5124d0e946e89f51727dc73945b54be04d9c64920d68"
+    },
+    {
       "path": "tests/resource-provenance.py",
       "sha256": "f4c2600f189a8c990156ab14784663229cc918e7913eae9f803cdc04041abd1b"
     },
@@ -1001,7 +1009,7 @@
     },
     {
       "path": "tests/server-integration.ps1",
-      "sha256": "1995a23073ce2f963349f228437f609540889657cda2bc8922042358f05df785"
+      "sha256": "96f98fe7a1ff889ec3311527907e9ab077c949b57727b59f7d6e4abfcac76cb6"
     },
     {
       "path": "tests/SparseSnowReturnFixture.cs",
@@ -1086,6 +1094,14 @@
     {
       "path": "tools/resource_join.py",
       "sha256": "1e46525375b01f1c69da2ee871034db5206a6896e618b3e2dcec9841f03c31f2"
+    },
+    {
+      "path": "tools/resource_pilot_audit.py",
+      "sha256": "bd9c10bd3ea78d183a1acc4ca094cbc562b907d6db0fd57ec04ed72deb18e2a2"
+    },
+    {
+      "path": "tools/resource_pilot.py",
+      "sha256": "5b68b13ce93bfcd7cbc0c9b1d13da1bb32935cc4f064ec85718bc7ee40767646"
     },
     {
       "path": "tools/resource_provenance.py",

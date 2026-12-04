@@ -1,8 +1,9 @@
-param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly,[string]$DolphinIso='',[switch]$DolphinPrepareOnly,[switch]$DolphinResources,[ValidateSet('development','full')][string]$ResourceProfile='development')
+param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly,[string]$DolphinIso='',[switch]$DolphinPrepareOnly,[switch]$DolphinResources,[ValidateSet('development','full')][string]$ResourceProfile='development',[string]$ResourceOutputRoot='')
 $ErrorActionPreference='Stop'
 if($DolphinIso -and (!$PublicTunnel -or !$env:GITHUB_ACTIONS)){throw 'Public Dolphin qualification requires the independent GitHub runner and -PublicTunnel'}
 if($DolphinPrepareOnly -and ($PublicTunnel -or $DolphinIso)){throw 'Prepare-only validation uses loopback without a public tunnel or console'}
 if($DolphinResources -and (!$DolphinIso -or !$PublicTunnel -or !$env:GITHUB_ACTIONS)){throw 'Matched resource collection requires the actual ISO and independent public runner'}
+if($ResourceOutputRoot -and !$DolphinResources){throw 'An explicit resource output requires matched resource collection'}
 & (Join-Path $PSScriptRoot 'AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1')
 Set-Location (Split-Path $PSScriptRoot -Parent)
 dotnet run --project tests/AnimalTown.ServerChecks -c Release -- transport
@@ -95,12 +96,23 @@ function RunOnlineChecks([string]$Origin){
 function RunDolphinResources([string]$Origin){
     # A new GUID directory retains every prior attempt. Both processes receive
     # the same ISO, formatted-card template, owner records and public settings.
-    $target='out/resource-dolphin/'+[Guid]::NewGuid().ToString('N')
+    $target=if($ResourceOutputRoot){$ResourceOutputRoot}else{'out/resource-dolphin/'+[Guid]::NewGuid().ToString('N')}
+    if($target -cnotmatch '^out/resource-dolphin/[a-f0-9]{32}$'){throw 'Invalid explicit resource output'}
     $prepared="$target/prepared";$fixture="$target/fixture"
-    New-Item -ItemType Directory -Path $target|Out-Null
     $targetAbsolute=[IO.Path]::GetFullPath((Join-Path $serverRoot $target))
     $parentAbsolute=[IO.Path]::GetFullPath((Join-Path $serverRoot 'out/resource-dolphin'))+[IO.Path]::DirectorySeparatorChar
     if(!$targetAbsolute.StartsWith($parentAbsolute,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($targetAbsolute) -cnotmatch '^[a-f0-9]{32}$'){throw 'Invalid resource output ownership'}
+    if($ResourceOutputRoot){
+        $resourceCursor=$targetAbsolute
+        while($resourceCursor -and $resourceCursor -cne $serverRoot){
+            if((Test-Path -LiteralPath $resourceCursor) -and ((Get-Item -LiteralPath $resourceCursor -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Explicit resource output contains a link'}
+            $resourceCursor=Split-Path $resourceCursor -Parent
+        }
+        if(!(Test-Path -LiteralPath "$target/context.json" -PathType Leaf)){throw 'Explicit resource output lacks its owning pilot context'}
+        foreach($used in @('prepared','fixture','baseline','online','resource-pair.json','resource-build.json')){
+            if(Test-Path -LiteralPath (Join-Path $targetAbsolute $used)){throw 'An explicit resource attempt cannot be reused'}
+        }
+    }else{New-Item -ItemType Directory -Path $target|Out-Null}
     $taskUid=(& id -u).Trim();$taskGid=(& id -g).Trim()
     docker run --rm --user "${taskUid}:${taskGid}" --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/dolphin_network.py --probe ([Uri]$Origin).DnsSafeHost
     if($LASTEXITCODE){throw 'Resource target DNS resolver is unreachable'}

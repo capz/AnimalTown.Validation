@@ -41,3 +41,6 @@ jobs:
       - name: Check complete session resource gate and edited evidence
         shell: pwsh
         run: python -B payload/tests/resource-sessions.py && python -B payload/tests/resource-session-graph.py
+      - name: Check nonqualifying pilot ownership, public export and independent audit
+        shell: pwsh
+        run: python -B payload/tests/resource-pilot.py && python -B payload/tests/resource-pilot-audit.py
