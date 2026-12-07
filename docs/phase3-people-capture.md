@@ -10,7 +10,7 @@ board. The controller navigation follows the People menu in AnimalTown source
 On a genuine independent CI runner, after building the matching online ISO:
 
 ```powershell
-pwsh tests/server-integration.ps1 -PublicTunnel -DolphinIso EXACT_ISO -DolphinPeopleCapture
+pwsh tests/server-integration.ps1 -PublicTunnel -DolphinIso out/AnimalTown-EXACT.nkit.iso -DolphinPeopleCapture -DolphinPeopleOutputRoot out/people-capture/EXACT_32_LOWERCASE_HEX/target
 ```
 
 This option is limited to the owner/Slot A target. Guest, matched-resource and
@@ -54,3 +54,47 @@ Back presses, with GuestA unmuted, and resumes the
 existing fence/reconnect, home publication, acknowledgment, clean-exit and
 independent raw-card verification. A visual capture cannot bypass any of these
 requirements or turn a failed target attempt into a passing release.
+
+## Independent development request
+
+The separate `Development People capture` workflow accepts a temporary request
+PR that changes only `people-capture-request.json`. The request is one commit
+directly on the published harness main commit; it is not intended for merge.
+Its complete bounded schema is:
+
+```json
+{"schema":1,"source_sha":"<40 lowercase hex>","main_sha":"<40 lowercase hex>","harness_sha":"<40 lowercase hex>"}
+```
+
+The source must already commit that published harness pin. The workflow checks
+out the exact source, freezes current source main against the requested main,
+and restores and verifies only the source-committed harness. New bridge and
+exporter code must be published and adopted before requesting the capture;
+request-head helper code is never grafted onto an older source pin. A source
+main change or a harness base change requires a new explicit request.
+
+Only a genuine independent Linux GitHub runner can use the opt-in target. The
+workflow builds a private game with `-Target game -OnlinePlay` and the existing
+pinned builder, retains the existing disposable HTTPS/WSS backend fixture,
+then uses the normal owner/Slot A control, clean-exit and card-oracle path.
+The normal source release workflow, default online-disabled build, required
+checks, publisher and resource collector are unchanged. The separate workflow
+has a 140-minute development ceiling, with the existing 45-minute game build,
+15-minute environment and 45-minute capture step ceilings. These are not new
+full-resource budgets or hardware acceptance limits.
+
+`people_capture.py prepare` freezes source/main/harness/build/run identities
+and chooses a fresh private `out/people-capture/<run>/target` directory.
+`people_capture.py export` copies only the eight exact original People PNGs,
+the bounded original People observation JSON and public identity/outcome JSON.
+Cards, credentials, ISO, Depot, recordings and private log trees are not artifact
+inputs. Exported images still require human visual review. Even a complete
+image set after a later lifecycle failure keeps the failed job outcome and the
+`not-evaluated` qualification decision.
+
+The extraction's retained resource and guest callers also use the restored
+opt-in `DolphinTarget.ps1` bridge. Their existing profile, scenario, selected
+card, explicit-output, canonical card checks and deadlines remain unchanged.
+Prepare-only remains an explicit loopback fixture operation after backend
+readiness. With no target options, the current backend/tool/NPC/recovery tests
+execute their ordinary path without loading any target helper.
