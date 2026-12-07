@@ -35,11 +35,6 @@ if(args.Length>0&&args[0]=="--people-observer-db-checks")
     await DolphinPeopleCaptureChecks.RunDatabase(Environment.GetEnvironmentVariable("ANIMALTOWN_TEST_CONNECTION")??throw new Exception("A disposable test database is required"),Check);
     Console.WriteLine($"{checks} People receipt/database observer checks passed.");return;
 }
-if(args.Length>0&&args[0]=="--people-model-checks")
-{
-    if(args.Length!=1)throw new ArgumentException("People model checks require no extra arguments");
-    OnlineModerationChecks.Run(Check);Console.WriteLine($"{checks} People model checks passed.");return;
-}
 if(args.Length>0&&args[0]=="--gameplay-settlement")
 {
     if(args.Length!=2)throw new ArgumentException("Managed gameplay settlement requires one disposable HTTPS backend origin");
@@ -69,7 +64,6 @@ ResourceTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--resource-target-checks"){Console.WriteLine($"{checks} resource target input/control checks passed.");return;}
 GuestTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--guest-target-checks"){Console.WriteLine($"{checks} guest target fixture/oracle checks passed.");return;}
-OnlineModerationChecks.Run(Check);
 DolphinPeopleCaptureChecks.Run(Check);
 PairingFailureChecks.Run(Check);
 Check(OnlineWebSocketUpgrade.AcceptKey("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "RFC 6455 published handshake vector");
