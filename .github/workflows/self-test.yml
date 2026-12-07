@@ -26,6 +26,9 @@ jobs:
       - name: Check optional People capture inputs and received-message boundaries
         shell: pwsh
         run: python -B payload/tests/people-capture.py
+      - name: Check opt-in target bridges and explicit development request boundaries
+        shell: pwsh
+        run: ./payload/tests/people-capture-bridge.ps1 && node --test ci/people-capture-route-checks.mjs && python -B payload/tests/people-capture-export.py
       - name: Check frozen resource evidence and conservative percentile bounds
         shell: pwsh
         run: python -B payload/tests/profile-qualification.py
