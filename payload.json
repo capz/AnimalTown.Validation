@@ -573,7 +573,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedCommerceChecks.cs",
-      "sha256": "fd40e0782aba94d33c5c9f2ae890539cbcffbcde2f2a3c500348bc43c53eab42"
+      "sha256": "61cbba3e11f8dc4eb85f17a42ba2bb90664548cf107c06a222803202f4a8bfaa"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedJobFamiliesChecks.cs",
@@ -585,7 +585,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedVisitChecks.cs",
-      "sha256": "852984a258a7429b3107a7524bab096aeee81d9b6d2eb7e54be3731bc9fa95b3"
+      "sha256": "4d4ed98ed2a4a0b0f8cfd67c905cc26c9c37b265bfc449b5dee6abcbb56b846c"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/IdlePollingChecks.cs",
