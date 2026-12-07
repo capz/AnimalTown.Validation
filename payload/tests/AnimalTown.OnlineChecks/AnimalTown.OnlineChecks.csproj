@@ -5,4 +5,5 @@
   <ItemGroup><PackageReference Include="Npgsql" Version="10.0.3" /></ItemGroup>
   <ItemGroup><Compile Include="../SparseSnowReturnFixture.cs" Link="SparseSnowReturnFixture.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/OnlinePairingFailure.cs" Link="OnlinePairingFailure.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/OnlineModerationContext.cs" Link="OnlineModerationContext.cs" /></ItemGroup>
 </Project>
