@@ -50,6 +50,9 @@ jobs:
             if (request.harness_sha !== pr.base.sha || commit.parents.length !== 1 ||
                 commit.parents[0].sha !== request.harness_sha)
               throw new Error('Use one fresh request commit directly on the published main harness');
+            const published = (await github.rest.git.getRef({ ...context.repo, ref: 'heads/main' })).data;
+            if (published.object.sha !== request.harness_sha)
+              throw new Error('Published harness main advanced; prepare a new explicit request');
             core.setOutput('source', request.source_sha);
             core.setOutput('main', request.main_sha);
             core.setOutput('harness', request.harness_sha);

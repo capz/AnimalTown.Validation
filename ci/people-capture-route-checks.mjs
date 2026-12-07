@@ -14,12 +14,14 @@ function fixture(){
   return {request:{schema:1,source_sha:sha.source,main_sha:sha.main,harness_sha:sha.harness},
     pr:{number:99,head:{sha:sha.request,repo:{full_name:'capz/AnimalTown.Validation'}},base:{ref:'main',sha:sha.harness}},
     files:[{filename:'people-capture-request.json',status:'added'}],parents:[{sha:sha.harness}],
-    metadata:{type:'file',encoding:'base64'}};
+    metadata:{type:'file',encoding:'base64'},published:sha.harness};
 }
 async function run(value){
   const outputs={},calls=[];
   const context={repo:{owner:'capz',repo:'AnimalTown.Validation'},payload:{pull_request:value.pr}};
-  const github={rest:{pulls:{listFiles:Symbol('listFiles')},repos:{
+  const github={rest:{pulls:{listFiles:Symbol('listFiles')},git:{getRef:async parameters=>{
+    calls.push(parameters);return {data:{object:{sha:value.published}}};
+  }},repos:{
     getContent:async parameters=>{
       calls.push(parameters);const content=Buffer.from(JSON.stringify(value.request)).toString('base64');
       return {data:{...value.metadata,content,size:Buffer.from(content,'base64').length,...value.file}};
@@ -33,7 +35,8 @@ async function run(value){
 test('one fresh explicit request freezes source, current main and published harness',async()=>{
   const result=await run(fixture());
   assert.deepEqual(result.outputs,{source:sha.source,main:sha.main,harness:sha.harness});
-  assert.ok(result.calls.every(call=>call.ref===sha.request),'Read only the explicit request head');
+  assert.deepEqual(result.calls.map(call=>call.ref),[sha.request,sha.request,'heads/main'],
+    'Read the explicit request head and refresh only the published harness main');
 });
 
 test('foreign, unrelated or ambiguous PR contents cannot select a capture',async()=>{
@@ -64,7 +67,9 @@ test('request cannot graft runtime helpers onto a different pinned harness',asyn
     value=>value.pr.base.sha='e'.repeat(40),
     value=>value.parents=[],
     value=>value.parents.push({sha:'e'.repeat(40)}),
-    value=>value.parents[0].sha='e'.repeat(40)
+    value=>value.parents[0].sha='e'.repeat(40),
+    // The queued event still has base H but the live published branch moved.
+    value=>value.published='e'.repeat(40)
   ]){const value=fixture();change(value);await assert.rejects(run(value));}
 });
 
