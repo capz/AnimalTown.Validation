@@ -96,6 +96,15 @@ throw 'The publisher reached GitHub before real resource acceptance'
         self.assertFalse(self.gh_log.exists(), text)
         return text
 
+    def rejected_code_preflight(self):
+        result = subprocess.run(['pwsh', '-NoLogo', '-NoProfile', '-File',
+                                 str(SOURCE / 'tools/invoke-resource-guard.ps1'),
+                                 '-Root', str(self.f.source), '-VerifyOnly'], capture_output=True, timeout=30)
+        text = (result.stdout + result.stderr).decode(errors='replace')
+        self.assertNotEqual(result.returncode, 0, text)
+        self.assertFalse(self.gh_log.exists(), text)
+        return text
+
     def test_manual_package_publish_and_default_reject_unbound_live_graph(self):
         for mode in (('-PackageOnly',), ('-PublishOnly',), ()):
             with self.subTest(mode=mode):
@@ -126,12 +135,14 @@ throw 'The publisher reached GitHub before real resource acceptance'
     def test_modified_installed_module_cannot_reach_verifier_or_github(self):
         path = self.f.source / 'tools/resource_provenance.py'
         F.write(path, path.read_bytes() + b'\n# modified installed verifier\n')
+        self.assertIn('Installed validation file changed or is missing', self.rejected_code_preflight())
         self.assertIn('Actual pinned resource guard refused the operation or is unavailable',
                       self.invoke(('-PublishOnly',), binding='out/declared-but-unrestored.json'))
 
     def test_untracked_python_shadow_is_rejected_before_helper_execution(self):
         path = self.f.harness / 'payload/tools/json.py'
         F.write(path, b'This undeclared file must never be imported.\n')
+        self.assertIn('The pinned validation checkout has local changes', self.rejected_code_preflight())
         self.assertIn('Actual pinned resource guard refused the operation or is unavailable',
                       self.invoke(('-PublishOnly',), binding='out/declared-but-unrestored.json'))
 
