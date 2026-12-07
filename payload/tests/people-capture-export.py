@@ -303,6 +303,60 @@ class PeopleExportChecks(unittest.TestCase):
         self.assertFalse(P.read_json(context.parent / 'public/capture-outcome.json')['visuals_complete'])
         self.assertFalse(P.read_json(context.parent / 'public/capture-outcome.json')['publication_authorized'])
 
+    def test_actual_cli_bad_producer_metadata_identifies_fixed_guard_without_private_values(self):
+        # Rebuild a self-consistent packaged/outer revision pair. Only the SDK
+        # producer label is malformed, so this reaches the package identity guard.
+        self.artifact.revisions['SDK'] = 'DolphinDotNet.Sdk invalid PRIVATE-PRODUCER-SENTINEL'
+        revisions = ''.join(key + ': ' + value + '\n' for key, value in self.artifact.revisions.items()).encode()
+        self.artifact.payload['BUILD.txt'] = (b'Smalltown Forest\nBuild version: ' +
+            self.version['version'].encode() + b'\n' + revisions)
+        self.artifact.write_iso()
+        write(self.iso, (self.root / 'b/AnimalTown-test.nkit.iso').read_bytes())
+        receipt = self.artifact.read_json('nkit-validation.json');receipt['compactFile'] = self.iso.name
+        write(self.source / 'out/nkit-validation.json', receipt)
+        write(self.source / 'out/build-revisions.txt', revisions)
+        output = self.root / 'bad-producer-output'
+        result = subprocess.run([sys.executable, '-I', '-B', str(ROOT / 'tools/people_capture.py'),
+            'prepare', '--source-root', str(self.source), '--expected-source', self.s,
+            '--expected-main', self.s, '--expected-harness', self.h, '--builder-image', IMAGE,
+            '--run-id', '123', '--run-attempt', '2', '--github-output', str(output)], capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, b'')
+        self.assertIn(b'stage=prepare-build reason=package-identities', result.stderr)
+        for private in (b'PRIVATE-PRODUCER-SENTINEL', str(self.source).encode(), str(output).encode()):
+            self.assertNotIn(private, result.stderr)
+        self.assertFalse(output.exists());self.assertFalse((self.source / 'out/people-capture').exists())
+
+    def test_actual_cli_unknown_exceptions_remain_generic_without_private_text_or_traceback(self):
+        # Test only the real CLI's failure boundary; there is no production
+        # injection flag and no transport/fixture/qualification substitution.
+        bootstrap = '''import pathlib,sys,types
+entry=types.ModuleType("people_cli_boundary")
+entry.__file__=sys.argv[1]
+exec(compile(pathlib.Path(entry.__file__).read_bytes(),entry.__file__,"exec"),entry.__dict__)
+mode=sys.argv[2]
+def fail(*args,**kwargs):
+    if mode=="known-text-runtime":raise RuntimeError("People SDK/engine package identities differ from owning locks")
+    if mode=="unmapped-list":raise entry.CaptureError(["PRIVATE-EXCEPTION-SENTINEL"])
+    kind=entry.CaptureError if mode=="unmapped-capture" else RuntimeError
+    raise kind("PRIVATE-EXCEPTION-SENTINEL /private/card/credentials")
+entry.prepare=fail
+raise SystemExit(entry.main(sys.argv[3:]))
+'''
+        for mode in ('runtime', 'unmapped-capture', 'known-text-runtime', 'unmapped-list'):
+            output = self.root / ('unknown-' + mode)
+            result = subprocess.run([sys.executable, '-I', '-B', '-c', bootstrap,
+                str(ROOT / 'tools/people_capture.py'), mode, 'prepare', '--source-root', str(self.source),
+                '--expected-source', self.s, '--expected-main', self.s, '--expected-harness', self.h,
+                '--builder-image', IMAGE, '--run-id', '123', '--run-attempt', '2',
+                '--github-output', str(output)], capture_output=True, timeout=60)
+            with self.subTest(mode=mode):
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b'')
+                # Terminal newlines vary by platform; the sole message must not.
+                self.assertEqual(result.stderr.splitlines(), [b'People capture validation failed; no publication or qualification is authorized.'])
+                self.assertFalse(output.exists());self.assertFalse((self.source / 'out/people-capture').exists())
+
     def test_ignored_bytecode_and_local_shadow_never_execute(self):
         tools = self.source / 'out/validation/repository/payload/tools'
         sentinel = self.root / 'EXECUTED'

@@ -28,9 +28,59 @@ MAX_PNG = 8 * 1024 * 1024
 BUILD_FILES = {'version', 'revisions', 'nkit_receipt', 'iso', 'package_lock', 'sdk_config',
                'validation_lock', 'validation_receipt', 'validation_manifest'}
 
+# Only fixed internal guards can select a public code. Exception contents and
+# artifact values never become diagnostics; unrecognized errors stay generic.
+PREPARE_FAILURE_CODES = {
+    'Malformed People owning identity': ('prepare-owning', 'identity-format'),
+    'People requires full Git identities': ('prepare-owning', 'expected-identities'),
+    'People owning Git identity is unavailable': ('prepare-owning', 'git-identity'),
+    'People source/main checkout changed or is dirty': ('prepare-owning', 'source-checkout'),
+    'People source pin differs from its committed bytes': ('prepare-owning', 'committed-pin'),
+    'People requires its source-committed harness': ('prepare-owning', 'harness-pin'),
+    'People harness checkout changed or is dirty': ('prepare-owning', 'harness-checkout'),
+    'People manifest differs from its immutable Git blob': ('prepare-owning', 'manifest'),
+    'People manifest hash changed': ('prepare-owning', 'manifest-hash'),
+    'Malformed People payload manifest': ('prepare-owning', 'manifest-format'),
+    'Malformed People payload record': ('prepare-owning', 'payload-record'),
+    'Malformed or duplicate People payload record': ('prepare-owning', 'payload-record-identity'),
+    'Pinned or installed People validation bytes changed': ('prepare-owning', 'installed-payload'),
+    'People verifier dependencies are missing from the pin': ('prepare-owning', 'verifier-dependencies'),
+    'People installed source/harness receipt differs': ('prepare-owning', 'installed-receipt'),
+    'People executed helper manifest differs from the frozen Git identity': ('prepare-owning', 'helper-manifest'),
+    'People executed helper bytes differ from the pin': ('prepare-owning', 'helper-source'),
+    'People requires an immutable owning builder image': ('prepare-build', 'builder-identity'),
+    'People build version differs from owning source/main': ('prepare-build', 'version-identity'),
+    'People packaged build revisions differ from owning build': ('prepare-build', 'packaged-revisions'),
+    'People actual ISO content identity or networking payload differs': ('prepare-build', 'iso-content'),
+    'People actual build revisions or builder identity differs': ('prepare-build', 'revision-identity'),
+    'People SDK/engine package identities differ from owning locks': ('prepare-build', 'package-identities'),
+    'People actual packaged build verification failed': ('prepare-build', 'packaged-input'),
+    'People build inputs changed during verification': ('prepare-build', 'input-changed'),
+    'People run/attempt must be positive bounded integers': ('prepare-context', 'run-identity'),
+    'People workflow/run identity differs': ('prepare-context', 'automation-identity'),
+    'People owning checkout changed during preparation': ('prepare-context', 'owning-recheck'),
+    'People output channel contains a symbolic link': ('prepare-output', 'output-channel'),
+    'People paths must be explicit portable relative paths': ('prepare-input', 'path-format'),
+    'People input contains a symbolic link': ('prepare-input', 'path-link'),
+    'People input escaped its owning directory': ('prepare-input', 'path-ownership'),
+    'Missing or oversized People input': ('prepare-input', 'input-size'),
+    'Malformed People JSON': ('prepare-input', 'json-format'),
+    'People JSON must contain an object': ('prepare-input', 'json-object'),
+    'Duplicate People JSON field': ('prepare-input', 'json-duplicate'),
+    'Nonfinite People JSON value': ('prepare-input', 'json-number'),
+    'People input changed while hashing': ('prepare-input', 'hash-changed'),
+    'People input changed while reading': ('prepare-input', 'read-changed'),
+}
+
 
 class CaptureError(ValueError):
     pass
+
+
+def preparation_failure_code(error):
+    if type(error) is CaptureError and len(error.args) == 1 and type(error.args[0]) is str:
+        return PREPARE_FAILURE_CODES.get(error.args[0])
+    return None
 
 
 def require(value, message):
@@ -478,9 +528,13 @@ def main(argv=None):
             result = export(args.context, args.capture_outcome)
         print(result)
         return 0
-    except (CaptureError, OSError, KeyError, TypeError, ValueError):
+    except Exception as error:
         # Never copy a raw exception containing private target/source contents.
         print('People capture validation failed; no publication or qualification is authorized.', file=sys.stderr)
+        code = preparation_failure_code(error) if args.command == 'prepare' else None
+        if code is not None:
+            stage, reason = code
+            print('People capture failure code: stage=' + stage + ' reason=' + reason, file=sys.stderr)
         return 2
 
 
