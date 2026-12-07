@@ -15,12 +15,12 @@ static class FixtureHttpChecks
         internal TrackedContent():base([]){}
         protected override void Dispose(bool disposing){if(disposing)Disposed=true;base.Dispose(disposing);}
     }
-    sealed class PendingContent(Action begin):HttpContent
+    sealed class PendingContent(Action<CancellationToken> begin):HttpContent
     {
         protected override bool TryComputeLength(out long length){length=0;return false;}
         protected override Task SerializeToStreamAsync(Stream stream,TransportContext? context)=>throw new Exception("A cancellable snapshot is required");
         protected override async Task SerializeToStreamAsync(Stream stream,TransportContext? context,CancellationToken cancellation)
-        {begin();await Task.Delay(Timeout.Infinite,cancellation);}
+        {begin(cancellation);await Task.Delay(Timeout.Infinite,cancellation);}
     }
     static HttpResponseMessage Reply(int status,string[]? retryAfter=null,TrackedContent? content=null)
     {
@@ -134,7 +134,8 @@ static class FixtureHttpChecks
             using var response=await FixtureHttp.SendWithDelay(api,request,(milliseconds,cancellation)=>
             {
                 check(milliseconds==60000&&rejected.Disposed,"Cancellation is observed during the bounded wait after disposal");
-                stop.Cancel();return Task.Delay(milliseconds,cancellation);
+                stop.Cancel();check(cancellation.IsCancellationRequested,"The backoff receives the caller's cancellation rather than an unrelated timer");
+                return Task.Delay(milliseconds,cancellation);
             },stop.Token);
         },check,"Cancellation interrupts the wait rather than sending another attempt");
         check(sent==1,"A canceled wait cannot consume a second request");
@@ -142,7 +143,11 @@ static class FixtureHttpChecks
         check(sent==1,"An already canceled operation never reaches the handler");
 
         using var sending=new CancellationTokenSource();int sendAttempts=0;
-        using var blockedHandler=new Handler(async(_,cancellation)=>{sendAttempts++;sending.Cancel();await Task.Delay(Timeout.Infinite,cancellation);return Reply(200);});
+        using var blockedHandler=new Handler(async(_,cancellation)=>
+        {
+            sendAttempts++;sending.Cancel();check(cancellation.IsCancellationRequested,"The in-flight handler observes caller cancellation before awaiting a timeout");
+            await Task.Delay(Timeout.Infinite,cancellation);return Reply(200);
+        });
         using var blockedApi=new HttpClient(blockedHandler);using var blockedRequest=new HttpRequestMessage(HttpMethod.Get,"https://fixture.invalid/pending");
         await Refuse(async()=>{using var response=await FixtureHttp.SendAsync(blockedApi,blockedRequest,sending.Token);},check,"Cancellation interrupts an in-flight send without transport replay");
         check(sendAttempts==1,"An interrupted send remains one uncertain attempt");
@@ -150,7 +155,10 @@ static class FixtureHttpChecks
         using var snapshotHandler=new Handler((_,_)=>{snapshotSends++;return Task.FromResult(Reply(200));});
         using var snapshotApi=new HttpClient(snapshotHandler);
         using var snapshotRequest=new HttpRequestMessage(HttpMethod.Post,"https://fixture.invalid/body")
-            {Content=new PendingContent(()=>snapshotStop.Cancel())};
+            {Content=new PendingContent(cancellation=>
+            {
+                snapshotStop.Cancel();check(cancellation.IsCancellationRequested,"The body snapshot observes caller cancellation before awaiting");
+            })};
         await Refuse(async()=>{using var response=await FixtureHttp.SendAsync(snapshotApi,snapshotRequest,snapshotStop.Token);},check,"Cancellation interrupts the original body snapshot before any send");
         check(snapshotSends==0,"A canceled body snapshot cannot reach the server");
     }
