@@ -1029,7 +1029,7 @@
     },
     {
       "path": "tests/people-capture.py",
-      "sha256": "38969a63b089c682a62aed610548d53c3b6b394bb4fa9dd5cae7705abcfa35b5"
+      "sha256": "e87522ac8b3a0e8996aaa73f82971f91024d981ca4e1ff79229f2e79a2e66f60"
     },
     {
       "path": "tests/profile-capture-size.py",
@@ -1157,7 +1157,7 @@
     },
     {
       "path": "tools/online-play-smoke.py",
-      "sha256": "883be0a093e7ed83f357b53eb4243ee6555436592e67e6422ef8f29876cb71b8"
+      "sha256": "0f4d79eb4ec5976c1f41a32c7d4a5c0edc05172ac0ae9f1adb19aac4147e1692"
     },
     {
       "path": "tools/online-review-smoke.py",
