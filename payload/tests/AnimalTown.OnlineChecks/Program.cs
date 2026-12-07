@@ -23,6 +23,11 @@ if(args.Length>0&&args[0]=="--http-rate-limit"){await RateLimitChecks.Run(args[1
 
 int checks = 0;
 void Check(bool condition, string reason) { checks++; if (!condition) throw new Exception(reason); }
+if(args.Length>0&&args[0]=="--fixture-http-checks")
+{
+    if(args.Length!=1)throw new ArgumentException("Fixture HTTP checks require no extra arguments");
+    await FixtureHttpChecks.Run(Check);Console.WriteLine($"{checks} fixture HTTP retry checks passed.");return;
+}
 if(args.Length>0&&args[0]=="--moderation-context-checks")
 {
     if(args.Length!=1)throw new ArgumentException("Moderation context checks require no extra arguments");
@@ -69,6 +74,7 @@ ResourceTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--resource-target-checks"){Console.WriteLine($"{checks} resource target input/control checks passed.");return;}
 GuestTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--guest-target-checks"){Console.WriteLine($"{checks} guest target fixture/oracle checks passed.");return;}
+await FixtureHttpChecks.Run(Check);
 DolphinPeopleCaptureChecks.Run(Check);
 ModerationContextChecks.Run(Check);
 PairingFailureChecks.Run(Check);
