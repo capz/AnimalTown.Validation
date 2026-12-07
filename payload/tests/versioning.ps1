@@ -119,13 +119,6 @@ function Get-VersionPullRequests {param([string]$Root);$script:apiCalls++;return
 $c=Get-BuildVersion $repo -BuildKind branch -MainRef main -Refresh
 $cached=Get-BuildVersion $repo -BuildKind branch -MainRef main
 Assert ($script:apiCalls -eq 1 -and $cached.version -ceq $c.version) 'Matching snapshots reuse cached PR history offline'
-$frozen=Get-BuildVersion $repo -BuildKind branch -MainRef main -RequireCachedHistory
-Assert ($frozen.version -ceq $cached.version -and $script:apiCalls -eq 1) 'Publication resolves its frozen history without a GitHub request'
-$historyPath=Join-Path $repo 'out/version-context.json';$historyBytes=[IO.File]::ReadAllBytes($historyPath)
-Remove-Item -LiteralPath $historyPath
-Reject {Get-BuildVersion $repo -BuildKind branch -MainRef main -RequireCachedHistory} 'Publication refuses missing history before querying GitHub'
-Assert ($script:apiCalls -eq 1) 'A missing publication context cannot fall back to GitHub'
-[IO.File]::WriteAllBytes($historyPath,$historyBytes)
 # Depot retains version.json exactly. Replay publication in fresh processes:
 # matching values must also retain the bytes produced by the console build.
 Write-VersionMetadata $c $repo

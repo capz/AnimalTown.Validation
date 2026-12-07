@@ -113,7 +113,7 @@ jobs:
             --mount "type=bind,src=$NUGET_PACKAGES,dst=/root/.nuget/packages" \
             -w /workspace -e GH_TOKEN -e ANIMALTOWN_VERSION_MAIN_REF \
             -e ANIMALTOWN_VERSION_BUILD_KIND -e ANIMALTOWN_BUILD_IMAGE="$BUILD_IMAGE" \
-            "$BUILD_IMAGE" pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target game
+            "$BUILD_IMAGE" pwsh -NoLogo -NoProfile -File tools/build-linux.ps1 -Target game -OnlinePlay
           # Host restore also rewrites project bin/obj outside out/.
           test "$SOURCE_ROOT" = "${GITHUB_WORKSPACE:?}/source"
           test "$NUGET_PACKAGES" = "$GITHUB_WORKSPACE/.resource-pilot-nuget"

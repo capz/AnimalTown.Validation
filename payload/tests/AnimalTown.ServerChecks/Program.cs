@@ -7,9 +7,8 @@ using System.Text.Json;
 if(args[0]=="transport") { await TransportMovementChecks.Run(); return; }
 
 var connection=Environment.GetEnvironmentVariable("ANIMALTOWN_TEST_CONNECTION")??throw new Exception("Test database required");
-if(args[0]=="mail-fairness") { await HostedMailFairnessChecks.Run(connection); return; }
-if(args[0]=="npc-first-import") { await NpcFirstImportChecks.Run(connection); return; }
 await using var c=new NpgsqlConnection(connection);await c.OpenAsync();
+if(args[0]=="verify-hosted-npc"){await HostedNpcVisitChecks.Run(c,args[1],int.Parse(args[2]));return;}
 var id=Guid.Parse("a8f3ab2e-f33d-4830-b01e-ef9a4fe25a32");
 var original=new GameState(7319){Name="LegacySplit",Sequence=11,Wallet=1234,Palette=4,Savings=56789};original.Town.Residents[0].Name="Legacyfox";original.Town.Paths.Clear();
 if(args[0]=="seed-legacy"){

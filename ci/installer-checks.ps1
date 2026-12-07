@@ -8,6 +8,12 @@ function Refuse([scriptblock]$action,[string]$message){$refused=$false;try{& $ac
 try{
     New-Item -ItemType Directory -Force -Path $temporary|Out-Null
     & git -C $temporary init --quiet
+    if($LASTEXITCODE){throw 'The isolated installer fixture could not initialize its repository'}
+    $actualRoot=(& git -C $temporary rev-parse --show-toplevel).Trim()
+    $comparison=if($IsWindows){[StringComparison]::OrdinalIgnoreCase}else{[StringComparison]::Ordinal}
+    if($LASTEXITCODE -or ![string]::Equals([IO.Path]::GetFullPath($actualRoot),[IO.Path]::GetFullPath($temporary),$comparison)){
+        throw 'The installer fixture resolved outside its own repository'
+    }
     & git -C $temporary config user.name 'Validation fixture'
     & git -C $temporary config user.email 'fixture@example.invalid'
     $manifest=Get-Content (Join-Path $harness 'payload.json') -Raw|ConvertFrom-Json

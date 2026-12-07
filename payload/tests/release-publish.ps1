@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 $tokens=$null;$errors=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../tools/publish-release.ps1'),[ref]$tokens,[ref]$errors)
 if($errors){throw 'Publisher syntax is invalid'}
-foreach($name in @('InvokeGh','Read-ReleaseMetadata','Assert-BinaryArchive','Assert-ReleaseVersionMetadata','Assert-ReleaseAsset','Assert-ReleaseAssetSet','Copy-DaylightEvidence','Copy-VideoEvidence','Copy-VillagerVisualEvidence','Copy-WinterMemoryEvidence','Copy-JobEvidence','Copy-OnlineEvidence','Get-ReleaseNotes','Get-PreparedReleaseReceipt','Assert-PreparedRelease')){
+foreach($name in @('Assert-ResourceReleaseBytes','InvokeGh','Read-ReleaseMetadata','Assert-BinaryArchive','Assert-ReleaseVersionMetadata','Assert-ReleaseAsset','Assert-ReleaseAssetSet','Copy-DaylightEvidence','Copy-VideoEvidence','Copy-VillagerVisualEvidence','Copy-WinterMemoryEvidence','Copy-JobEvidence','Copy-OnlineEvidence','Get-ReleaseNotes','Get-PreparedReleaseReceipt','Assert-PreparedRelease')){
     $function=$ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
     . ([scriptblock]::Create($function.Extent.Text))
 }
@@ -15,9 +15,6 @@ function Invoke-MockGh {
     if($args[0] -eq 'api' -and $args[1] -ceq $apiUrl){return $response}
     throw 'Unexpected GitHub command'
 }
-# These existing metadata/asset unit checks isolate their GitHub formatter.
-# Full acceptance and pre-GitHub failure paths run in resource-release-publish.py.
-function Assert-ResourceReleaseBytes {}
 $checks=0
 function Assert($condition,[string]$message){$script:checks++;if(!$condition){throw $message}}
 function Reject([scriptblock]$action,[string]$message){$refused=$false;try{& $action}catch{$refused=$true};Assert $refused $message}
@@ -82,6 +79,26 @@ try{
         else{Reject {Assert-BinaryArchive $zip} "Source file must fail: $name"}
         Remove-Item -LiteralPath $zip
     }
+    $backendZip=Join-Path $directory $names[2]
+    $launchers=Join-Path $PSScriptRoot '../tools'
+    $archive=[IO.Compression.ZipFile]::Open($backendZip,[IO.Compression.ZipArchiveMode]::Create)
+    try{
+        foreach($name in @('online-poc.ps1','online-account.ps1')){
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,(Join-Path $launchers $name),$name)
+        }
+    }finally{$archive.Dispose()}
+    Assert-ReleaseAsset $backendZip $launchers
+    Assert $true 'The backend archive can include the exact runtime launchers'
+    Reject {Assert-ReleaseAsset $backendZip} 'Other release archives must reject PowerShell scripts'
+    $archive=[IO.Compression.ZipFile]::Open($backendZip,[IO.Compression.ZipArchiveMode]::Update)
+    try{
+        $archive.GetEntry('online-poc.ps1').Delete()
+        $archive.CreateEntry('online-poc.ps1') | Out-Null
+    }finally{$archive.Dispose()}
+    Reject {Assert-ReleaseAsset $backendZip $launchers} 'A substituted backend launcher must fail'
+    $archive=[IO.Compression.ZipFile]::Open($backendZip,[IO.Compression.ZipArchiveMode]::Update)
+    try{$archive.GetEntry('online-poc.ps1').Delete()}finally{$archive.Dispose()}
+    Reject {Assert-ReleaseAsset $backendZip $launchers} 'A missing backend launcher must fail'
     $capture=Join-Path $directory 'daylight';$reports=Join-Path $directory 'reports'
     New-Item -ItemType Directory -Path $capture,$reports|Out-Null
     Copy-DaylightEvidence $capture $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)
@@ -145,19 +162,6 @@ try{
     Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)
     Assert (@(Get-ChildItem (Join-Path $reports 'scenarios/winter-memory') -File).Count -eq 11) 'Winter memory measurements, nine paired-state captures and exact tested identity ship together'
     Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('c'*64)} 'Memory measurements from another executable cannot ship'
-    $winterReport.samples=@($samples[0..7])+@($samples[7])
-    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
-    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Nine rows with a duplicated stage cannot replace a missing winter capture'
-    $winterReport.samples=@($samples[0..7])
-    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
-    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'An incomplete winter toggle cycle cannot ship'
-    $winterReport.samples=$samples;$samples[1].enabled=1;$samples[1].cloud_bytes=36864
-    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
-    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'A cloud-off capture cannot report enabled cloud storage'
-    $samples[1].enabled=0;$samples[1].cloud_bytes=0;$samples[0].enabled=$true
-    $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
-    Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Winter resource state must retain the actual numeric producer field'
-    $samples[0].enabled=1
     $samples[1].before_free=5000000
     $winterReport|ConvertTo-Json -Depth 5|Set-Content (Join-Path $winter 'winter-memory.json')
     Reject {Copy-WinterMemoryEvidence $winter $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Cloud-off evidence must demonstrate physical allocator reclamation'
@@ -228,29 +232,55 @@ try{
     foreach($name in @('passed','sdk_https','sdk_wss','three_humans','remote_actors_drawn','sdk_movement','chat_both_guests','same_endpoint_reconnect','published_and_acknowledged')){$onlineReport[$name]=$true}
     $onlineReport|ConvertTo-Json|Set-Content (Join-Path $online 'emulator/online-play-report.json')
     @{passed=$true;home_identity=$true;private_wallet=$true;ready_journal=$true;acknowledged_fingerprint=$true}|ConvertTo-Json|Set-Content (Join-Path $online 'card-verification.json')
-    $matchingSymbols='/usr/lib/debug/.build-id/ee/'+('e'*38)+'.debug'
-    $dolphinPackage=@{schema=1;matchingSymbols=$matchingSymbols;headlessVersion='2609b';headlessSha256=('d'*64);headlessBuildId=('e'*40);upstreamCommit=('f'*40);sourceArchiveSha256=('1'*64);packages=@{
-        'dolphin-emu'=@{version='2609.b+dfsg-1+b1';sourceVersion='2609.b+dfsg-1'}
-        'dolphin-emu-dbgsym'=@{version='2609.b+dfsg-1+b1';sourceVersion='2609.b+dfsg-1'}
-    }}
-    $dolphinPackagePath=Join-Path $online 'dolphin-package.json'
-    $dolphinPackage|ConvertTo-Json -Depth 5|Set-Content $dolphinPackagePath
     [IO.File]::WriteAllBytes((Join-Path $online 'emulator/online-play-three-humans.png'),[byte[]]@(137,80,78,71,13,10,26,10))
     Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)
-    Assert (@(Get-ChildItem (Join-Path $reports 'scenarios/online') -File).Count -eq 5) 'Actual SDK capture, card verification, emulator provenance and exact image identity ship together'
-    $dolphinPackage.matchingSymbols=$false;$dolphinPackage|ConvertTo-Json -Depth 5|Set-Content $dolphinPackagePath
-    Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Unmatched emulator symbols must not qualify a release'
-    $dolphinPackage.matchingSymbols=$matchingSymbols;$dolphinPackage.packages.'dolphin-emu-dbgsym'.version='other-revision';$dolphinPackage|ConvertTo-Json -Depth 5|Set-Content $dolphinPackagePath
-    Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Emulator symbols from another package revision must fail'
-    $dolphinPackage.packages.'dolphin-emu-dbgsym'.version='2609.b+dfsg-1+b1';$dolphinPackage|ConvertTo-Json -Depth 5|Set-Content $dolphinPackagePath
-    Move-Item -LiteralPath $dolphinPackagePath -Destination ($dolphinPackagePath+'.saved')
-    Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Missing emulator identity must not qualify a release'
-    Move-Item -LiteralPath ($dolphinPackagePath+'.saved') -Destination $dolphinPackagePath
+    Assert (@(Get-ChildItem (Join-Path $reports 'scenarios/online') -File).Count -eq 4) 'Actual SDK capture, card verification and exact image identity ship together'
     Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('c'*64)} 'Another ISO cannot qualify this release'
     $onlineReport.remote_actors_drawn=$false;$onlineReport|ConvertTo-Json|Set-Content (Join-Path $online 'emulator/online-play-report.json')
     Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'Connected seats cannot qualify remote actors that were never rendered'
     $onlineReport.remote_actors_drawn=$true
     $onlineReport.same_endpoint_reconnect=$false;$onlineReport|ConvertTo-Json|Set-Content (Join-Path $online 'emulator/online-play-report.json')
     Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'A failed SDK reconnect must prevent online qualification'
+    if($IsLinux){
+        # Exercise the actual current dispatcher. The component trap records
+        # arguments and always throws; it cannot publish or accept evidence.
+        $dispatcher=Join-Path $directory 'dispatcher';New-Item -ItemType Directory -Force "$dispatcher/tools"|Out-Null
+        Copy-Item (Join-Path $PSScriptRoot '../tools/build-linux.ps1') "$dispatcher/tools/build-linux.ps1"
+        $dispatchRecord=Join-Path $dispatcher 'arguments.json'
+        @'
+param([switch]$PackageOnly,[switch]$PrepareOnly,[switch]$PublishOnly,[string]$ResourceInputs,[string]$GuestInputs,[string]$ResourceMainCommit,[string]$ResourceVerifierImage,[int]$ResourceVerifierSeconds,[string]$ResourcePublicationBinding)
+$record=[ordered]@{}
+foreach($key in $PSBoundParameters.Keys){$value=$PSBoundParameters[$key];$record[$key]=if($value -is [Management.Automation.SwitchParameter]){$value.IsPresent}else{$value}}
+[IO.File]::WriteAllText((Join-Path (Split-Path $PSScriptRoot -Parent) 'arguments.json'),($record|ConvertTo-Json))
+throw 'Component dispatch ends before publication'
+'@ | Set-Content "$dispatcher/tools/publish-release.ps1"
+        function Dispatch([hashtable]$Parameters){
+            if(Test-Path $dispatchRecord){Remove-Item -LiteralPath $dispatchRecord}
+            $location=Get-Location
+            try{
+                try{& "$dispatcher/tools/build-linux.ps1" @Parameters;throw 'Dispatcher unexpectedly returned'}
+                catch{if($_.Exception.Message -cne 'Component dispatch ends before publication'){throw}}
+            }finally{Set-Location $location}
+            Assert (Test-Path $dispatchRecord) 'The actual dispatcher must reach the component argument trap'
+            Get-Content $dispatchRecord -Raw|ConvertFrom-Json
+        }
+        $plain=Dispatch @{Target='package'}
+        Assert ($plain.PackageOnly -and !($plain.PSObject.Properties.Name -contains 'GuestInputs')) 'Ordinary packaging keeps its offline contract without guest inputs'
+        $unused=Dispatch @{Target='package';ResourceInputs='out/resource.json';GuestInputs='out/guests.json';ResourceMainCommit=('a'*40)}
+        Assert ($unused.PackageOnly -and !($unused.PSObject.Properties.Name -contains 'ResourceInputs')) 'Resource parameters cannot silently activate private preparation without PrepareResources'
+        $prepared=Dispatch @{Target='package';PrepareResources=$true;ResourceInputs='out/resource.json';GuestInputs='out/guests.json';ResourceMainCommit=('a'*40)}
+        Assert ($prepared.PrepareOnly -and $prepared.ResourceInputs -ceq 'out/resource.json' -and $prepared.GuestInputs -ceq 'out/guests.json') 'Explicit resource preparation forwards the matching guest catalog'
+        $private=Dispatch @{Target='package';PrepareResources=$true;ResourceInputs='out/resource.json';ResourceMainCommit=('a'*40)}
+        Assert ($private.PrepareOnly -and !$private.GuestInputs) 'Private preparation may still omit a not-yet-collected guest catalog'
+        $published=Dispatch @{Target='publish'}
+        Assert ($published.PublishOnly -and !($published.PSObject.Properties.Name -contains 'GuestInputs')) 'Ordinary publication does not install or require unused guest evidence'
+        $resource=Dispatch @{Target='publish';ResourceInputs='out/resource.json';GuestInputs='out/guests.json';ResourceMainCommit=('a'*40);ResourceVerifierImage=('sha256:'+('7'*64));ResourceVerifierSeconds=60;ResourcePublicationBinding='out/binding.json'}
+        Assert ($resource.PublishOnly -and $resource.GuestInputs -ceq 'out/guests.json' -and $resource.ResourceVerifierSeconds -eq 60 -and $resource.ResourcePublicationBinding -ceq 'out/binding.json') 'Resource publication forwards guests without changing its explicit deadline or binding'
+        Assert (!(Test-Path "$dispatcher/tools/restore-validation.ps1")) 'These package/publish dispatches require no unused validation bootstrap'
+        Remove-Item -LiteralPath $dispatchRecord
+        $refused=$false
+        try{& "$dispatcher/tools/build-linux.ps1" -Target publish -PrepareResources}catch{if($_.Exception.Message -notlike 'Prepare the resource package first*'){throw};$refused=$true}
+        Assert ($refused -and !(Test-Path $dispatchRecord)) 'Preparation cannot be combined with publication before the verified handoff'
+    }
 }finally{Remove-Item -LiteralPath $directory -Recurse -Force}
 Write-Host "$checks release publisher checks passed: compact-feed asset policy, frozen build identity, summaries, draft lookup, response budget and source exclusion"

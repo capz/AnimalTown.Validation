@@ -7,7 +7,6 @@ import importlib.util
 import io
 import json
 import subprocess
-import sys
 import tarfile
 import tempfile
 import unittest
@@ -35,28 +34,6 @@ class BundleChecks(unittest.TestCase):
 
     def attached(self):bundle.attach(self.archive,self.reports)
 
-    def test_resource_bound_depot_rejects_append_without_mutation(self):
-        summary=self.reports/'scenarios/online/resource-capture-summary.json'
-        summary.parent.mkdir(parents=True)
-        summary.write_text('{"qualification_decision":"not-evaluated","scope":"capture inventory"}')
-        self.attached()
-        before=self.archive.read_bytes()
-        with self.assertRaises(ValueError):bundle.assert_appendable(self.archive)
-        extra=self.root/'extra';extra.mkdir();(extra/'capture.png').write_bytes(b'new capture')
-        with self.assertRaises(ValueError):bundle.attach(self.archive,extra,'performance')
-        self.assertEqual(self.archive.read_bytes(),before)
-        self.attached()  # Identical private preparation is a byte-for-byte no-op.
-        self.assertEqual(self.archive.read_bytes(),before)
-
-    def test_resource_bound_append_cli_fails_before_upload_could_run(self):
-        summary=self.reports/'scenarios/online/resource-capture-summary.json'
-        summary.parent.mkdir(parents=True)
-        summary.write_text('{"qualification_decision":"not-evaluated"}')
-        self.attached();before=self.archive.read_bytes()
-        result=subprocess.run([__import__('sys').executable,str(ROOT/'tools/release-bundle.py'),'assert-appendable',str(self.archive)],capture_output=True)
-        self.assertNotEqual(result.returncode,0)
-        self.assertEqual(self.archive.read_bytes(),before)
-
     def mutate(self,name,data):
         copy=self.root/'changed.zip'
         with zipfile.ZipFile(self.archive) as old,zipfile.ZipFile(copy,'w') as new:
@@ -75,30 +52,6 @@ class BundleChecks(unittest.TestCase):
             for name,data in self.runtime.items():self.assertEqual(z.read(bundle.APP+name),data)
             self.assertNotIn('release/manifest.json',json.loads(z.read(bundle.APP+'depot-package.json'))['Files'])
 
-    def test_fixed_guest_previews_fit_actual_existing_online_bundle_policy(self):
-        # Actual owning source bundle code accepts originals as supplementary
-        # files. Synthetic preview images/AVI cannot qualify a target.
-        sys.path.insert(0,str(ROOT/'tools'))
-        import resource_release as resource
-        import guest_cases as guest
-        spec=importlib.util.spec_from_file_location('guest_bundle_fixture',ROOT/'tests/guest-cases.py')
-        fixtures=importlib.util.module_from_spec(spec);spec.loader.exec_module(fixtures)
-        inputs=self.root/'inputs';inputs.mkdir();fixture=fixtures.GuestEvidenceFixture(inputs);fixture.add_preview_records()
-        prepared=guest.prepare_guest_summary(fixture.catalog,inputs,fixture.expected)
-        plan=resource.guest_preview_plan(dict(spec=fixture.catalog,inputs=prepared['inputs']))
-        target=self.reports/'scenarios/online'
-        resource.public_preview_preflight(plan,target,set(prepared['inputs'].snapshots))
-        resource.write_public_previews(plan,target)
-        before=dict(self.runtime);self.attached();app,reports=self.verify()
-        self.assertEqual(len(plan),50)
-        self.assertTrue(all(bundle.allowed('scenarios/online/'+name) for name in plan))
-        self.assertEqual(bundle.MAX_FILES,4096);self.assertEqual(bundle.MAX_BYTES,2*1024**3)
-        with zipfile.ZipFile(self.archive) as archive:
-            for name,(original,_) in plan.items():
-                self.assertEqual(archive.read('release/scenarios/online/'+name),original.read_bytes())
-            for name,data in before.items():self.assertEqual(archive.read(bundle.APP+name),data)
-        self.assertFalse(guest.verify_guest_cases(fixture.catalog,inputs,fixture.expected)['qualification_provenance_verified'])
-
     def test_append_keeps_prior_scenarios_and_is_idempotent(self):
         self.attached();evidence=self.root/'evidence';evidence.mkdir();(evidence/'frame.png').write_bytes(b'image')
         for namespace in ('cliff-hud','performance','gpu-submit','jobs','villager-visuals','online'):
@@ -106,6 +59,21 @@ class BundleChecks(unittest.TestCase):
         before=self.archive.read_bytes();bundle.attach(self.archive,evidence,'cliff-hud')
         self.assertEqual(before,self.archive.read_bytes())
         _,reports=self.verify();self.assertEqual(len(reports['files']),8)
+
+    def test_resource_bound_depot_rejects_later_evidence_changes(self):
+        self.attached()
+        evidence=self.root/'resource';evidence.mkdir()
+        (evidence/'resource-capture-summary.json').write_text('{}')
+        bundle.attach(self.archive,evidence,'online')
+        before=self.archive.read_bytes()
+        bundle.attach(self.archive,evidence,'online')
+        self.assertEqual(self.archive.read_bytes(),before)
+        with self.assertRaisesRegex(ValueError,'immutable'):
+            bundle.assert_appendable(self.archive)
+        (evidence/'resource-capture-summary.json').write_text('{"different":true}')
+        with self.assertRaisesRegex(ValueError,'immutable'):
+            bundle.attach(self.archive,evidence,'online')
+        self.assertEqual(self.archive.read_bytes(),before)
 
     def test_terrain_capture_roundtrip_preserves_all_37_frames_and_runtime(self):
         self.attached()

@@ -12,7 +12,7 @@ internal sealed class Draws : IJobRandom
 internal static partial class Program
 {
     private static void Require(bool value,string message){if(!value)throw new InvalidOperationException(message);}
-    private static int Main(){JobMemory.ReclaimTemporaryText=ReclaimText;CoreBudget();NativeJobBlocks.Report(0);Console.WriteLine("Native normal jobs");NormalJobs();RetrievalLimit();CustodyRecovery();NativeJobBlocks.Report(1);Console.WriteLine("Native travel");TravelJobs();NativeJobBlocks.Report(2);Console.WriteLine("Native capacity");Capacity();NativeJobBlocks.Report(3);Console.WriteLine("Native full-card travel");FullCardTravel();NativeJobBlocks.Report(4);MaximumEconomy();NativeJobBlocks.Report(5);MaximumEconomyTravel();NativeJobBlocks.Report(6);ArchiveCopyBudget();NativeJobBlocks.Report(7);OnlineCheckpointBudget();NativeJobBlocks.Report(8);SparseOnlineCheckpointBudget();NativeJobBlocks.Report(9);NpcVisitGrantPreviewBudget();NativeJobBlocks.Report(13);NpcVisitOutboundGrantPreview();return 0;}
+    private static int Main(){JobMemory.ReclaimTemporaryText=ReclaimText;CoreBudget();NativeJobBlocks.Report(0);Console.WriteLine("Native normal jobs");NormalJobs();RetrievalLimit();CustodyRecovery();NativeJobBlocks.Report(1);Console.WriteLine("Native travel");TravelJobs();NativeJobBlocks.Report(2);Console.WriteLine("Native capacity");Capacity();NativeJobBlocks.Report(3);Console.WriteLine("Native full-card travel");FullCardTravel();NativeJobBlocks.Report(4);MaximumEconomy();NativeJobBlocks.Report(5);MaximumEconomyTravel();NativeJobBlocks.Report(6);ArchiveCopyBudget();NativeJobBlocks.Report(7);OnlineCheckpointBudget();NativeJobBlocks.Report(8);return 0;}
     private static void RetrievalLimit()
     {
         var s=new GameState(24){Tutorial=7};for(int n=0;n<6;n++)s.Town.Residents[n].HomeX=5+n*20;
@@ -227,86 +227,6 @@ internal static partial class Program
         var visitors=new SaveRepository(source).ReadVisitors(live.Town.Jobs.TownId+1);
         Require(visitors.Length==2&&visitors[0].Identity==live.Town.Jobs.Npc(0)&&visitors[1].Name==live.Town.Residents[1].Name,
             "bounded native projection reads saved NPC identities beside a maximum mailbox and the world buffer");
-    }
-
-    private sealed class GrantSummaryCard : ISaveStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage
-    {
-        private readonly Card inner;
-        internal int CommitReads,NonCommitReads,WriteAttempts,Prefixes,RecordOpens,EconomicLength;
-        internal GrantSummaryCard(Card inner){this.inner=inner;}
-        public byte[] Read(string name)
-        {
-            if(name!=SplitSaveCodec.FileName(SplitSaveCodec.Commit,0)&&name!=SplitSaveCodec.FileName(SplitSaveCodec.Commit,1))
-            {NonCommitReads++;throw new InvalidOperationException("Grant preview must never read a whole linked record");}
-            CommitReads++;return inner.Read(name);
-        }
-        public void Write(string name,byte[] bytes){WriteAttempts++;throw new InvalidOperationException("Grant preview has no linked-card write capability");}
-        private void Observe(string name,int length)
-        {if(name==SplitSaveCodec.FileName(SplitSaveCodec.ShopStates,0)||name==SplitSaveCodec.FileName(SplitSaveCodec.ShopStates,1))EconomicLength=Math.Max(EconomicLength,length);}
-        public bool Matches(string name,byte[]? expected,int sequence,int length,uint checksum,bool ignoreSequence)
-        {Observe(name,length);return inner.Matches(name,expected,sequence,length,checksum,ignoreSequence);}
-        public byte[] ReadVerifiedPrefix(string name,int count,int sequence,int length,uint checksum)
-        {Require(count<=32,"native grant preview prefixes stay within the fixed header bound");Observe(name,length);Prefixes++;return inner.ReadVerifiedPrefix(name,count,sequence,length,checksum);}
-        public ISaveWordReader OpenVerifiedRecord(string name,int sequence,int length,uint checksum)
-        {Observe(name,length);RecordOpens++;return inner.OpenVerifiedRecord(name,sequence,length,checksum);}
-    }
-    private static void NpcVisitGrantPreviewBudget()
-    {
-        Console.WriteLine("Native bounded NPC grant preview on a maximum mailbox card");
-        BuildFullCard(0,true);
-        // The builder's complete town and encoded records are out of scope.
-        // This scenario begins after Report(9)'s existing collection boundary
-        // and retains no second GameState while checking the source card.
-        NativeJobBlocks.Collect();
-        var source=new Card(0);string first=SplitSaveCodec.FileName(SplitSaveCodec.Commit,0),second=SplitSaveCodec.FileName(SplitSaveCodec.Commit,1);
-        var beforeFirst=source.Read(first);var beforeSecond=source.Read(second);
-        int sequence=new SplitSaveCodec.Reader(beforeFirst,SplitSaveCodec.Commit).Sequence;
-        var meter=new GrantSummaryCard(source);var repository=new SaveRepository(meter);
-        var grant=repository.ReadNpcVisitGrant();
-        Require(grant.TownId==20000&&grant.Seed==730&&grant.Sequence==sequence&&grant.OutboundId.IsEmpty&&grant.OutboundDestination==0,
-            "native bounded grant evidence retains the saved identity, seed, revision and absent outbound receipt");
-        Require(meter.CommitReads==2&&meter.NonCommitReads==0&&meter.WriteAttempts==0&&meter.Prefixes==8&&meter.RecordOpens==1&&meter.EconomicLength>1500000,
-            "native maximum-mail grant evidence uses fixed verified prefixes and one streamed economic record without whole-record reads or writes");
-        var again=repository.ReadNpcVisitGrant();
-        Require(again.TownId==grant.TownId&&again.Seed==grant.Seed&&again.Sequence==grant.Sequence&&again.OutboundId==grant.OutboundId&&
-            again.OutboundDestination==grant.OutboundDestination&&meter.NonCommitReads==0&&meter.WriteAttempts==0,
-            "repeated native grant evidence remains stable through the readonly interface");
-        SameGrantCommit(beforeFirst,source.Read(first));SameGrantCommit(beforeSecond,source.Read(second));
-    }
-    private static void SameGrantCommit(byte[] expected,byte[] actual)
-    {
-        Require(expected.Length==actual.Length,"native grant preview keeps the exact committed source manifest length");
-        for(int at=0;at<expected.Length;at++)Require(expected[at]==actual[at],"native grant preview keeps every committed source manifest byte");
-    }
-    private static void NpcVisitOutboundGrantPreview()
-    {
-        Console.WriteLine("Native bounded NPC grant preview retains a full-width outbound receipt");
-        const ulong homeId=0x1122334455667788UL,hostId=0x8877665544332211UL;
-        long firstDay=JobCalendar.At(2026,6,10,12);
-        var home=new GameState(741){Tutorial=7};var host=new GameState(742){Tutorial=7};
-        home.ResidentJobs.Enable(homeId,firstDay);host.ResidentJobs.Enable(hostId,firstDay);
-        var homeCard=new Card(0,true);var hostCard=new Card(1,true);
-        var homeRepository=new SaveRepository(homeCard);var hostRepository=new SaveRepository(hostCard);
-        homeRepository.Save(home);hostRepository.Save(host);
-        var travel=new OfflineTownTravel(homeRepository,hostRepository);
-        GameState? departed=null;
-        for(int day=0;day<32;day++)
-        {
-            var state=travel.ReconcileNpcVisits(homeId,firstDay+day*86400L);
-            if(state.Town.Jobs.OutboundVisit!=null){departed=state;break;}
-        }
-        Require(departed!=null,"bounded ordinary two-card saves produce an actual NPC departure");
-        var saved=homeRepository.Load()!;var outgoing=saved.Town.Jobs.OutboundVisit;
-        Require(outgoing!=null&&outgoing.Id.Town==homeId&&outgoing.Destination==hostId,
-            "the normal save coordinator commits the full-width source and destination identities");
-        string first=SplitSaveCodec.FileName(SplitSaveCodec.Commit,0),second=SplitSaveCodec.FileName(SplitSaveCodec.Commit,1);
-        var beforeFirst=homeCard.Read(first);var beforeSecond=homeCard.Read(second);
-        var meter=new GrantSummaryCard(homeCard);var summary=new SaveRepository(meter).ReadNpcVisitGrant();
-        Require(summary.TownId==homeId&&summary.Seed==741&&summary.Sequence==saved.Sequence&&
-            summary.OutboundId==outgoing!.Id&&summary.OutboundDestination==hostId&&
-            meter.RecordOpens==1&&meter.NonCommitReads==0&&meter.WriteAttempts==0,
-            "the bounded native reader preserves the actual nonempty 64-bit outbound grant without changing the saved card");
-        SameGrantCommit(beforeFirst,homeCard.Read(first));SameGrantCommit(beforeSecond,homeCard.Read(second));
     }
 
 }

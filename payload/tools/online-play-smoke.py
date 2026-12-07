@@ -30,6 +30,86 @@ def online_mode(arguments):
     return mode,slot
 
 
+def people_capture_option(arguments):
+    if '--online-people' not in arguments:return False
+    if arguments.count('--online-people')!=1 or '--online-play' not in arguments or online_mode(arguments)!=('owner','A'):
+        raise ValueError('People captures require the dedicated owner target')
+    return True
+
+
+def people_observation(status):
+    value=status.get('people')
+    if type(value) is not dict or value.get('ready') is not True:return None
+    keys={'schema','ready','target_name','target_slot','selected_text','selected_cursor','muted','report_exact_selected_message'}
+    keys.update(kind+suffix for kind in ('mute','unmute','report') for suffix in ('_success_count','_receipt_sha256'))
+    if set(value)!=keys:raise AssertionError('The People capture status contains undeclared fields')
+    if (type(value.get('schema')) is not int or value['schema']!=1 or value.get('target_name')!='GuestA' or
+            type(value.get('target_slot')) is not int or value['target_slot']!=1 or value.get('selected_text')!='Hello from GuestA' or
+            type(value.get('selected_cursor')) is not int or not 0<value['selected_cursor']<2**63 or type(value.get('muted')) is not bool):
+        raise AssertionError('The People capture changed its disposable received-message identity')
+    for kind in ('mute','unmute','report'):
+        count=value.get(kind+'_success_count');digest=value.get(kind+'_receipt_sha256')
+        if (type(count) is not int or not 0<=count<=1 or
+                (count==0 and digest is not None) or (count==1 and (type(digest) is not str or not re.fullmatch('[a-f0-9]{64}',digest)))):
+            raise AssertionError('The People capture lacks an exact bounded successful command receipt')
+    if type(value.get('report_exact_selected_message')) is not bool:
+        raise AssertionError('The People capture lacks its selected-message report comparison')
+    return value
+
+
+def capture_people(c,clock,press,status,wait,shot):
+    """Opt-in ordinary controller capture; originals still need visual review.
+
+    Database observations attest only the exact disposable command effects.
+    They never replace the screenshot review, return or independent card gates.
+    """
+    captures=[];observations={};cursor=None
+    def observed():
+        value=people_observation(status())
+        if value is not None and cursor is not None and value['selected_cursor']!=cursor:
+            raise AssertionError('The selected received message changed during People capture')
+        return value
+    def state(name,mute,counts):
+        def acceptable():
+            value=observed()
+            return (value is not None and value['muted']==mute and
+                    tuple(value[k+'_success_count'] for k in ('mute','unmute','report'))==counts and
+                    value['report_exact_selected_message']==(counts[2]==1))
+        wait(acceptable,'people-'+name)
+        observations[name]=dict(observed())
+    def presented():
+        clock.frames();target=len(clock.presentations)+32;deadline=time.monotonic()+90
+        while True:
+            c['check_runtime_failure']()
+            if c['p'].poll() is not None:raise AssertionError('Dolphin stopped during People capture')
+            clock.frames()
+            if len(clock.presentations)>=target:return
+            if time.monotonic()>=deadline:raise AssertionError('People capture stopped presenting')
+            time.sleep(.05)
+    def capture(name):
+        presented();shot('people-'+name);captures.append('online-play-people-'+name+'.png')
+    state('initial',False,(0,0,0));cursor=observed()['selected_cursor']
+    press('START');press('D_DOWN');press('D_DOWN');press('A');capture('people')
+    # Current People keeps the self row selected and shows view-only feedback.
+    press('A');capture('self-view-only')
+    press('D_DOWN');press('A');capture('person')
+    press('A');state('mute',True,(1,0,0));capture('muted')
+    press('D_DOWN');press('A');capture('messages')
+    press('A');capture('confirm-cancel-default')
+    # Cancel is row 1 and initially selected; Send is row 0. A on the initial
+    # Cancel row must not send a report. Return to the same
+    # copied message, deliberately choose Send, then require its exact receipt.
+    press('A');presented();state('cancelled',True,(1,0,0))
+    press('A');press('D_DOWN');press('A')
+    state('report',True,(1,0,1));capture('reported')
+    press('D_DOWN');press('A')  # Done -> copied People list.
+    press('D_DOWN');press('A')  # Same account identity, now known-muted.
+    press('A');state('unmute',False,(1,1,1));capture('unmuted')
+    press('B');press('B');press('B')  # Settings -> People -> Online -> world.
+    return {'schema':1,'kind':'animaltown-people-visual-capture','qualification_decision':'not-evaluated',
+            'physical_hardware':False,'visual_review_required':True,'screenshots':captures,'observations':observations}
+
+
 def ready_journal(records,revision):
     banks=[]
     for name in ('AnimalTown-Online0','AnimalTown-Online1'):
@@ -639,6 +719,7 @@ def frame_clock_context(clock):
 def run(context):
     c=context;root=c['root'];fixture=Path(sys.argv[sys.argv.index('--online-play-fixture')+1]).resolve()
     mode,slot=online_mode(sys.argv)
+    people_capture=people_capture_option(sys.argv)
     if mode!='owner':return run_guest(c,fixture,mode,slot)
     sys.path.insert(0,str(Path(c['__file__']).resolve().parents[1]/'docs/performance'))
     from avi_guest_clock import AviGuestClock
@@ -730,6 +811,9 @@ def run(context):
         press('R');press('D_DOWN');press('A');shot('chat-draft');press('START')
         wait(lambda:status().get('chatReceived',False),'chat-received-by-both-guests')
         shot('chat');report['chat_both_guests']=True
+        if people_capture:
+            report['people_capture']=capture_people(c,clock,press,status,wait,shot)
+            write_report(root/'online-people-capture.json',report['people_capture'])
         (fixture/'disconnect').write_text('Fence only the disposable console connection.\n')
         wait(lambda:status().get('fenced',False),'connection-fenced')
         wait(lambda:status().get('reconnected',False),'same-endpoint-reconnect',activate=True)

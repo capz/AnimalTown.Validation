@@ -85,3 +85,24 @@ with TemporaryDirectory() as directory:
     assert not untracked.presentations and not untracked.presentation_locations
 
 print('Guest clock: original packet locations, split-file presentation ordinals and incomplete-append coverage passed')
+
+with TemporaryDirectory() as directory:
+    root=Path(directory);first=root/'declared_z.avi';second=root/'declared_a.avi';extra=root/'undeclared.avi'
+    first.write_bytes(riff(b'AVI ',movie(chunk(b'00dc',b'first')+chunk(b'00dc',b''))))
+    second.write_bytes(riff(b'AVI ',movie(chunk(b'00db',b'second'))))
+    extra.write_bytes(riff(b'AVI ',movie(chunk(b'00dc',b'not selected'))))
+    # Explicit original inputs retain their caller's declared order and never
+    # absorb another recording just because it appears beside those inputs.
+    clock=AviGuestClock(root,track_locations=True,paths=[first,second])
+    assert clock.frames()==3 and clock.frames()==3 and clock.presentations==[1,3]
+    assert [row['file'] for row in clock.presentation_locations]==[first.name,second.name]
+    for row,expected in zip(clock.presentation_locations,(b'first',b'second')):
+        data=(root/row['file']).read_bytes()
+        assert data[row['payload_offset']:row['payload_offset']+row['payload_bytes']]==expected
+    assert AviGuestClock(root).frames()==4  # The original default still scans all AVI files.
+    try:
+        AviGuestClock(root,track_locations=True,paths=[root/'missing.avi']).frames()
+        raise AssertionError('A missing explicit original must not fall back to another recording')
+    except FileNotFoundError:pass
+
+print('Guest clock: explicit original order, undeclared recording exclusion and missing-file failure passed')
