@@ -241,5 +241,46 @@ try{
     $onlineReport.remote_actors_drawn=$true
     $onlineReport.same_endpoint_reconnect=$false;$onlineReport|ConvertTo-Json|Set-Content (Join-Path $online 'emulator/online-play-report.json')
     Reject {Copy-OnlineEvidence $online $reports ('a'*40) '1.2.3' 'v1.2.3' 'AnimalTown-1.2.3.nkit.iso' ('b'*64)} 'A failed SDK reconnect must prevent online qualification'
+    if($IsLinux){
+        # Exercise the actual current dispatcher. The component trap records
+        # arguments and always throws; it cannot publish or accept evidence.
+        $dispatcher=Join-Path $directory 'dispatcher';New-Item -ItemType Directory -Force "$dispatcher/tools"|Out-Null
+        Copy-Item (Join-Path $PSScriptRoot '../tools/build-linux.ps1') "$dispatcher/tools/build-linux.ps1"
+        $dispatchRecord=Join-Path $dispatcher 'arguments.json'
+        @'
+param([switch]$PackageOnly,[switch]$PrepareOnly,[switch]$PublishOnly,[string]$ResourceInputs,[string]$GuestInputs,[string]$ResourceMainCommit,[string]$ResourceVerifierImage,[int]$ResourceVerifierSeconds,[string]$ResourcePublicationBinding)
+$record=[ordered]@{}
+foreach($key in $PSBoundParameters.Keys){$value=$PSBoundParameters[$key];$record[$key]=if($value -is [Management.Automation.SwitchParameter]){$value.IsPresent}else{$value}}
+[IO.File]::WriteAllText((Join-Path (Split-Path $PSScriptRoot -Parent) 'arguments.json'),($record|ConvertTo-Json))
+throw 'Component dispatch ends before publication'
+'@ | Set-Content "$dispatcher/tools/publish-release.ps1"
+        function Dispatch([hashtable]$Parameters){
+            if(Test-Path $dispatchRecord){Remove-Item -LiteralPath $dispatchRecord}
+            $location=Get-Location
+            try{
+                try{& "$dispatcher/tools/build-linux.ps1" @Parameters;throw 'Dispatcher unexpectedly returned'}
+                catch{if($_.Exception.Message -cne 'Component dispatch ends before publication'){throw}}
+            }finally{Set-Location $location}
+            Assert (Test-Path $dispatchRecord) 'The actual dispatcher must reach the component argument trap'
+            Get-Content $dispatchRecord -Raw|ConvertFrom-Json
+        }
+        $plain=Dispatch @{Target='package'}
+        Assert ($plain.PackageOnly -and !($plain.PSObject.Properties.Name -contains 'GuestInputs')) 'Ordinary packaging keeps its offline contract without guest inputs'
+        $unused=Dispatch @{Target='package';ResourceInputs='out/resource.json';GuestInputs='out/guests.json';ResourceMainCommit=('a'*40)}
+        Assert ($unused.PackageOnly -and !($unused.PSObject.Properties.Name -contains 'ResourceInputs')) 'Resource parameters cannot silently activate private preparation without PrepareResources'
+        $prepared=Dispatch @{Target='package';PrepareResources=$true;ResourceInputs='out/resource.json';GuestInputs='out/guests.json';ResourceMainCommit=('a'*40)}
+        Assert ($prepared.PrepareOnly -and $prepared.ResourceInputs -ceq 'out/resource.json' -and $prepared.GuestInputs -ceq 'out/guests.json') 'Explicit resource preparation forwards the matching guest catalog'
+        $private=Dispatch @{Target='package';PrepareResources=$true;ResourceInputs='out/resource.json';ResourceMainCommit=('a'*40)}
+        Assert ($private.PrepareOnly -and !$private.GuestInputs) 'Private preparation may still omit a not-yet-collected guest catalog'
+        $published=Dispatch @{Target='publish'}
+        Assert ($published.PublishOnly -and !($published.PSObject.Properties.Name -contains 'GuestInputs')) 'Ordinary publication does not install or require unused guest evidence'
+        $resource=Dispatch @{Target='publish';ResourceInputs='out/resource.json';GuestInputs='out/guests.json';ResourceMainCommit=('a'*40);ResourceVerifierImage=('sha256:'+('7'*64));ResourceVerifierSeconds=60;ResourcePublicationBinding='out/binding.json'}
+        Assert ($resource.PublishOnly -and $resource.GuestInputs -ceq 'out/guests.json' -and $resource.ResourceVerifierSeconds -eq 60 -and $resource.ResourcePublicationBinding -ceq 'out/binding.json') 'Resource publication forwards guests without changing its explicit deadline or binding'
+        Assert (!(Test-Path "$dispatcher/tools/restore-validation.ps1")) 'These package/publish dispatches require no unused validation bootstrap'
+        Remove-Item -LiteralPath $dispatchRecord
+        $refused=$false
+        try{& "$dispatcher/tools/build-linux.ps1" -Target publish -PrepareResources}catch{if($_.Exception.Message -notlike 'Prepare the resource package first*'){throw};$refused=$true}
+        Assert ($refused -and !(Test-Path $dispatchRecord)) 'Preparation cannot be combined with publication before the verified handoff'
+    }
 }finally{Remove-Item -LiteralPath $directory -Recurse -Force}
 Write-Host "$checks release publisher checks passed: compact-feed asset policy, frozen build identity, summaries, draft lookup, response budget and source exclusion"
