@@ -183,6 +183,9 @@ static partial class HostedVisitChecks
     {
         public readonly OnlineVisitState State=new();readonly byte[] result=new byte[512];long sentAt;
         public OnlineActorPosition Position;
+        // Optional fixture observation of frames already read by this peer.
+        // It creates no receiver, participant or authority over another actor.
+        internal Action<OnlineActorPosition>? ObservedPosition;
         readonly SemaphoreSlim sending=new(1);readonly CancellationTokenSource heartbeatStop=new();Task? heartbeat;
         public void StartHeartbeat()=>heartbeat=Beat();
         async Task Beat()
@@ -234,7 +237,8 @@ static partial class HostedVisitChecks
                 if(message.MessageType!=WebSocketMessageType.Binary||message.Count==0)throw new Exception("Online fixture connection closed");
                 at+=message.Count;if(!message.EndOfMessage)continue;
                 if(OnlineWire.ReadFrame(bytes,0,at,out var header,out int consumed)!=OnlineFrameRead.Complete||consumed!=at)throw new Exception("Invalid hosted frame");
-                if(header.Type==OnlineFrameType.ActorPosition&&OnlineWire.TryReadPosition(bytes,0,at,out _,out var pose)&&pose.Slot==localSlot)Position=pose;
+                if(header.Type==OnlineFrameType.ActorPosition&&OnlineWire.TryReadPosition(bytes,0,at,out _,out var pose))
+                {if(pose.Slot==localSlot)Position=pose;ObservedPosition?.Invoke(pose);}
                 if(header.Type is OnlineFrameType.ReliableEvent or OnlineFrameType.SnapshotPage or OnlineFrameType.BulkPage)
                     if(!State.Apply(header,bytes,12,header.PayloadLength))throw new Exception("Hosted projection parser rejected a server frame");
                 return;
