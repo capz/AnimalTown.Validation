@@ -132,7 +132,7 @@ jobs:
           EXPECTED_MAIN: ${{ steps.request.outputs.main }}
           EXPECTED_HARNESS: ${{ steps.request.outputs.harness }}
         run: |
-          python3 tools/people_capture.py prepare --source-root "$SOURCE_ROOT" \
+          python3 -I -B tools/people_capture.py prepare --source-root "$SOURCE_ROOT" \
             --expected-source "$EXPECTED_SOURCE" --expected-main "$EXPECTED_MAIN" \
             --expected-harness "$EXPECTED_HARNESS" --builder-image "$BUILD_IMAGE" \
             --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" --github-output "$GITHUB_OUTPUT"
@@ -177,7 +177,7 @@ jobs:
         env:
           PEOPLE_CONTEXT: ${{ steps.prepare.outputs.context }}
           CAPTURE_OUTCOME: ${{ steps.capture.outcome }}
-        run: python3 tools/people_capture.py export --context "$PEOPLE_CONTEXT" --capture-outcome "$CAPTURE_OUTCOME"
+        run: python3 -I -B tools/people_capture.py export --context "$PEOPLE_CONTEXT" --capture-outcome "$CAPTURE_OUTCOME"
       - name: Retain the bounded public capture
         if: always() && steps.export.outcome == 'success'
         uses: actions/upload-artifact@v4
