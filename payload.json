@@ -513,7 +513,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/AnimalTown.OnlineChecks.csproj",
-      "sha256": "8fc97c9d5b3efce87bd9d666afcbac195b2888112031e225035206e78b2d1be2"
+      "sha256": "6dabaf572eb357dbb601b8504f14c2750733417c226fec2befe0f6209dbae195"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/BackendRestartChecks.cs",
@@ -605,7 +605,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/Program.cs",
-      "sha256": "948fa668e19aebd3981d1da21fdb1feb31e31d2ae0eef34d2ac2c622557a1ab4"
+      "sha256": "ee24419af7a5f80b8055a9828dbde5150d2e9edf2bac95823722fb68ff470b6d"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
