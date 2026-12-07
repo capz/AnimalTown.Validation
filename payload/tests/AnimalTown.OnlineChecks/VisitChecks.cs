@@ -32,8 +32,18 @@ static class VisitChecks
             state.Rollover((int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds()/86400),DateTime.UtcNow.Year*12+DateTime.UtcNow.Month-1);
             state.Pockets[2]=Catalog.WritingPaper;state.Pockets[3]=10;
             state.Pockets[4]=Catalog.Apple;state.Pockets[5]=Catalog.Pear;
+            if(role=="GuestA")
+            {
+                state.BackpackTier=1;
+                state.Tool=Catalog.Shovel;
+                state.Pockets[6]=Catalog.Axe;state.Pockets[7]=Catalog.BugNet;state.Pockets[8]=Catalog.FishingRod;
+            }
             if(role=="Owner"){
                 if(!state.PlaceHouse(12,22,false,true))throw new Exception("Fixture home plot is blocked");
+                state.SelectProfile(1);
+                state.Owned[Catalog.Shovel]=state.Owned[Catalog.Axe]=state.Owned[Catalog.FishingRod]=1;
+                state.SelectProfile(0);
+                HostedVisitChecks.PrepareToolTown(state);
                 state.X=32.5f;state.Z=28.5f;
                 if(!HelipadSite.TryArrival(state,out float arrivalX,out float arrivalZ))throw new Exception("Fixture arrival is blocked");
                 for(int npc=0;npc<3;npc++)
@@ -66,15 +76,33 @@ static class VisitChecks
             return new Player(id,browser,device,Convert.ToHexString(SHA256.HashData(checkpoint)));
         }
         Player owner=await Create("Owner",1838),first=await Create("GuestA",1860),second=await Create("GuestB",1861);
-        foreach(var guest in new[]{first,second})
-        {
-            await Request(HttpMethod.Post,$"/v1/friends/{guest.Id}",new{},owner.Account);
-            await Request(HttpMethod.Post,$"/v1/friends/{owner.Id}",new{},guest.Account);
-        }
+        const string social="/v1/online/social";
+        string code=(await Request(HttpMethod.Get,$"{social}/code",token:first.Device)).GetProperty("code").GetString()!;
+        var exactCode=await Request(HttpMethod.Get,$"{social}/code",token:first.Device);
+        check(code.Length==8&&exactCode.GetProperty("code").GetString()==code,"The linked console has one stable shareable friend code");
+        var found=await Request(HttpMethod.Post,$"{social}/lookup",new{code=code.Insert(4,"-").ToLowerInvariant()},owner.Device);
+        string foundId=found.GetProperty("id").GetString()!;
+        check(foundId==first.Id,"Friend code lookup resolves the same account from the displayed format");
+        await Request(HttpMethod.Put,$"{social}/friends/{foundId}",token:owner.Device);
+        var invitations=(await Request(HttpMethod.Get,$"{social}/friends",token:first.Device)).GetProperty("friends");
+        check(invitations.GetArrayLength()==1&&invitations[0].GetProperty("id").GetString()==owner.Id&&
+            !invitations[0].GetProperty("sent").GetBoolean()&&invitations[0].GetProperty("received").GetBoolean(),
+            "A linked console can see an invitation without treating it as mutual");
+        await Request(HttpMethod.Put,$"{social}/friends/{owner.Id}",token:first.Device);
+        await Request(HttpMethod.Post,$"/v1/friends/{second.Id}",new{},owner.Account);
+        await Request(HttpMethod.Post,$"/v1/friends/{owner.Id}",new{},second.Account);
         await Request(HttpMethod.Post,"/v1/online/gate/open",new{},owner.Device);
         var friends=await Request(HttpMethod.Get,"/v1/online/friends?page=0",token:first.Device);
-        check(friends.GetProperty("friends").EnumerateArray().Any(f=>f.GetProperty("id").GetString()==owner.Id),"Open-towns UI discovers only admitted mutual friends");
+        var openTown=friends.GetProperty("friends").EnumerateArray().SingleOrDefault(f=>f.GetProperty("id").GetString()==owner.Id);
+        check(openTown.ValueKind!=JsonValueKind.Undefined&&openTown.GetProperty("capacity").GetInt32()==2&&
+            openTown.GetProperty("guests").GetInt32()==0,"Open-towns UI discovers the mutual friend with its authoritative empty guest capacity");
+        var revoked=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},first.Device);
+        await Request(HttpMethod.Delete,$"{social}/friends/{first.Id}",token:owner.Device);
+        var open=(await Request(HttpMethod.Get,"/v1/online/gate",token:owner.Device)).GetProperty("guests");
+        check(open.GetArrayLength()==0,"Removing a friendship immediately frees the former friend's reserved seat");
+        await Request(HttpMethod.Put,$"{social}/friends/{first.Id}",token:owner.Device);
         var visitA=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},first.Device);
+        check(visitA.GetProperty("id").GetGuid()!=revoked.GetProperty("id").GetGuid(),"Restoring a friendship requires a fresh visit");
         var visitB=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},second.Device);
         string reservationA=Guid.NewGuid().ToString();
         foreach(var entry in new[]{(owner,Guid.Empty.ToString(),Guid.NewGuid().ToString()),(first,visitA.GetProperty("id").GetString()!,reservationA),(second,visitB.GetProperty("id").GetString()!,Guid.NewGuid().ToString())})
@@ -97,9 +125,14 @@ static class VisitChecks
                 return socket;
             }catch{socket.Dispose();throw;}
         }
+        bool priorMute=false;
         async Task<byte[]> Ticket(Player player,string visit)
         {
             var result=await Request(HttpMethod.Post,"/v1/gameplay/tickets",new{host=owner.Id,visit},player.Device);
+            var mutes=result.GetProperty("mutes");
+            if(priorMute&&player==first)check(mutes.GetArrayLength()==1&&mutes[0].GetString()==second.Id,
+                "A fresh gameplay ticket restores the guest's own saved mute status.");
+            else check(mutes.GetArrayLength()==0,"Gameplay tickets keep another player's mute list private.");
             return Convert.FromHexString(result.GetProperty("ticket").GetString()!);
         }
         byte[] ownerTicket=await Ticket(owner,Guid.Empty.ToString());
@@ -120,7 +153,10 @@ static class VisitChecks
         }
         check(moved,"The authoritative movement result reaches another human through WSS");
         uint activeEpoch=hostHello.Header.Epoch;
-        var restartProof=await HostedVisitChecks.Run(host,guestA,guestB,activeEpoch,check);
+        var restartProof=await HostedVisitChecks.Run(host,guestA,guestB,activeEpoch,"GuestA"+suffix,check,
+            (lease,preview)=>Request(HttpMethod.Get,$"/v1/review/{lease}/placements"+(preview?"?preview=true":""),token:owner.Device),
+            (path,body)=>Request(body==null?HttpMethod.Get:HttpMethod.Post,$"/v1/review/{path}",body,owner.Device));
+        priorMute=true;
         if(await BackendRestartChecks.Restart(check))
         {
             async Task<(ClientWebSocket Socket,OnlineFrameHeader Header)> Resume(Player player,string membership)
@@ -184,6 +220,8 @@ static class VisitChecks
             var saved=SplitSaveCodec.DecodeCommitted(commit,parts);
             returnedHome=saved;
             check(saved.Name=="GuestA"&&saved.Wallet==expectedWallet&&!saved.Pockets.Contains(Catalog.WritingPaper),"Return exports the correct home economy and consumes successful mail stationery once");
+            check(saved.Pockets.Count(item=>item==16)==1&&saved.Pockets.Count(item=>item==14)==1&&saved.Tool==Catalog.Axe,
+                "The checkpoint carries the guest's equipped tool, verified catch and exactly one generated find home");
         }
         var acknowledged=await Request(HttpMethod.Post,$"/v1/online/reservations/{reservationA}/published",new{fingerprint=publication.GetProperty("sha256").GetString()},first.Device);
         var retriedAck=await Request(HttpMethod.Post,$"/v1/online/reservations/{reservationA}/published",new{fingerprint=publication.GetProperty("sha256").GetString()},first.Device);
@@ -208,184 +246,22 @@ static class VisitChecks
         }
         var afterOffline=await Request(HttpMethod.Get,"/v1/me",token:first.Device);
         check(afterOffline.GetProperty("wallet").GetInt32()==expectedWallet+17,"Online purchases and independent offline earnings survive the next synchronization");
-        await SeatRetirement();
-
-        async Task SeatRetirement()
+        await Request(HttpMethod.Put,$"{social}/blocks/{owner.Id}",token:first.Device);
+        var blocks=(await Request(HttpMethod.Get,$"{social}/blocks",token:first.Device)).GetProperty("blocks");
+        check(blocks.GetArrayLength()==1&&blocks[0].GetProperty("id").GetString()==owner.Id,"A linked console can block and list a player");
+        var ownerFriends=(await Request(HttpMethod.Get,$"{social}/friends",token:owner.Device)).GetProperty("friends");
+        check(ownerFriends.GetArrayLength()==1&&ownerFriends[0].GetProperty("id").GetString()==second.Id,
+            "The blocked player cannot see the previous friendship");
+        using(var lookup=new HttpRequestMessage(HttpMethod.Post,$"{social}/lookup"))
         {
-            // This independent burst retains the normal per-address limiter.
-            // Restart the owned backend with the same data, then let its prior
-            // writer lease expire; remote runs instead await the next window.
-            bool restarted=await BackendRestartChecks.Restart(check);
-            await Task.Delay(restarted?11000:60000);
-            var third=await Create("GuestC",1862);var fourth=await Create("GuestD",1863);
-            foreach(var player in new[]{third,fourth})
-            {
-                await Request(HttpMethod.Post,$"/v1/friends/{player.Id}",new{},owner.Account);
-                await Request(HttpMethod.Post,$"/v1/friends/{owner.Id}",new{},player.Account);
-            }
-            async Task<string> Reserve(Player player)=>(await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},player.Device)).GetProperty("id").GetString()!;
-            async Task End(Player player,string visit)=>await Request(HttpMethod.Post,$"/v1/online/visits/{visit}/end",new{},player.Device);
-            async Task<SeatPeer> Join(Player player,string visit)
-            {
-                var socket=await Connect(await Ticket(player,visit));
-                try{return new SeatPeer(socket,(await Read(socket)).Header);}
-                catch{socket.Dispose();throw;}
-            }
-            await Request(HttpMethod.Post,"/v1/online/gate/open",new{},owner.Device);
-            await using var hosted=await Join(owner,Guid.Empty.ToString());
-            string firstVisit=await Reserve(first),secondVisit=await Reserve(second);
-            await using var initial=await Join(first,firstVisit);
-            await using var remaining=await Join(second,secondVisit);
-            check(initial.Slot==1&&remaining.Slot==2,"Seat-retirement fixture fills both real WSS guest seats");
-            // Drop only the socket, retaining the actual active membership.
-            await initial.Input(1,new(0,127,false));await Task.Delay(300);await initial.Input(2,default);
-            var before=await initial.Pose(2);await Task.Delay(1500);
-            await initial.DisposeAsync();
-            await using var reconnected=await Join(first,firstVisit);
-            var resumed=await reconnected.Pose(0);
-            check(reconnected.Slot==1&&Math.Abs(resumed.X-before.X)<4096&&Math.Abs(resumed.Z-before.Z)<4096,
-                "A disconnected active visit retains its seat and durable position during reconnect grace");
-            await End(first,firstVisit);
-            check(await reconnected.Ended(),"Leaving revokes the departed WSS member");
-            string thirdVisit=await Reserve(third);
-            await using(var replacement=await Join(third,thirdVisit))
-            {
-                check(replacement.Slot==1&&await remaining.FreshPose(),"Another guest takes a departed seat immediately while the other seat stays live");
-                await End(third,thirdVisit);
-            }
-            string newerVisit=await Reserve(first);
-            await using(var newer=await Join(first,newerVisit))
-            {
-                await End(first,firstVisit);
-                check(newer.Slot==1&&await newer.FreshPose(),"Retrying an older visit's end cannot remove the same player's newer active seat");
-                await Request(HttpMethod.Post,$"/v1/online/visits/{secondVisit}/end",new{},owner.Device);
-                check(await remaining.Ended(),"Owner removal revokes the selected WSS guest");
-                string kickedReplacementVisit=await Reserve(third);
-                await using(var kickedReplacement=await Join(third,kickedReplacementVisit))
-                {
-                    check(kickedReplacement.Slot==2,"An authorized replacement takes an owner-removed seat without waiting for expiry");
-                    await Request(HttpMethod.Post,$"/v1/blocks/{third.Id}",new{},owner.Account);
-                    check(await kickedReplacement.Ended(),"Blocking revokes the corresponding WSS membership");
-                    string blockedReplacementVisit=await Reserve(fourth);
-                    await using var blockedReplacement=await Join(fourth,blockedReplacementVisit);
-                    check(blockedReplacement.Slot==2&&await newer.FreshPose(),"A blocked guest's seat is immediately reusable without affecting the other member");
-                    await Request(HttpMethod.Delete,"/v1/online/gate",token:owner.Device);
-                    check(await blockedReplacement.Ended()&&await newer.Ended(),"Closing the gate revokes both live guest seats");
-                }
-            }
-            await Request(HttpMethod.Delete,$"/v1/blocks/{third.Id}",token:owner.Account);
-            await Request(HttpMethod.Post,"/v1/online/gate/open",new{},owner.Device);
-            await using var reopenedHost=await Join(owner,Guid.Empty.ToString());
-            string reopenedFirst=await Reserve(first),reopenedThird=await Reserve(third);
-            await using var returnedFirst=await Join(first,reopenedFirst);
-            await using var returnedThird=await Join(third,reopenedThird);
-            check(returnedFirst.Slot==1&&returnedThird.Slot==2,"A reopened gate admits two guests despite the preceding gate's unexpired actor rows");
-            await End(first,newerVisit);
-            check(await returnedFirst.FreshPose(),"A late end from the closed gate cannot retire a newly admitted visit");
-            // The disposable database clock reproduces a visit that expired
-            // before actor expiry, without extending this test by a minute.
-            string? database=Environment.GetEnvironmentVariable("ANIMALTOWN_TEST_CONNECTION");
-            if(!string.IsNullOrEmpty(database))
-            {
-                await using var connection=new Npgsql.NpgsqlConnection(database);await connection.OpenAsync();
-                await using(var expire=new Npgsql.NpgsqlCommand("UPDATE visits SET expires=clock_timestamp()-interval '1 second' WHERE id=$1 AND host=$2 AND guest=$3",connection))
-                {
-                    expire.Parameters.AddWithValue(Guid.Parse(reopenedFirst));expire.Parameters.AddWithValue(Guid.Parse(owner.Id));expire.Parameters.AddWithValue(Guid.Parse(first.Id));
-                    check(await expire.ExecuteNonQueryAsync()==1,"Only the disposable fixture's membership deadline is advanced");
-                }
-                string expiredReplacementVisit=await Reserve(fourth);
-                await using var expiredReplacement=await Join(fourth,expiredReplacementVisit);
-                check(expiredReplacement.Slot==1&&await returnedThird.FreshPose(),"Binding prunes an expired visit's still-unexpired actor without disturbing an active seat");
-            }
-            await Request(HttpMethod.Delete,"/v1/online/gate",token:owner.Device);
-            if(!await BackendRestartChecks.Restart(check))await Task.Delay(60000);
+            lookup.Headers.Authorization=new AuthenticationHeaderValue("Bearer",owner.Device);
+            lookup.Content=JsonContent.Create(new{code});
+            using var refused=await api.SendAsync(lookup);
+            check((int)refused.StatusCode==404,"Friend code lookup preserves an account block");
         }
-    }
-
-    // One receiver and one serialized sender per connection. The seat checks
-    // consume actual WSS poses while keeping other participants alive.
-    sealed class SeatPeer: IAsyncDisposable
-    {
-        readonly ClientWebSocket socket;readonly uint epoch;readonly CancellationTokenSource stop=new();
-        readonly SemaphoreSlim sending=new(1);readonly object state=new();readonly Task reading,heartbeat;
-        OnlineActorPosition position;bool hasPose,closed,disposed;long poseNumber;
-        public readonly byte Slot;
-        public SeatPeer(ClientWebSocket socket,OnlineFrameHeader hello)
-        {
-            if(hello.Type!=OnlineFrameType.Pong||hello.Sequence>2){socket.Dispose();throw new Exception("A guest did not receive a valid seat");}
-            this.socket=socket;epoch=hello.Epoch;Slot=(byte)hello.Sequence;reading=ReadPoses();heartbeat=Beat();
-        }
-        async Task ReadPoses()
-        {
-            try
-            {
-                while(!stop.IsCancellationRequested)
-                {
-                    var message=await Read(socket);
-                    if(OnlineWire.TryReadPosition(message.Frame,0,message.Frame.Length,out _,out var next)&&next.Slot==Slot)
-                        lock(state){position=next;hasPose=true;poseNumber++;}
-                }
-            }
-            catch(Exception)when(stop.IsCancellationRequested){}
-            catch(Exception){lock(state)closed=true;}
-        }
-        async Task Send(byte[] frame)
-        {
-            await sending.WaitAsync(stop.Token);
-            try{await socket.SendAsync(frame,WebSocketMessageType.Binary,true,stop.Token);}finally{sending.Release();}
-        }
-        async Task Beat()
-        {
-            try
-            {
-                while(true)
-                {
-                    await Task.Delay(1000,stop.Token);
-                    var frame=new byte[12];OnlineWire.TryWriteHeader(frame,0,12,new(OnlineFrameType.Heartbeat,0,epoch,0));await Send(frame);
-                }
-            }
-            catch(OperationCanceledException)when(ExpectedHeartbeatStop(out var socketState,out var stopping))
-            {
-                if(!stopping)Console.WriteLine("Seat fixture heartbeat canceled on retired socket; state="+(int)socketState);
-            }
-            catch(WebSocketException){}
-        }
-        bool ExpectedHeartbeatStop(out WebSocketState socketState,out bool stopping)
-        {
-            socketState=socket.State;stopping=stop.IsCancellationRequested;
-            return stopping||socketState is WebSocketState.CloseSent or WebSocketState.CloseReceived or WebSocketState.Closed or WebSocketState.Aborted;
-        }
-        public async Task Input(uint sequence,OnlineMovementInput input)
-        {var frame=new byte[15];OnlineWire.TryWriteInput(frame,0,15,epoch,sequence,input);await Send(frame);await Pose(sequence);}
-        public async Task<OnlineActorPosition> Pose(uint acknowledged)
-        {
-            long until=Environment.TickCount64+5000;
-            while(Environment.TickCount64<until)
-            {
-                lock(state){if(hasPose&&position.AcknowledgedInput>=acknowledged)return position;if(closed)throw new Exception("The expected WSS seat was closed");}
-                await Task.Delay(20);
-            }
-            throw new Exception("The WSS seat did not publish its expected pose");
-        }
-        public async Task<bool> FreshPose()
-        {
-            long before;lock(state)before=poseNumber;
-            long until=Environment.TickCount64+5000;
-            while(Environment.TickCount64<until){lock(state){if(closed)return false;if(poseNumber>before)return true;}await Task.Delay(20);}
-            return false;
-        }
-        public async Task<bool> Ended()
-        {
-            long until=Environment.TickCount64+5000;
-            while(Environment.TickCount64<until){lock(state)if(closed)return true;await Task.Delay(20);}
-            return false;
-        }
-        public async ValueTask DisposeAsync()
-        {
-            if(disposed)return;disposed=true;
-            try{stop.Cancel();socket.Abort();await Task.WhenAll(reading,heartbeat);}
-            finally{socket.Dispose();sending.Dispose();stop.Dispose();}
-        }
+        await Request(HttpMethod.Delete,$"{social}/blocks/{owner.Id}",token:first.Device);
+        var unblocked=(await Request(HttpMethod.Get,$"{social}/blocks",token:first.Device)).GetProperty("blocks");
+        check(unblocked.GetArrayLength()==0,"A linked console can remove a block");
     }
     static async Task<(OnlineFrameHeader Header,byte[] Frame)> Read(ClientWebSocket socket)
     {

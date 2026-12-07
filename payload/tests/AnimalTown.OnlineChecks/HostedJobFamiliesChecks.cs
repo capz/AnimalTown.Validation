@@ -57,11 +57,7 @@ static partial class HostedVisitChecks
             }
             return result;
         }
-        if(guest.Position.Room==TownShop.Room)
-        {
-            check((await guest.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"Job participant leaves the shop normally");
-            await guest.WaitForRoom(0);
-        }
+        if(guest.Position.Room==TownShop.Room)check((await guest.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"Job participant leaves the shop normally");
         await guest.Snapshot();
         foreach(var template in new[]{JobTemplate.DeliveryClothing,JobTemplate.DeliveryProperty,JobTemplate.RetrievalBorrowed})
         {
@@ -82,6 +78,19 @@ static partial class HostedVisitChecks
             {
                 int npc=current.Template==JobTemplate.RetrievalBorrowed&&current.Phase==2?current.Requester:current.Target;
                 await Converse(guest,npc);
+                if(template==JobTemplate.DeliveryProperty)
+                {
+                    await using var rebind=new NpgsqlCommand("UPDATE hosted_jobs SET target_identity=$2 WHERE id=$1",connection);
+                    rebind.Parameters.AddWithValue(FixtureGuid(id));
+                    rebind.Parameters.AddWithValue("0000000000000001/0000000000000001");
+                    await rebind.ExecuteNonQueryAsync();
+                    var rejectedHandoff=await guest.Command(new(){Kind=OnlineCommandKind.CompleteJob,Entity=id,Revision=current.Version,A=npc});
+                    check(rejectedHandoff.Status==409&&rejectedHandoff.Error=="resident-identity-changed",
+                        "A resident occupying the old destination slot cannot claim the bound parcel");
+                    var target=guest.State.World!.Town.Jobs.Npc(npc);
+                    rebind.Parameters[1].Value=$"{target.Town:X16}/{target.Serial:X16}";
+                    await rebind.ExecuteNonQueryAsync();
+                }
                 var handoff=new OnlineCommand{Kind=OnlineCommandKind.CompleteJob,Entity=id,Revision=current.Version,A=npc};
                 var completed=await guest.Command(handoff);current=JobView.Read(completed);
                 check((await guest.Command(handoff)).Status==200,"Repeated "+template+" handoff returns the durable receipt");
@@ -102,7 +111,11 @@ static partial class HostedVisitChecks
         JobView favor=JobView.Read(outcomes[0].Status==200?outcomes[0]:outcomes[1]);
         await winner.Snapshot();int pocket=Array.IndexOf(winner.State.Pockets,fruit);
         var finish=new OnlineCommand{Kind=OnlineCommandKind.CompleteJob,Entity=favor.Id,Revision=favor.Version,A=1,B=pocket};
-        check((await winner.Command(finish)).Status==200&&(await winner.Command(finish)).Status==200,"A shared fruit favor consumes supply and awards earnings once");
+        JobView done=JobView.Read(await winner.Command(finish));
+        JobView retried=JobView.Read(await winner.Command(finish));
+        check(done.Id.Same(favor.Id)&&retried.Id.Same(done.Id)&&retried.Version==done.Version,
+            "A shared fruit favor consumes supply and awards earnings once");
+        check(done.Phase==6&&retried.Phase==6,"A delivered favor offers no second reward claim");
         var unaccepted=ReferenceEquals(loser,guest)?one:two;
         check((await loser.Command(new(){Kind=OnlineCommandKind.AbandonJob,Entity=unaccepted.Entity,Revision=unaccepted.Revision})).Status==200,"An unclaimed competing offer can be dismissed");
         var unsupported=await Seed(loser,JobTemplate.FavorBall,target:-1);

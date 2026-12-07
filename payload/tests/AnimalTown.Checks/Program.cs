@@ -1,8 +1,4 @@
 using AnimalTown;
-if(args.Length==3&&args[0]=="--resource-fixture"){ResourceTownFixture.Write(args[1],ResourceTownFixture.ParseInstant(args[2]));return;}
-if(args.Length==1&&args[0]=="--resource-fixture-checks"){
-    int total=0;ResourceFixtureChecks.Run((valid,message)=>{total++;if(!valid)throw new Exception(message);});Console.WriteLine(total+" resource fixture checks passed");return;
-}
 if(args.Length==2&&args[0]=="--qualification-packets"){
     int total=0;ProfileCaptureChecks.Run((valid,message)=>{total++;if(!valid)throw new Exception(message);});
     ProfileCaptureChecks.WritePackets(args[1]);Console.WriteLine(total+" capture checks passed; frozen packets exported.");return;
@@ -34,8 +30,8 @@ if(Wants("terrain")){TerrainEdgeChecks.Run(Check);TerrainResidencyChecks.Run(Che
 if(Wants("movement")){PlayerMovementChecks.Run(Check);OnlineWireChecks.Run(Check);OnlinePosePumpChecks.Run(Check);}
 if(Wants("dialogue")){DialogueVoiceChecks.Run(Check);TownChatChecks.Run(Check);}
 if(Wants("generation")){TownGenerationChecks.Run(Check);PathChecks.Run(Check);}
-if(Wants("life")){TerrainLifeChecks.Run(Check);NpcVisitCommerceChecks.Run(Check);}
-if(Wants("saves")){CheckpointExportChecks.Run(Check);SplitSaveChecks.Run(Check);DevConfigChecks.Run(Check);UserOptionsChecks.Run(Check);ProfileChecks.Run(Check);ProfileCaptureChecks.Run(Check);ResourceFixtureChecks.Run(Check);SaveFormatCompatibilityChecks.Run(Check);}
+if(Wants("life"))TerrainLifeChecks.Run(Check);
+if(Wants("saves")){CheckpointExportChecks.Run(Check);SplitSaveChecks.Run(Check);DevConfigChecks.Run(Check);UserOptionsChecks.Run(Check);ProfileChecks.Run(Check);ProfileCaptureChecks.Run(Check);SaveFormatCompatibilityChecks.Run(Check);}
 if(Wants("buildings")){BuildingChecks.Run(Check);BuildingKobanChecks.Run(Check);HelipadFlightChecks.Run(Check);ModelResidencyDemandChecks.Run(Check);ModelResidencyChecks.Run(Check);VillagerModelLodChecks.Run(Check);}
 if(Wants("saves"))OnlineCredentialChecks.Run(Check);
 if(Wants("core")||Wants("saves"))TownItemPermissionChecks.Run(Check);

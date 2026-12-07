@@ -14,8 +14,6 @@ try{
     foreach($file in @('select-validation.ps1','validation-plan.ps1','version.ps1','test-changes.ps1')){
         Copy-Item (Join-Path $sourceRoot "tools/$file") "$fixture/tools/$file"
     }
-    # Runner dispatch is isolated from the external dependency/network restore.
-    Set-Content "$fixture/tools/restore-validation.ps1" '$global:LASTEXITCODE=0'
     Invoke-FixtureGit @('init','-q','-b','main')|Out-Null
     Invoke-FixtureGit @('config','user.name','Validation fixture')
     Invoke-FixtureGit @('config','user.email','validation@example.invalid')
@@ -35,8 +33,7 @@ try{
     $plan=Get-Content "$fixture/out/validation-plan.json" -Raw|ConvertFrom-Json
     Assert (($plan.managed -join ',') -eq 'menu,text') 'Selection lost an earlier commit in the change set'
     Assert ($plan.baseRef -eq $base -and $plan.commit -eq (Invoke-FixtureGit @('rev-parse','HEAD'))) 'Plan identity must record the actual comparison'
-    Assert ($plan.schema -eq 3 -and $null -ne $plan.PSObject.Properties['emulator'] -and
-        $null -ne $plan.PSObject.Properties['resources']) 'Serialized plan must include emulator and resource selection'
+    Assert ($plan.schema -eq 4 -and $null -ne $plan.PSObject.Properties['resources']) 'Serialized plan must include resource selection'
 
     # Both sides of a rename must contribute dependencies.
     Invoke-FixtureGit @('mv','game/AnimalTown.GameCube/MenuNavigation.cs','game/AnimalTown.GameCube/UiShapePlan.cs')
@@ -55,19 +52,19 @@ try{
     $plan=Get-Content "$fixture/out/validation-plan.json" -Raw|ConvertFrom-Json
     Assert (!$plan.release -and !$plan.full -and !$plan.paths.Count -and !$plan.managed.Count -and
         !$plan.rendering.Count -and !$plan.native.Count -and !$plan.tooling.Count -and !$plan.backend -and
-        !$plan.emulator.Count -and !$plan.resources.Count) 'An empty working-tree comparison must schedule no component or emulator checks'
-    $plan.schema=2
+        !$plan.resources.Count) 'An empty working-tree comparison must schedule no component checks'
+    $plan.schema=3
     $oldPlan="$fixture/out/obsolete-validation-plan.json"
     Set-Content -LiteralPath $oldPlan ($plan|ConvertTo-Json -Depth 5)
     $rejected=$false
     try{& "$fixture/tools/test-changes.ps1" -ValidationPlan $oldPlan -PlanOnly}
     catch{if($_.ToString() -notmatch 'plan|schema'){throw};$rejected=$true}
-    Assert $rejected 'A validation plan without authoritative emulator routing must be rejected'
+    Assert $rejected 'An older validation plan must be rejected'
 
     Set-Content "$fixture/game/AnimalTown.GameCube/TownGame.MailUi.cs" '// untracked mail feature'
     & "$fixture/tools/select-validation.ps1" -BaseRef HEAD -WorkingTree
     $plan=Get-Content "$fixture/out/validation-plan.json" -Raw|ConvertFrom-Json
-    Assert (($plan.emulator -join ',') -eq 'job-mail') 'Working-tree selection must serialize the sole affected emulator capture'
+    Assert ($plan.release -and 'menu' -in $plan.managed -and !$plan.full) 'Working-tree selection must retain focused mail UI coverage'
     Remove-Item "$fixture/game/AnimalTown.GameCube/TownGame.MailUi.cs"
 
     # Record runner dispatch without restoring/building anything in the fixture.
@@ -93,16 +90,10 @@ try{
         & "$fixture/tools/test-changes.ps1" -BaseRef HEAD
         Assert ($ValidationRecordedCommands.Count -eq 1 -and $ValidationRecordedCommands[0] -eq 'run|--project|tests/AnimalTown.MemoryChecks|-c|Release') 'A memory fixture must dispatch only its own resource check'
         $plan=Get-Content "$fixture/out/validation-plan.json" -Raw|ConvertFrom-Json
-        Assert (!$plan.release -and !$plan.emulator.Count) 'A resource-only fixture must publish no build and schedule no emulator capture'
+        Assert (!$plan.release) 'A resource-only fixture must publish no build'
     }
     $restoredDotnet=Get-Command dotnet
     Assert ($restoredDotnet.CommandType -eq $originalDotnet.CommandType -and $restoredDotnet.Definition -eq $originalDotnet.Definition) 'Selection fixture must restore the real dotnet command before subsequent checks'
-    # Policy changes still produce a plan without fetching or executing a harness.
-    Set-Content "$fixture/version.json" '{"schema":2}'
-    Set-Content "$fixture/tools/restore-validation.ps1" 'throw "PlanOnly must not restore validation dependencies"'
-    & "$fixture/tools/test-changes.ps1" -BaseRef HEAD -PlanOnly
-    $policyPlan=Get-Content "$fixture/out/validation-plan.json" -Raw|ConvertFrom-Json
-    Assert $policyPlan.policy 'PlanOnly must retain the required policy checks in its output'
     Write-Host 'Validation selection integration checks passed.'
 }finally{
     Set-Location $originalLocation

@@ -46,6 +46,24 @@ static class CardAndProjectionChecks
         check(view.IsOnlineProjection&&view.Town.Jobs.TownId==home.Town.Jobs.TownId&&view.Town.Tiles.SequenceEqual(home.Town.Tiles)&&
             view.Profiles.All(p=>p.Pockets.All(i=>i==0)&&p.Mail.All(i=>i==0))&&view.Wallet==0,
             "Public projection restores the shared world without private records");
+        var visitorId=new AnimalTown.Jobs.JobIdentity(0x34987654321,7);
+        var visitor=new SavedVisitor(visitorId.Town,0,visitorId,"Hazel","Hello",2,0);
+        home.SetHostedNpcVisitors([visitor],home.Town.Jobs.Npc(1),0,keepLegacy:true);
+        var visitingActor=home.Town.NpcAt(Town.NpcActorCount-1);
+        visitingActor.PosX+=.25f;
+        length=OnlineTownProjection.Write(home,publicBytes);
+        var visitingView=OnlineTownProjection.Read(publicBytes,length);
+        OnlineTownProjection.Update(view,visitingView);
+        check(!view.NpcPresent(1)&&view.NpcPresent(Town.LocalResidentCount)&&
+            view.NpcVisitor(Town.NpcActorCount-1)?.Identity==visitorId&&
+            view.Town.NpcAt(Town.NpcActorCount-1).PosX==visitingActor.PosX&&
+            view.Town.NpcAt(Town.NpcActorCount-1).HomeX==-1&&view.Town.NpcAt(Town.NpcActorCount-1).HomeZ==-1,
+            "An absent resident and a visitor with a stable identity and pose survive a public snapshot update");
+        home.SetHostedNpcVisitors([],default,0,keepLegacy:false);
+        length=OnlineTownProjection.Write(home,publicBytes);
+        OnlineTownProjection.Update(view,OnlineTownProjection.Read(publicBytes,length));
+        check(view.NpcPresent(1)&&!view.NpcPresent(Town.LocalResidentCount)&&
+            !view.NpcPresent(Town.NpcActorCount-1),"Returning home clears the destination actor and restores the source resident");
         bool wrongWorld=false;try{new SaveRepository(new MemoryFiles()).Save(view);}catch(InvalidOperationException){wrongWorld=true;}
         check(wrongWorld,"A destination projection cannot be saved over a home card");
 
@@ -65,6 +83,22 @@ static class CardAndProjectionChecks
         foreach(AnimalTown.Jobs.JobTemplate template in Enum.GetValues<AnimalTown.Jobs.JobTemplate>())
             check(OnlineJobPolicy.Supported(template)==(template is AnimalTown.Jobs.JobTemplate.DeliveryClothing or AnimalTown.Jobs.JobTemplate.DeliveryProperty or AnimalTown.Jobs.JobTemplate.RetrievalBorrowed or AnimalTown.Jobs.JobTemplate.FavorFruit or AnimalTown.Jobs.JobTemplate.FavorLetter),
                 "The PoC job allowlist excludes tools, new gathering and cross-town delivery");
+        var deliveryTown=new GameState(9013);
+        deliveryTown.ResidentJobs.Enable(0x301112223344,0);
+        var sender=deliveryTown.Town.Residents[0];
+        for(int i=1;i<Town.SavedVillagerCount;i++)
+        {
+            var npc=deliveryTown.Town.Residents[i];
+            npc.HomeX=i is 1 or 2?sender.HomeX+Town.ScreenTileSize:sender.HomeX; npc.HomeZ=sender.HomeZ;
+            npc.Space=0; npc.PosZ=12; npc.PosX=i==2?38:14;
+        }
+        sender.Space=0;sender.PosX=14;sender.PosZ=12;
+        var targets=new int[Town.SavedVillagerCount];
+        check(OnlineJobPolicy.QuietTargets(deliveryTown,0,-1,-1,targets)==1&&targets[0]==2,
+            "Hosted jobs prefer the eligible resident in the quieter acre");
+        deliveryTown.SetHostedNpcVisitors([],deliveryTown.Town.Jobs.Npc(2),0);
+        check(OnlineJobPolicy.QuietTargets(deliveryTown,0,-1,-1,targets)==1&&targets[0]==1,
+            "Hosted jobs never select an outbound resident as a new recipient");
         var onlineHome=new GameState(9006);onlineHome.ResidentJobs.Enable(0x11223344556677,DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         var offlineCopy=SplitSaveCodec.Decode(SplitSaveCodec.Encode(onlineHome));offlineCopy.ResidentJobs.Enable(offlineCopy.Town.Jobs.TownId,DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         onlineHome.ResidentJobs.EnableOnlineAdapter(DateTimeOffset.UtcNow.ToUnixTimeSeconds());

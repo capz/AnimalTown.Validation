@@ -1,4 +1,5 @@
 using System.Net.WebSockets;
+using System.Text.Json;
 using AnimalTown;
 using AnimalTown.Online;
 
@@ -13,7 +14,9 @@ static partial class HostedVisitChecks
         check(current.State.ChatCount==0,"A new membership cannot read chat sent before it joined, even with a forged replay cursor");
     }
     internal sealed record RestartProof(OnlineCommand Receipt,byte Winner,int Wallet,int[] Pockets,long SellerSavings);
-    public static async Task<RestartProof> Run(ClientWebSocket owner,ClientWebSocket first,ClientWebSocket second,uint epoch,Action<bool,string> check)
+    public static async Task<RestartProof> Run(ClientWebSocket owner,ClientWebSocket first,ClientWebSocket second,uint epoch,string firstGuestName,
+        Action<bool,string> check, Func<string,bool,Task<JsonElement>> placements,
+        Func<string,object?,Task<JsonElement>> groundReview)
     {
         using var host=new Client(owner,epoch,0,0);using var guest=new Client(first,epoch,1,1);using var other=new Client(second,epoch,0,2);
         host.StartHeartbeat();guest.StartHeartbeat();other.StartHeartbeat();
@@ -28,7 +31,6 @@ static partial class HostedVisitChecks
         check(forged.Status==409,"Guessed room IDs do not teleport a guest to a shop");
         var entered=await host.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7});
         check(entered.Status==200,"A nearby human enters the authoritative shop room");
-        await host.WaitForRoom(TownShop.Room);
         var message=new OnlineCommand{Kind=OnlineCommandKind.Chat,Text="hello from outdoors"};
         var sent=await guest.Command(message);var resent=await guest.Command(message);
         check(sent.Status==200&&resent.Status==200&&sent.Revision==resent.Revision,"Chat commit-before-reply retry has one event identity");
@@ -43,7 +45,11 @@ static partial class HostedVisitChecks
         check(other.State.Cursor>=hidden.Revision,"Muted events retain a complete reliable replay cursor");
         check(!Enumerable.Range(0,other.State.ChatCount).Any(i=>other.State.ChatAt(i).Text=="muted message evidence"),"Muted chat advances the reliable cursor without revealing the message");
         check((await other.Command(new(){Kind=OnlineCommandKind.Mute,Entity=speaker,A=0})).Status==200,"Unmuting restores ordinary chat delivery");
-        var report=new OnlineCommand{Kind=OnlineCommandKind.Report,Entity=speaker,Revision=sent.Revision};
+        check((await other.Command(new(){Kind=OnlineCommandKind.Report,Entity=speaker,Revision=hidden.Revision})).Status==404,
+            "Unmuting cannot make a previously hidden message available as report evidence");
+        var delivered=host.State.ChatAt(0);
+        check(delivered.Cursor==sent.Revision&&delivered.Sender.Same(speaker),"The console parser attaches the report cursor to the displayed message");
+        var report=new OnlineCommand{Kind=OnlineCommandKind.Report,Entity=delivered.Sender,Revision=delivered.Cursor};
         check((await host.Command(report)).Status==200&&(await host.Command(report)).Status==200,"A report uses delivered evidence and retries the same durable operation");
         check((await host.Command(new(){Kind=OnlineCommandKind.Report,Entity=speaker,Revision=0})).Status==404,"Guessed chat evidence cannot create a report");
         var resident=guest.State.World!.Town.Jobs.Npc(0);
@@ -78,34 +84,85 @@ static partial class HostedVisitChecks
         await HostedClockChecks.Deliver(mail.Id,jobId,check);
         await guest.Snapshot();
         await guest.WalkToPoint(13.5f,24.7f);
-        var world=guest.State.World!;int placeX=-1,placeZ=-1;
-        for(int z=(int)(guest.Position.Z/65536f)-3;z<=(int)(guest.Position.Z/65536f)+3&&placeX<0;z++)
-            for(int x=(int)(guest.Position.X/65536f)-3;x<=(int)(guest.Position.X/65536f)+3;x++)
-            {
-                BuildingWorld.Footprint(new Placement{Item=10},out int width,out int height);
-                bool occupied=new[]{guest,other,host}.Any(actor=>actor.Position.Room==0&&actor.Position.X/65536f>x-BuildingWorld.Radius&&actor.Position.X/65536f<x+width+BuildingWorld.Radius&&actor.Position.Z/65536f>z-BuildingWorld.Radius&&actor.Position.Z/65536f<z+height+BuildingWorld.Radius);
-                float dx=x+.5f-guest.Position.X/65536f,dz=z+.5f-guest.Position.Z/65536f;
-                if(!occupied&&dx*dx+dz*dz<=6.25f&&world.CanPlace(10,x,z,0,0,0)){placeX=x;placeZ=z;break;}
-            }
+        var (placeX,placeZ)=ChairSpot(guest,guest,other,host);
         check(placeX>=0,"The fixture has a reachable legal furnishing footprint: "+guest.Position.X/65536f+","+guest.Position.Z/65536f);
         var placed=await guest.Command(new(){Kind=OnlineCommandKind.Place,Revision=guest.State.InventoryRevision,A=0,B=3,C=placeX,D=placeZ,E=0,F=0});
         check(placed.Status==200,"A guest placement reserves the selected home inventory item: "+placed.Status+" "+placed.Error);
         var placementData=new OnlinePacketReader(placed.Extra,0,placed.Extra.Length);var placement=placementData.Id();int version=placementData.Int();
+        var rotate=new OnlineCommand{Kind=OnlineCommandKind.MovePlacement,Entity=placement,A=version,C=placeX,D=placeZ,E=1,F=0};
+        var rotated=await guest.Command(rotate);
+        check(rotated.Status==200&&(await guest.Command(rotate)).Extra.SequenceEqual(rotated.Extra),"Pending placement move commits once across a receipt retry");
+        var movedData=new OnlinePacketReader(rotated.Extra,0,rotated.Extra.Length);movedData.Id();version=movedData.Int();
         var review=await host.Command(new(){Kind=OnlineCommandKind.ReviewBegin});check(review.Status==200,"The owner begins durable review through the authenticated gameplay channel");
         var lease=new OnlinePacketReader(review.Extra,0,review.Extra.Length).Id();
         while(host.State.NeedsSnapshot)await host.Receive();
-        var moved=await guest.Command(new(){Kind=OnlineCommandKind.MovePlacement,Entity=placement,A=version,C=placeX,D=placeZ,E=1,F=0});
-        check(moved.Status==409,"A forged guest edit is rejected during owner review");
         var leaseBytes=new byte[16];new OnlinePacketWriter(leaseBytes).Id(lease);string leaseText=new Guid(leaseBytes).ToString();
+        var ordinary=await placements(leaseText,false);
+        check(!ordinary.GetProperty("entries")[0].TryGetProperty("before",out _),"The ordinary placement page preserves the original response shape");
+        var preview=await placements(leaseText,true);var pending=preview.GetProperty("entries")[0];var previous=pending.GetProperty("before")[0];
+        check(preview.GetProperty("entries").GetArrayLength()==1&&preview.GetProperty("next").ValueKind==JsonValueKind.Null&&
+            pending.GetProperty("version").GetInt32()==version&&pending.GetProperty("rotation").GetInt32()==1&&
+            previous.GetProperty("previousMove").GetBoolean()&&previous.GetProperty("item").GetInt32()==10&&
+            previous.GetProperty("rotation").GetInt32()==0&&previous.GetProperty("x").GetInt32()==placeX&&
+            previous.GetProperty("z").GetInt32()==placeZ&&previous.GetProperty("room").GetInt32()==0,
+            "The leased one-row placement preview gives the actual former geometry after a durable move and retry");
+        var moved=await guest.Command(new(){Kind=OnlineCommandKind.MovePlacement,Entity=placement,A=version,C=placeX,D=placeZ,E=2,F=0});
+        check(moved.Status==409,"A forged guest edit is rejected during owner review");
         var decision=new OnlineCommand{Kind=OnlineCommandKind.ReviewDecision,Entity=placement,Revision=version,A=0,Text=leaseText};
         var kept=await host.Command(decision);var repeated=await host.Command(decision);
         check(kept.Status==200&&repeated.Status==200,"Keep commits once and retries return the same durable decision");
         check((await host.Command(new(){Kind=OnlineCommandKind.ReviewEnd,Entity=lease})).Status==200,"Ending owner review resumes the active visit");
         var purchase=await Commerce(host,guest,other,check);
+        await OwnerPlacement(host,guest,other,placements,check);
         await JobFamilies(host,guest,other,check);
+        await Tools(host,guest,firstGuestName,groundReview,check);
+        check((await guest.Command(new(){Kind=OnlineCommandKind.Mute,Entity=guest.State.Humans[2].Id,A=1})).Status==200,
+            "A muted player is stored for the guest's next connection.");
         await purchase.Winner.Snapshot();await host.Snapshot();
         return new(purchase.Receipt,(byte)(ReferenceEquals(purchase.Winner,guest)?1:2),purchase.Winner.State.Wallet,(int[])purchase.Winner.State.Pockets.Clone(),host.State.Savings);
     }
+
+    static (int X,int Z) ChairSpot(Client placing,params Client[] humans)
+    {
+        float currentX=placing.Position.X/65536f,currentZ=placing.Position.Z/65536f;
+        BuildingWorld.Footprint(new Placement{Item=10},out int width,out int depth);
+        for(int z=(int)currentZ-3;z<=(int)currentZ+3;z++)
+            for(int x=(int)currentX-3;x<=(int)currentX+3;x++)
+            {
+                float dx=x+.5f-currentX,dz=z+.5f-currentZ;
+                if(dx*dx+dz*dz>6.25f||!placing.State.World!.CanPlace(10,x,z,0,0,0))continue;
+                bool occupied=humans.Any(actor=>actor.Position.Room==0&&
+                    actor.Position.X/65536f>x-BuildingWorld.Radius&&actor.Position.X/65536f<x+width+BuildingWorld.Radius&&
+                    actor.Position.Z/65536f>z-BuildingWorld.Radius&&actor.Position.Z/65536f<z+depth+BuildingWorld.Radius);
+                if(!occupied)return (x,z);
+            }
+        return (-1,-1);
+    }
+
+    static async Task OwnerPlacement(Client host,Client guest,Client other,Func<string,bool,Task<JsonElement>> placements,Action<bool,string> check)
+    {
+        check((await host.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"The owner exits the shared shop before placing furniture");
+        await host.Snapshot();
+        await host.WalkToPoint(17.5f,25.5f);
+        var (x,z)=ChairSpot(host,host,guest,other);
+        check(x>=0,"The host can reach an unoccupied furniture spot in their own garden");
+        var placed=await host.Command(new(){Kind=OnlineCommandKind.Place,Revision=host.State.InventoryRevision,B=3,C=x,D=z});
+        check(placed.Status==200,"The fenced owner can place their own reserved chair: "+placed.Error);
+        var data=new OnlinePacketReader(placed.Extra,0,placed.Extra.Length);var placement=data.Id();int version=data.Int();
+        check((await guest.Command(new(){Kind=OnlineCommandKind.MovePlacement,Entity=placement,A=version,C=x,D=z,E=1})).Status==404,
+            "A guest cannot move a placement made by the local seat");
+        var review=await host.Command(new(){Kind=OnlineCommandKind.ReviewBegin});
+        check(review.Status==200,"The owner's placement appears in the same authenticated review");
+        var lease=new OnlinePacketReader(review.Extra,0,review.Extra.Length).Id();string leaseText=OnlineIdentifiers.Format(lease);
+        while(host.State.NeedsSnapshot)await host.Receive();
+        var page=await placements(leaseText,true);var row=page.GetProperty("entries")[0];
+        check(row.GetProperty("id").GetString()==OnlineIdentifiers.Format(placement)&&!row.TryGetProperty("before",out _),
+            "A new local placement gets a review row with no fabricated old location");
+        check((await host.Command(new(){Kind=OnlineCommandKind.ReviewDecision,Entity=placement,Revision=version,A=0,Text=leaseText})).Status==200,
+            "The owner can keep their authenticated placement through review");
+        check((await host.Command(new(){Kind=OnlineCommandKind.ReviewEnd,Entity=lease})).Status==200,"The owner closes placement review after keeping the item");
+    }
+
     public static async Task AfterRestart(ClientWebSocket owner,ClientWebSocket first,ClientWebSocket second,uint epoch,RestartProof proof,Action<bool,string> check)
     {
         using var host=new Client(owner,epoch,0,0);using var guest=new Client(first,epoch,0,1);using var other=new Client(second,epoch,0,2);
@@ -124,9 +181,6 @@ static partial class HostedVisitChecks
     {
         public readonly OnlineVisitState State=new();readonly byte[] result=new byte[512];long sentAt;
         public OnlineActorPosition Position;
-        // Optional fixture observation of frames already read by this peer.
-        // It creates no receiver, participant or authority over another actor.
-        internal Action<OnlineActorPosition>? ObservedPosition;
         readonly SemaphoreSlim sending=new(1);readonly CancellationTokenSource heartbeatStop=new();Task? heartbeat;
         public void StartHeartbeat()=>heartbeat=Beat();
         async Task Beat()
@@ -178,22 +232,10 @@ static partial class HostedVisitChecks
                 if(message.MessageType!=WebSocketMessageType.Binary||message.Count==0)throw new Exception("Online fixture connection closed");
                 at+=message.Count;if(!message.EndOfMessage)continue;
                 if(OnlineWire.ReadFrame(bytes,0,at,out var header,out int consumed)!=OnlineFrameRead.Complete||consumed!=at)throw new Exception("Invalid hosted frame");
-                if(header.Type==OnlineFrameType.ActorPosition&&OnlineWire.TryReadPosition(bytes,0,at,out _,out var pose))
-                {if(pose.Slot==localSlot)Position=pose;ObservedPosition?.Invoke(pose);}
+                if(header.Type==OnlineFrameType.ActorPosition&&OnlineWire.TryReadPosition(bytes,0,at,out _,out var pose)&&pose.Slot==localSlot)Position=pose;
                 if(header.Type is OnlineFrameType.ReliableEvent or OnlineFrameType.SnapshotPage or OnlineFrameType.BulkPage)
                     if(!State.Apply(header,bytes,12,header.PayloadLength))throw new Exception("Hosted projection parser rejected a server frame");
                 return;
-            }
-        }
-        // Reliable portal acceptance precedes the following actor-position
-        // frame. Navigation must use the committed room actually received.
-        public async Task WaitForRoom(int expected)
-        {
-            long deadline=Environment.TickCount64+8000;
-            while(Position.Room!=expected)
-            {
-                if(Environment.TickCount64>=deadline)throw new Exception("The accepted portal did not publish its committed room pose");
-                await Receive();
             }
         }
         public async Task WalkToResident(int npc)
@@ -211,17 +253,15 @@ static partial class HostedVisitChecks
             }
             throw new Exception("Authenticated movement could not reach the fixture resident");
         }
-        public async Task WalkToPoint(float targetX,float targetZ,float arrivalRadius=.4f)
+        public async Task WalkToPoint(float targetX,float targetZ)
         {
-            if(!float.IsFinite(arrivalRadius)||arrivalRadius<=0||arrivalRadius>.4f)throw new ArgumentOutOfRangeException(nameof(arrivalRadius));
-            float arrivalSquared=arrivalRadius==.4f?.16f:arrivalRadius*arrivalRadius;
             var world=State.World!;long deadline=Environment.TickCount64+30000;
             while(Environment.TickCount64<deadline)
             {
                 float x=Position.X/65536f,z=Position.Z/65536f;
                 float dx=targetX-x,dz=targetZ-z;
-                if(dx*dx+dz*dz<arrivalSquared){await Move(default);return;}
-                var step=NextStep(world,x,z,targetX,targetZ,Position.Room);dx=step.X-x;dz=step.Z-z;
+                if(dx*dx+dz*dz<.16f){await Move(default);return;}
+                var step=NextStep(world,x,z,targetX,targetZ);dx=step.X-x;dz=step.Z-z;
                 float scale=MathF.Max(.0001f,MathF.Sqrt(dx*dx+dz*dz));
                 await Move(new((sbyte)Math.Clamp((int)(dx/scale*127),-127,127),(sbyte)Math.Clamp((int)(dz/scale*127),-127,127),true));
             }
@@ -247,9 +287,9 @@ static partial class HostedVisitChecks
             }
             throw new Exception("Authoritative movement acknowledgment did not arrive");
         }
-        static (float X,float Z) NextStep(AnimalTown.GameState world,float x,float z,float targetX,float targetZ,int room=0)
+        static (float X,float Z) NextStep(AnimalTown.GameState world,float x,float z,float targetX,float targetZ)
         {
-            if(AnimalTown.BuildingWorld.Segment(world,room,x,z,targetX,targetZ))return(targetX,targetZ);
+            if(AnimalTown.BuildingWorld.Segment(world,0,x,z,targetX,targetZ))return(targetX,targetZ);
             int width=AnimalTown.Town.Width,cells=AnimalTown.Town.Cells;
             int start=(int)z*width+(int)x,goal=(int)targetZ*width+(int)targetX;
             var previous=new int[cells];Array.Fill(previous,-1);var queue=new int[cells];int read=0,write=1;queue[0]=start;previous[start]=start;
@@ -261,7 +301,7 @@ static partial class HostedVisitChecks
                 {
                     int next=cell+delta;
                     if(next<0||next>=cells||previous[next]>=0||Math.Abs(next%width-cell%width)+Math.Abs(next/width-cell/width)!=1)continue;
-                    if(!AnimalTown.BuildingWorld.Segment(world,room,cell%width+.5f,cell/width+.5f,next%width+.5f,next/width+.5f))continue;
+                    if(!AnimalTown.BuildingWorld.Segment(world,0,cell%width+.5f,cell/width+.5f,next%width+.5f,next/width+.5f))continue;
                     previous[next]=cell;queue[write++]=next;
                 }
             }

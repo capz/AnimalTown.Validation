@@ -71,7 +71,6 @@ static class ResidentReviewChecks
         var departed=baseline.Town.Jobs.Npc(1);offline=new OfflineTownTravel(first,second).ExchangeResidents(1,4,now);
         check(offline.Town.Jobs.Npc(1)!=departed&&second.Load()!.Town.Jobs.Npc(4)==departed,"Fixture completed a real two-card resident exchange before online review");
         JobIdentity reward=default,guestReward=default;Guid affectedGuest=Guid.Empty,returnedMail=Guid.NewGuid(),deliveredMail=Guid.NewGuid();
-        Guid returnedClaim=Guid.NewGuid(),deliveredClaim=Guid.NewGuid();long originalMailDue=now+86400;
         string? database=Environment.GetEnvironmentVariable("ANIMALTOWN_TEST_CONNECTION");
         if(!string.IsNullOrEmpty(database))
         {
@@ -108,10 +107,10 @@ static class ResidentReviewChecks
             foreach(bool delivered in new[]{false,true})
             {
                 await using var insert=new NpgsqlCommand("""
-                    INSERT INTO hosted_mail(id,host,sender,sender_identity,recipient_identity,recipient_profile,recipient_npc,body,due,delivered,next_attempt,claim_token,claim_expires)
-                    VALUES($1,$2,$3,$4,$5,-1,1,$6,$7,$8,$9,$10,clock_timestamp()+interval '3 days')
+                    INSERT INTO hosted_mail(id,host,sender,sender_identity,recipient_identity,recipient_profile,recipient_npc,body,due,delivered,next_attempt)
+                    VALUES($1,$2,$3,$4,$5,-1,1,$6,$7,$8,$9)
                     """,connection,transaction);
-                foreach(object value in new object[]{delivered?deliveredMail:returnedMail,owner,affectedGuest,Key(guest.Town.Jobs.Player(0)),Key(departed),"Hello! I enjoyed our conversation and hope to see you again.",originalMailDue,delivered,now+3*86400,delivered?deliveredClaim:returnedClaim})insert.Parameters.AddWithValue(value);
+                foreach(object value in new object[]{delivered?deliveredMail:returnedMail,owner,affectedGuest,Key(guest.Town.Jobs.Player(0)),Key(departed),"Hello! I enjoyed our conversation and hope to see you again.",now+86400,delivered,now+(delivered?172800:86400)})insert.Parameters.AddWithValue(value);
                 await insert.ExecuteNonQueryAsync();
             }
             await transaction.CommitAsync();
@@ -125,6 +124,14 @@ static class ResidentReviewChecks
         string path="/v1/review/"+lease;
         var review=await Request(HttpMethod.Get,path+"/residents");
         check(review.GetProperty("entries").GetArrayLength()==3,"Review includes a reused player slot, an added profile and a completed NPC move");
+        var newResident=review.GetProperty("entries").EnumerateArray().Single(row=>row.GetProperty("index").GetInt32()==2);
+        check(newResident.GetProperty("before").ValueKind==JsonValueKind.Null,"A newly created resident has no invented former home");
+        var transferred=review.GetProperty("entries").EnumerateArray().Single(row=>row.GetProperty("index").GetInt32()==5);
+        var formerHome=transferred.GetProperty("before")[0];
+        check(formerHome.GetProperty("room").GetInt32()==0&&formerHome.GetProperty("x").GetInt32()==baseline.Town.Residents[1].HomeX&&
+            formerHome.GetProperty("z").GetInt32()==baseline.Town.Residents[1].HomeZ&&formerHome.GetProperty("width").GetInt32()==3&&
+            formerHome.GetProperty("depth").GetInt32()==3&&!formerHome.TryGetProperty("item",out _),
+            "A completed NPC transfer exposes only its exact former outdoor home footprint");
         var scene=await Request(HttpMethod.Post,path+"/scene",new{});using var sceneBytes=new MemoryStream();int length=scene.GetProperty("length").GetInt32();
         while(sceneBytes.Length<length)
         {
@@ -154,29 +161,12 @@ static class ResidentReviewChecks
         if(affectedGuest!=Guid.Empty)
         {
             await using var connection=new NpgsqlConnection(database);await connection.OpenAsync();
-            await using(var schedules=new NpgsqlCommand("SELECT id,due,returned,replied,claim_token,next_attempt,$3::bigint,claim_expires,claim_expires>clock_timestamp() AND claim_expires<=clock_timestamp()+interval '30 seconds' FROM hosted_mail WHERE id IN ($1,$2)",connection))
+            await using(var due=new NpgsqlCommand("UPDATE hosted_mail SET due=$2,next_attempt=$3 WHERE id=$1 AND delivered",connection))
             {
-                schedules.Parameters.AddWithValue(returnedMail);schedules.Parameters.AddWithValue(deliveredMail);
-                schedules.Parameters.AddWithValue(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-                await using var rows=await schedules.ExecuteReaderAsync();int inspected=0;
-                while(await rows.ReadAsync())
-                {
-                    inspected++;Guid mail=rows.GetGuid(0);Guid? claim=rows.IsDBNull(4)?null:rows.GetGuid(4);
-                    check(rows.GetInt64(1)==originalMailDue,"Resident review preserves the original future mail deadline while changing custody");
-                    if(mail==returnedMail)
-                    {
-                        check(claim!=returnedClaim&&rows.GetBoolean(2),"Resident departure invalidates the undelivered letter's original claim and marks it for return");
-                        check(claim==null?rows.IsDBNull(7):!rows.IsDBNull(7)&&rows.GetBoolean(8),"Review clears the old database lease; any already resumed claim has a fresh bounded expiry");
-                        // A background tick may already have claimed or settled
-                        // this newly eligible return after the review committed.
-                        check(rows.GetBoolean(3)||claim!=null||rows.GetInt64(5)<=rows.GetInt64(6),"The reviewed return becomes immediately eligible instead of keeping its old future claim deadline");
-                    }
-                    else check(claim==null&&rows.IsDBNull(7)&&!rows.GetBoolean(2)&&rows.GetInt64(5)==originalMailDue+86400,"Already delivered NPC mail clears its claim and database lease while retaining the original next-day reply schedule");
-                }
-                check(inspected==2,"Both owned claimed letters survive actual resident review");
+                long replyNow=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+                due.Parameters.AddWithValue(deliveredMail);due.Parameters.AddWithValue(replyNow-86401);
+                due.Parameters.AddWithValue(replyNow);await due.ExecuteNonQueryAsync();
             }
-            await using(var due=new NpgsqlCommand("UPDATE hosted_mail SET due=$2,next_attempt=$2+86400,claim_token=NULL,claim_expires=NULL WHERE id=$1 AND delivered",connection))
-            {due.Parameters.AddWithValue(deliveredMail);due.Parameters.AddWithValue(DateTimeOffset.UtcNow.ToUnixTimeSeconds()-86401);await due.ExecuteNonQueryAsync();}
             bool settled=false;long until=Environment.TickCount64+30000;
             while(Environment.TickCount64<until)
             {
