@@ -90,12 +90,14 @@ def capture_people(c,clock,press,status,wait,shot):
         presented();shot('people-'+name);captures.append('online-play-people-'+name+'.png')
     state('initial',False,(0,0,0));cursor=observed()['selected_cursor']
     press('START');press('D_DOWN');press('D_DOWN');press('A');capture('people')
-    press('A');capture('self-view-only');press('B')
+    # Current People keeps the self row selected and shows view-only feedback.
+    press('A');capture('self-view-only')
     press('D_DOWN');press('A');capture('person')
     press('A');state('mute',True,(1,0,0));capture('muted')
     press('D_DOWN');press('A');capture('messages')
     press('A');capture('confirm-cancel-default')
-    # A on the initial Cancel row must not send a report. Return to the same
+    # Cancel is row 1 and initially selected; Send is row 0. A on the initial
+    # Cancel row must not send a report. Return to the same
     # copied message, deliberately choose Send, then require its exact receipt.
     press('A');presented();state('cancelled',True,(1,0,0))
     press('A');press('D_DOWN');press('A')
@@ -103,7 +105,7 @@ def capture_people(c,clock,press,status,wait,shot):
     press('D_DOWN');press('A')  # Done -> copied People list.
     press('D_DOWN');press('A')  # Same account identity, now known-muted.
     press('A');state('unmute',False,(1,1,1));capture('unmuted')
-    press('B');press('B')
+    press('B');press('B');press('B')  # Settings -> People -> Online -> world.
     return {'schema':1,'kind':'animaltown-people-visual-capture','qualification_decision':'not-evaluated',
             'physical_hardware':False,'visual_review_required':True,'screenshots':captures,'observations':observations}
 
