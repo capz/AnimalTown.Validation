@@ -23,6 +23,11 @@ if(args.Length>0&&args[0]=="--http-rate-limit"){await RateLimitChecks.Run(args[1
 
 int checks = 0;
 void Check(bool condition, string reason) { checks++; if (!condition) throw new Exception(reason); }
+if(args.Length>0&&args[0]=="--moderation-context-checks")
+{
+    if(args.Length!=1)throw new ArgumentException("Moderation context checks require no extra arguments");
+    ModerationContextChecks.Run(Check);Console.WriteLine($"{checks} current moderation context checks passed.");return;
+}
 if(args.Length>0&&args[0]=="--people-observer-checks")
 {
     if(args.Length!=1)throw new ArgumentException("People observer checks require no extra arguments");
@@ -65,6 +70,7 @@ if(args.Length==1&&args[0]=="--resource-target-checks"){Console.WriteLine($"{che
 GuestTargetChecks.Run(Check);
 if(args.Length==1&&args[0]=="--guest-target-checks"){Console.WriteLine($"{checks} guest target fixture/oracle checks passed.");return;}
 DolphinPeopleCaptureChecks.Run(Check);
+ModerationContextChecks.Run(Check);
 PairingFailureChecks.Run(Check);
 Check(OnlineWebSocketUpgrade.AcceptKey("dGhlIHNhbXBsZSBub25jZQ==") == "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", "RFC 6455 published handshake vector");
 var random = new Mask();

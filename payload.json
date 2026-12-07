@@ -513,7 +513,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/AnimalTown.OnlineChecks.csproj",
-      "sha256": "afa3c05269ec5b818550510de46dbe19a46374d4d18c92852833660e74c5d907"
+      "sha256": "17c9046cd8a9e64cfba84ff8318d560232c3e9a799948546c618eb5d5df6b2b8"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/BackendRestartChecks.cs",
@@ -588,6 +588,10 @@
       "sha256": "85e8ba3ee194d76803371ca930c0e004940a4b843571fa81161bc419f4b44f66"
     },
     {
+      "path": "tests/AnimalTown.OnlineChecks/ModerationContextChecks.cs",
+      "sha256": "9fcd44933733d883594800e451bd81457435c768e1034e019a6dcf370fd5dfb6"
+    },
+    {
       "path": "tests/AnimalTown.OnlineChecks/OnlineReturnStageChecks.cs",
       "sha256": "73010491fe91a868b1715f661677f2ee38fb4a650d55ec90ae4bc0de90ac0f30"
     },
@@ -601,7 +605,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/Program.cs",
-      "sha256": "f8438da1291291a75c2927ff7b810cb34dcdb495dbbeefe7d73183c1d8dcfd5c"
+      "sha256": "73b979306e9a298f044de5b47d156b0e27a2bc3711b627949f3fc7f0b1283f02"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
