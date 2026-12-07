@@ -25,12 +25,14 @@ static class ResidentReviewChecks
     public static async Task Run(string origin,Action<bool,string> check)
     {
         using var api=new HttpClient{BaseAddress=new Uri(origin),Timeout=TimeSpan.FromSeconds(20)};
+        // The aggregate's earlier 480s parent deadline remains authoritative.
+        using var httpDeadline=new CancellationTokenSource(TimeSpan.FromMinutes(8));
         string token="";
         async Task<JsonElement> Request(HttpMethod method,string path,object? body=null,string? credential=null,int expected=200)
         {
             using var request=new HttpRequestMessage(method,path);request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",credential??token);
             if(body!=null)request.Content=JsonContent.Create(body);
-            using var response=await api.SendAsync(request);string content=await response.Content.ReadAsStringAsync();
+            using var response=await FixtureHttp.SendAsync(api,request,httpDeadline.Token);string content=await response.Content.ReadAsStringAsync(httpDeadline.Token);
             check((int)response.StatusCode==expected,$"Resident review {method} {path}: expected {expected}, received {(int)response.StatusCode}: {content}");
             return JsonDocument.Parse(content).RootElement.Clone();
         }
@@ -55,7 +57,7 @@ static class ResidentReviewChecks
             {
                 using var request=new HttpRequestMessage(HttpMethod.Put,$"/v1/towns/{owner}/checkpoint-uploads/{offer.GetProperty("id").GetGuid()}/page?offset={offset}");
                 request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);request.Content=new ByteArrayContent(bytes.AsSpan(offset,Math.Min(16384,bytes.Length-offset)).ToArray());request.Content.Headers.ContentType=new MediaTypeHeaderValue("application/octet-stream");
-                using var response=await api.SendAsync(request);string content=await response.Content.ReadAsStringAsync();
+                using var response=await FixtureHttp.SendAsync(api,request,httpDeadline.Token);string content=await response.Content.ReadAsStringAsync(httpDeadline.Token);
                 check(response.IsSuccessStatusCode,"Resident checkpoint page: "+content);result=JsonDocument.Parse(content).RootElement.Clone();
             }
             return result;
@@ -136,7 +138,7 @@ static class ResidentReviewChecks
         while(sceneBytes.Length<length)
         {
             using var request=new HttpRequestMessage(HttpMethod.Get,path+"/scene?sha256="+scene.GetProperty("sha256").GetString()+"&offset="+sceneBytes.Length+"&count=16384");request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
-            using var response=await api.SendAsync(request);response.EnsureSuccessStatusCode();sceneBytes.Write(await response.Content.ReadAsByteArrayAsync());
+            using var response=await FixtureHttp.SendAsync(api,request,httpDeadline.Token);response.EnsureSuccessStatusCode();sceneBytes.Write(await response.Content.ReadAsByteArrayAsync(httpDeadline.Token));
         }
         byte[] worldBytes=sceneBytes.ToArray();var world=OnlineTownProjection.Read(worldBytes,worldBytes.Length);
         check(Convert.ToHexString(SHA256.HashData(worldBytes))==scene.GetProperty("sha256").GetString()&&world.Profiles[0].Name=="Reed"&&world.Profiles[2].Name=="Lark"&&world.Town.Jobs.Npc(1)==offline.Town.Jobs.Npc(1),"Review scene shows the current uploaded town and completed move, with immutable verified public pages");
@@ -187,7 +189,7 @@ static class ResidentReviewChecks
         while(returned.Length<publication.GetProperty("length").GetInt32())
         {
             using var request=new HttpRequestMessage(HttpMethod.Get,$"/v1/online/reservations/{reservation}/checkpoint?offset={returned.Length}&count=16384");request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
-            using var response=await api.SendAsync(request);response.EnsureSuccessStatusCode();returned.Write(await response.Content.ReadAsByteArrayAsync());
+            using var response=await FixtureHttp.SendAsync(api,request,httpDeadline.Token);response.EnsureSuccessStatusCode();returned.Write(await response.Content.ReadAsByteArrayAsync(httpDeadline.Token));
         }
         using var reader=new BinaryReader(new MemoryStream(returned.ToArray()));byte[] commit=reader.ReadBytes(reader.ReadInt32());var records=new byte[7][];for(int i=0;i<7;i++)records[i]=reader.ReadBytes(reader.ReadInt32());
         var saved=SplitSaveCodec.DecodeCommitted(commit,records);
