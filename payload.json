@@ -1129,7 +1129,7 @@
     },
     {
       "path": "tests/validation-selection.ps1",
-      "sha256": "0d00810cccea539903dc06f788f78c8a33d999ee3d88b7705a735ae9aa8fb7f3"
+      "sha256": "29f911b2f4284420d58ec05e862b4d9ac6bb3f7d9277093bea72c60f2cc43565"
     },
     {
       "path": "tests/versioning.ps1",
