@@ -153,6 +153,10 @@ class PeopleExportChecks(unittest.TestCase):
         self.assertEqual(context['expected']['harness'], self.h)
         self.assertEqual(context['build']['iso_sha256'], P.sha(self.iso))
         self.assertEqual(context['automation'], {'run_id': 123, 'run_attempt': 2, 'workflow_sha': None})
+        seal = (pair / 'context.sha256').read_bytes()
+        self.assertEqual(len(seal), 65)
+        self.assertEqual(seal, (P.sha(path) + '\n').encode('ascii'))
+        self.assertNotIn(b'\r', seal)
         self.assertFalse((pair / 'target').exists())
         self.assertEqual(dict(line.split('=', 1) for line in self.output.read_text().splitlines()), {
             'context': path.relative_to(source).as_posix(), 'public': (pair / 'public').relative_to(source).as_posix(),
@@ -277,7 +281,7 @@ class PeopleExportChecks(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(P.CaptureError):P.path_under(self.source, value)
         path = self.prepare()
         value = P.read_json(path);value['automation']['run_attempt'] = True
-        path.write_bytes(P.encoded(value));(path.parent / 'context.sha256').write_text(P.sha(path)+'\n')
+        path.write_bytes(P.encoded(value));(path.parent / 'context.sha256').write_bytes((P.sha(path)+'\n').encode('ascii'))
         with self.assertRaises(P.CaptureError):P.export(path, 'failure')
         enclosing_head = subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'])
         with patch.object(subprocess, 'run', side_effect=subprocess.CalledProcessError(1, ['git', 'init'])):

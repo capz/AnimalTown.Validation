@@ -289,7 +289,7 @@ def prepare(source, expected_source, expected_main, expected_harness, builder, r
                'build': identity, 'inputs': inputs, 'target': 'target', 'public': 'public'}
     path = pair / 'context.json'
     path.write_bytes(encoded(context))
-    (pair / 'context.sha256').write_text(sha(path) + '\n', encoding='ascii')
+    (pair / 'context.sha256').write_bytes((sha(path) + '\n').encode('ascii'))
     if github_output:
         output = Path(github_output).absolute()
         require(not output.is_symlink() and all(not parent.is_symlink() for parent in output.parents),
