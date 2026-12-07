@@ -824,6 +824,10 @@
       "sha256": "afeae1506c8211db29e667e2c323d827c5b348d94aa070ecf5493ad5c9f54485"
     },
     {
+      "path": "tests/DolphinTarget.ps1",
+      "sha256": "0110b74e0657e7fb64f3a437f1ef060c89c5a408e9ab4e41803ad6f9e1ceb915"
+    },
+    {
       "path": "tests/fixtures/audio_test_eh.inc",
       "sha256": "8241fda7dc5e7cf71f75c29036a3dd44b1491d9bed581f6209b8f06301db9a1e"
     },
@@ -1040,8 +1044,20 @@
       "sha256": "cfe8f36830e2a0af8eb78a9108c49c8aacae5a6308eaf369a61be85e06496ddb"
     },
     {
+      "path": "tests/people-capture-bridge.ps1",
+      "sha256": "511bc45e4489fb2c7d051f35e206994c904e4e84493a7f3c804978cc9044103a"
+    },
+    {
+      "path": "tests/people-capture-export.py",
+      "sha256": "ca929ea56d47c2b1f1dc579e0d08541ed75ad5e5a73e3e3aa2f6b32b582415d0"
+    },
+    {
       "path": "tests/people-capture.py",
       "sha256": "e87522ac8b3a0e8996aaa73f82971f91024d981ca4e1ff79229f2e79a2e66f60"
+    },
+    {
+      "path": "tests/PeopleCaptureTarget.ps1",
+      "sha256": "56c949da73ae5425e35cef636c08bf69cd1198ed163d5bb386b30f6e499c52fd"
     },
     {
       "path": "tests/profile-capture-size.py",
@@ -1113,7 +1129,7 @@
     },
     {
       "path": "tests/server-integration.ps1",
-      "sha256": "ab4bee16d68ce6734f42d6ec5149e5baeb2cf1e92104f2ed4dc582f37809ea77"
+      "sha256": "288759e8fed0a996f8215d153df13b8902047c0ec62bb902261ff5869d2a3223"
     },
     {
       "path": "tests/SparseSnowReturnFixture.cs",
@@ -1178,6 +1194,10 @@
     {
       "path": "tools/path-study.py",
       "sha256": "d4c1d05bdb099bbd8d8fa07916bc2e262f8e73465743992a03a5d98e71a7513a"
+    },
+    {
+      "path": "tools/people_capture.py",
+      "sha256": "298356e5c6fbe0a92fadb1d01824bcd6e476838bd6d32807ce53404af9843d81"
     },
     {
       "path": "tools/profile_wire.py",
