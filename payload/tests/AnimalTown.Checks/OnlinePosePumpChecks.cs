@@ -2,8 +2,6 @@ using AnimalTown.Online;
 
 internal static class OnlinePosePumpChecks
 {
-    sealed class Sink : IOnlineMessageSink
-    {public bool Accept=true;public bool Apply(OnlineFrameHeader header,byte[] bytes,int offset,int count)=>Accept;}
     sealed class Stream : IOnlinePoseStream
     {
         readonly byte[] rx = new byte[128];
@@ -44,7 +42,7 @@ internal static class OnlinePosePumpChecks
         var stream = new Stream();
         byte[] ticket = new byte[OnlineWire.GameplayTicketSize];
         ticket[0] = 83;
-        var sink=new Sink();var pump = new OnlinePosePump(stream, ticket, 0,sink);
+        var pump = new OnlinePosePump(stream, ticket, 0);
         pump.Pump(0);
         check(stream.Written == 16 && stream.Reads <= 4 && stream.Writes <= 4,
             "Live protocol pump limits nonblocking I/O calls per update");
@@ -57,11 +55,6 @@ internal static class OnlinePosePumpChecks
         stream.Feed(frame, OnlineWire.HeaderSize);
         pump.Pump(1);
         check(pump.Epoch == 18 && pump.LocalSlot == 2, "Live protocol joins the assigned epoch and seat");
-        check(pump.PongHeader0==0x501&&pump.PongHeader1==18&&pump.PongHeader2==2&&!pump.RosterObserved,
-            "accepted Pong retains actual sanitized header words before receive-buffer clearing");
-        OnlineWire.TryWriteHeader(frame,0,frame.Length,new OnlineFrameHeader(OnlineFrameType.ReliableEvent,1,18,1));frame[OnlineWire.HeaderSize]=3;
-        stream.Feed(frame,OnlineWire.HeaderSize+1);for(int i=0;i<2;i++)pump.Pump(2);
-        check(pump.RosterObserved,"current connection roster stamp follows successful owner-parser acceptance");
 
         var position = new OnlineActorPosition(1, 0, 12 * OnlineWire.PositionScale, 0, 0, 0);
         OnlineWire.TryWritePosition(frame, 0, frame.Length, 18, 1, position);
@@ -86,10 +79,5 @@ internal static class OnlinePosePumpChecks
         stream.Feed(frame, OnlineWire.HeaderSize);
         pump.Pump(301);
         check(pump.Closed, "A frame from a different epoch closes the live protocol");
-        pump.Dispose();check(!pump.RosterObserved,"disposed connections cannot lend stale roster validation to a new generation");
-        var rejectedStream=new Stream();var rejected=new OnlinePosePump(rejectedStream,ticket,0,new Sink{Accept=false});
-        OnlineWire.TryWriteHeader(frame,0,frame.Length,new OnlineFrameHeader(OnlineFrameType.Pong,0,22,0));rejectedStream.Feed(frame,OnlineWire.HeaderSize);rejected.Pump(0);
-        OnlineWire.TryWriteHeader(frame,0,frame.Length,new OnlineFrameHeader(OnlineFrameType.ReliableEvent,1,22,1));frame[OnlineWire.HeaderSize]=3;rejectedStream.Feed(frame,OnlineWire.HeaderSize+1);
-        for(int i=0;i<2;i++)rejected.Pump(1);check(rejected.Closed&&!rejected.RosterObserved,"rejected roster bytes never become observed roster evidence");
     }
 }

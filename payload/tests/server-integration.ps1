@@ -1,13 +1,5 @@
-param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly,[string]$DolphinIso='',[switch]$DolphinPrepareOnly,[switch]$DolphinResources,[ValidateSet('development','full')][string]$ResourceProfile='development',[string]$ResourceOutputRoot='',[ValidateSet('owner','guest-return','guest-rooms','guest-reconnect')][string]$DolphinOnlineScenario='owner',[ValidateSet('A','B')][string]$DolphinGuestCardSlot='A',[string]$DolphinGuestOutputRoot='',[switch]$DolphinPeopleCapture)
+param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly)
 $ErrorActionPreference='Stop'
-if($DolphinIso -and (!$PublicTunnel -or !$env:GITHUB_ACTIONS)){throw 'Public Dolphin qualification requires the independent GitHub runner and -PublicTunnel'}
-if($DolphinPrepareOnly -and ($PublicTunnel -or $DolphinIso)){throw 'Prepare-only validation uses loopback without a public tunnel or console'}
-if($DolphinResources -and (!$DolphinIso -or !$PublicTunnel -or !$env:GITHUB_ACTIONS)){throw 'Matched resource collection requires the actual ISO and independent public runner'}
-if($DolphinOnlineScenario -ne 'owner' -and (!$DolphinIso -or $DolphinResources -or $DolphinPrepareOnly)){throw 'Console guest scenarios require their dedicated public ISO target'}
-if($DolphinOnlineScenario -eq 'owner' -and $DolphinGuestCardSlot -ne 'A'){throw 'Owner qualification retains its existing Slot A fixture'}
-if($DolphinGuestOutputRoot -and $DolphinOnlineScenario -eq 'owner'){throw 'An explicit guest output requires a guest target mode'}
-if($ResourceOutputRoot -and !$DolphinResources){throw 'An explicit resource output requires matched resource collection'}
-if($DolphinPeopleCapture -and (!$DolphinIso -or $DolphinOnlineScenario -ne 'owner' -or $DolphinResources -or $DolphinPrepareOnly)){throw 'People captures require the dedicated actual owner ISO target'}
 & (Join-Path $PSScriptRoot 'AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1')
 Set-Location (Split-Path $PSScriptRoot -Parent)
 dotnet run --project tests/AnimalTown.ServerChecks -c Release -- transport
@@ -17,10 +9,8 @@ $container='animaltown-integration-'+[Guid]::NewGuid().ToString('N').Substring(0
 $api='http://127.0.0.1:5189'
 $process=$null
 $tunnelContainer=''
-$publicTunnelOwner=[Guid]::NewGuid().ToString('N')
 $oldTestConnection=$env:ANIMALTOWN_TEST_CONNECTION
 $ownsDatabase=!$DatabaseConnection
-$primaryFailure=$null
 function Request([string]$Method,[string]$Path,$Body,$Token) {
     $headers=@{}; if($Token){$headers.Authorization="Bearer $Token"}
     $parameters=@{Method=$Method;Uri="$api$Path";Headers=$headers;SkipHttpErrorCheck=$true}
@@ -33,28 +23,6 @@ function UploadSave([string]$Path,[byte[]]$Bytes,[string]$Token,[string]$Method=
     return @{Status=[int]$response.StatusCode;Body=if($response.Content){$response.Content|ConvertFrom-Json}else{$null}}
 }
 function Assert($Condition,[string]$Message){if(!$Condition){throw $Message}}
-function Stop-PublicTestTunnel([string]$Name,[string]$Owner){
-    $PSNativeCommandUseErrorActionPreference=$false
-    if($Name -cnotmatch '^animaltown-public-[a-f0-9]{32}$' -or $Owner -cnotmatch '^[a-f0-9]{32}$'){throw 'Invalid public test tunnel ownership'}
-    $label=(& docker inspect --format '{{index .Config.Labels "org.animaltown.validation-tunnel"}}' $Name 2>&1)-join "`n"
-    if($LASTEXITCODE -or $label -cne $Owner){
-        Write-Host 'Public test tunnel cleanup could not verify its ownership; no container was removed.'
-        return $false
-    }
-    try{
-        $state=((& docker inspect --format '{{json .State}}' $Name 2>&1)-join "`n")
-        if($state.Length -gt 1024){$state=$state.Substring(0,1024)}
-        $logs=((& docker logs --tail 40 $Name 2>&1)-join "`n")
-        if($logs.Length -gt 16384){$logs=$logs.Substring($logs.Length-16384)}
-        $diagnostics="Public test tunnel state: $state`n$logs`n"
-        [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),$diagnostics)
-        Write-Host $diagnostics
-    }finally{
-        & docker rm --force $Name 2>&1|Out-Null
-        if($LASTEXITCODE){throw 'The owned public test tunnel could not be removed'}
-    }
-    return $true
-}
 function RestartBackend([string]$Failure){
     Stop-Process -Id $script:process.Id;$script:process.WaitForExit()
     $savedConnection=$env:ConnectionStrings__Game
@@ -66,6 +34,18 @@ function RestartBackend([string]$Failure){
         Start-Sleep -Milliseconds 250
     }
     Assert $ready $Failure
+}
+function RunHostedNpcChecks{
+    $now=[DateTime]::UtcNow
+    $offset=720-($now.Hour*60+$now.Minute)
+    $normalArguments=$launch.ArgumentList
+    try{
+        $launch.ArgumentList=@($normalArguments)+@('--OnlineGameplay:EnableNpcVisits=true',"--OnlineGameplay:NpcVisitUtcOffsetMinutes=$offset")
+        RestartBackend 'Hosted NPC fixture server did not become ready'
+        dotnet tests/AnimalTown.ServerChecks/bin/Release/net10.0/AnimalTown.ServerChecks.dll verify-hosted-npc $api $offset
+        if($LASTEXITCODE){throw 'Hosted NPC authority and scheduling checks failed'}
+    }finally{$launch.ArgumentList=$normalArguments}
+    RestartBackend 'Online fixture server did not become ready'
 }
 function RunOnlineChecks([string]$Origin){
     $requestFile=Join-Path $serverRoot ('out/restart-'+[Guid]::NewGuid().ToString('N'))
@@ -97,215 +77,6 @@ function RunOnlineChecks([string]$Origin){
         $env:ANIMALTOWN_TEST_RESTART_REQUEST=$priorRequest;$env:ANIMALTOWN_TEST_RESTART_ACK=$priorAck
     }
 }
-function RunDolphinResources([string]$Origin){
-    # A new GUID directory retains every prior attempt. Both processes receive
-    # the same ISO, formatted-card template, owner records and public settings.
-    $target=if($ResourceOutputRoot){$ResourceOutputRoot}else{'out/resource-dolphin/'+[Guid]::NewGuid().ToString('N')}
-    if($target -cnotmatch '^out/resource-dolphin/[a-f0-9]{32}$'){throw 'Invalid explicit resource output'}
-    $prepared="$target/prepared";$fixture="$target/fixture"
-    $targetAbsolute=[IO.Path]::GetFullPath((Join-Path $serverRoot $target))
-    $parentAbsolute=[IO.Path]::GetFullPath((Join-Path $serverRoot 'out/resource-dolphin'))+[IO.Path]::DirectorySeparatorChar
-    if(!$targetAbsolute.StartsWith($parentAbsolute,[StringComparison]::OrdinalIgnoreCase) -or [IO.Path]::GetFileName($targetAbsolute) -cnotmatch '^[a-f0-9]{32}$'){throw 'Invalid resource output ownership'}
-    if($ResourceOutputRoot){
-        $resourceCursor=$targetAbsolute
-        while($resourceCursor -and $resourceCursor -cne $serverRoot){
-            if((Test-Path -LiteralPath $resourceCursor) -and ((Get-Item -LiteralPath $resourceCursor -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Explicit resource output contains a link'}
-            $resourceCursor=Split-Path $resourceCursor -Parent
-        }
-        if(!(Test-Path -LiteralPath "$target/context.json" -PathType Leaf)){throw 'Explicit resource output lacks its owning pilot context'}
-        foreach($used in @('prepared','fixture','baseline','online','resource-pair.json','resource-build.json')){
-            if(Test-Path -LiteralPath (Join-Path $targetAbsolute $used)){throw 'An explicit resource attempt cannot be reused'}
-        }
-    }else{New-Item -ItemType Directory -Path $target|Out-Null}
-    $taskUid=(& id -u).Trim();$taskGid=(& id -g).Trim()
-    docker run --rm --user "${taskUid}:${taskGid}" --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/dolphin_network.py --probe ([Uri]$Origin).DnsSafeHost
-    if($LASTEXITCODE){throw 'Resource target DNS resolver is unreachable'}
-    # The fixture calendar uses today's valid UTC date. The emulator retains
-    # the real certificate clock; the builder refuses non-winter months.
-    $instant=[DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'",[Globalization.CultureInfo]::InvariantCulture)
-    dotnet run --project tests/AnimalTown.Checks -c Release -- --resource-fixture $prepared $instant
-    if($LASTEXITCODE){throw 'Matched winter input preparation failed'}
-    $template='out/jobs/template/MemoryCardA.USA.raw'
-    if(!(Test-Path -LiteralPath $template)){
-        docker run --rm --init --shm-size=512m --user "${taskUid}:${taskGid}" --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/iso-smoke.py $DolphinIso out/jobs/template --jobs template --dsp-hle --component-cable
-        if($LASTEXITCODE){throw 'Resource target formatted-card template failed'}
-    }
-    $identity=Get-Content out/version.json -Raw|ConvertFrom-Json
-    $buildReceipt="$target/resource-build.json"
-    @{schema=1;commit=$identity.commit;version=$identity.version;tag=$identity.tag;isoName=[IO.Path]::GetFileName($DolphinIso);isoSha256=(Get-FileHash -LiteralPath $DolphinIso -Algorithm SHA256).Hash.ToLowerInvariant()}|ConvertTo-Json|Set-Content $buildReceipt
-    RestartBackend 'Resource target backend did not become ready'
-    $resourceLaunch=@{FilePath='dotnet';ArgumentList=@('run','--project','tests/AnimalTown.OnlineChecks','-c','Release','--','--dolphin-resource-fixture',$Origin,$prepared,$fixture);PassThru=$true;RedirectStandardOutput="$target/fixture.log";RedirectStandardError="$target/fixture-error.log"}
-    if($IsWindows){$resourceLaunch.WindowStyle='Hidden'}
-    $client=Start-Process @resourceLaunch
-    $resourceFailure=$null
-    try{
-        $deadline=[DateTime]::UtcNow.AddMinutes(3)
-        while(!(Test-Path -LiteralPath "$fixture/status.json")){
-            if($client.HasExited -or [DateTime]::UtcNow -gt $deadline){throw 'Matched private target fixture did not initialize'}
-            Start-Sleep -Milliseconds 250
-        }
-        foreach($role in @('baseline','online')){
-            $emulator="$target/$role";New-Item -ItemType Directory -Path $emulator|Out-Null
-            python3 tools/profile-card-fixture.py $template "$fixture/$role/card" "$emulator/MemoryCardA.USA.raw" --online-target --resource-target
-            if($LASTEXITCODE){throw "Matched $role card materialization failed"}
-            docker run --rm --init --shm-size=512m --user "${taskUid}:${taskGid}" -e GITHUB_ACTIONS=true --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/iso-smoke.py $DolphinIso $emulator --resource-play --resource-role $role --resource-profile $ResourceProfile --resource-fixture $fixture --resource-prepared $prepared --resource-build-receipt $buildReceipt --dsp-hle --component-cable
-            $collectionExitCode=$LASTEXITCODE
-            $proof="$target/$role-card-verification.json"
-            if($role -eq 'baseline'){
-                dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-resource-baseline-verify "$emulator/private-records" "$fixture/$role/card" $proof
-            }else{
-                dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-resource-verify "$emulator/private-records" "$fixture/$role/card" "$fixture/status.json" $proof
-            }
-            $verificationExitCode=$LASTEXITCODE
-            python3 tools/resource-target-smoke.py --finalize "$emulator/resource-run.json" $proof $verificationExitCode
-            $finalizeExitCode=$LASTEXITCODE
-            if($collectionExitCode -or $verificationExitCode -or $finalizeExitCode){throw "Actual $role resource collection or canonical card proof failed"}
-        }
-        # Collection success is deliberately not resource acceptance. The
-        # strict pair verifier must independently decode the original AVIs.
-        @{schema=1;profile=$ResourceProfile;baseline="$target/baseline/resource-run.json";online="$target/online/resource-run.json";qualification_decision='not-evaluated'}|ConvertTo-Json|Set-Content "$target/resource-pair.json"
-        Write-Host "Matched resource collection and independent cards complete: $target; strict resource qualification remains required."
-    }catch{$resourceFailure=$_;throw}
-    finally{
-        $resourceCleanupFailure=$null
-        try{
-            if(Test-Path -LiteralPath $fixture){[IO.File]::WriteAllText((Join-Path $serverRoot "$fixture/stop"),'stop')}
-            if(!$client.HasExited){$client.WaitForExit(10000)|Out-Null}
-            if(!$client.HasExited){Stop-Process -Id $client.Id;throw 'The resource companion fixture did not stop cleanly'}
-            if($client.ExitCode){throw 'The resource companion fixture failed'}
-        }catch{$resourceCleanupFailure=$_}
-        foreach($log in @("$target/fixture.log","$target/fixture-error.log")){if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log -Tail 80|Write-Host}}
-        # Delete only the three named generated private record directories;
-        # original packet logs, videos, actions and failed attempts remain.
-        foreach($relative in @('fixture/baseline/card','fixture/online/card','baseline/private-records','online/private-records','baseline/MemoryCardA.USA.raw','baseline/MemoryCardB.USA.raw','online/MemoryCardA.USA.raw','online/MemoryCardB.USA.raw')){
-            $private=[IO.Path]::GetFullPath((Join-Path $targetAbsolute $relative))
-            if(!$private.StartsWith($targetAbsolute+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Private resource cleanup escaped its owned run'}
-            try{if(Test-Path -LiteralPath $private){Remove-Item -LiteralPath $private -Recurse -Force}}
-            catch{if(!$resourceCleanupFailure){$resourceCleanupFailure=$_}}
-        }
-        if($resourceCleanupFailure){if($resourceFailure){Write-Host 'Resource cleanup failed; the original collection failure is preserved.'}else{throw $resourceCleanupFailure}}
-    }
-}
-function GuestBuildContext([string]$Run,[string]$Slot){
-    # Freeze owning Git/version/lock identities before launch. The run/report
-    # cannot select its own source, main snapshot or validation implementation.
-    & ./tools/restore-validation.ps1 -VerifyOnly
-    if($LASTEXITCODE){throw 'Guest checks require the exact installed immutable payload'}
-    . ./tools/version.ps1
-    $cached=Get-Content out/version.json -Raw|ConvertFrom-Json
-    if($cached.mainCommit -cnotmatch '^[a-f0-9]{40}$'){throw 'Guest build lacks a frozen owning main snapshot'}
-    $identity=Get-BuildVersion $serverRoot -MainRef $cached.mainCommit -RequireCachedHistory
-    foreach($name in @('schema','commit','mainCommit','version','tag','dirty')){
-        if($cached.$name -cne $identity.$name){throw 'Guest build version differs from owning Git'}
-    }
-    if($identity.dirty -or $Run -cnotmatch '^[a-f0-9]{32}$'){throw 'Guest collection requires a clean source and fresh fixture identity'}
-    $expectedIso=Join-Path $serverRoot "out/AnimalTown-$($identity.version).nkit.iso"
-    if([IO.Path]::GetFullPath($DolphinIso) -cne [IO.Path]::GetFullPath($expectedIso)){throw 'Guest checks require the owning packaged ISO'}
-    $pin=Get-Content validation.lock.json -Raw|ConvertFrom-Json
-    @{schema=1;commit=$identity.commit;mainCommit=$identity.mainCommit;harnessCommit=$pin.commit;
-      harnessManifestSha256=(Get-FileHash out/validation/repository/payload.json -Algorithm SHA256).Hash.ToLowerInvariant();
-      version=$identity.version;tag=$identity.tag;isoName=[IO.Path]::GetFileName($DolphinIso);
-      isoSha256=(Get-FileHash -LiteralPath $DolphinIso -Algorithm SHA256).Hash.ToLowerInvariant();
-      onlineMode=$DolphinOnlineScenario;selectedCardSlot=$Slot;fixtureRunId=$Run}
-}
-function RunDolphinTarget([string]$Origin){
-    if(!$env:GITHUB_ACTIONS -or !$PublicTunnel){throw 'Actual public Dolphin qualification runs only on the independent GitHub runner'}
-    $guest=$DolphinOnlineScenario -ne 'owner'
-    $target=if($guest){if($DolphinGuestOutputRoot){$DolphinGuestOutputRoot}else{"out/online-dolphin-$DolphinOnlineScenario-$DolphinGuestCardSlot/"+[Guid]::NewGuid().ToString('N')}}else{'out/online-dolphin'}
-    $fixture="$target/fixture";$emulator="$target/emulator"
-    if($guest){
-        $pattern='^out/online-dolphin-'+[regex]::Escape($DolphinOnlineScenario+'-'+$DolphinGuestCardSlot)+'/[a-f0-9]{32}$'
-        if($target -cnotmatch $pattern){throw 'Guest output must be an explicit fresh case/GUID path'}
-        $probe=[IO.Path]::GetFullPath((Join-Path $serverRoot $target))
-        while($probe -and $probe -cne $serverRoot){
-            if((Test-Path -LiteralPath $probe) -and ((Get-Item -LiteralPath $probe -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Guest output contains a link'}
-            $probe=Split-Path $probe -Parent
-        }
-        if(Test-Path -LiteralPath $target){throw 'A guest target attempt cannot be reused'}
-    }elseif(Test-Path -LiteralPath $target){Remove-Item -LiteralPath $target -Recurse -Force}
-    New-Item -ItemType Directory -Force -Path $target,$fixture,$emulator|Out-Null
-    $taskUid=(& id -u).Trim();$taskGid=(& id -g).Trim()
-    docker run --rm --user "${taskUid}:${taskGid}" --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/dolphin_network.py --probe ([Uri]$Origin).DnsSafeHost
-    if($LASTEXITCODE){throw 'The configured Dolphin DNS resolver is unreachable from the emulator container'}
-    $template='out/jobs/template/MemoryCardA.USA.raw'
-    if(!(Test-Path -LiteralPath $template)){
-        docker run --rm --init --shm-size=512m --user "${taskUid}:${taskGid}" --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/iso-smoke.py $DolphinIso out/jobs/template --jobs template --season summer --dsp-hle --component-cable
-        if($LASTEXITCODE){throw 'Dolphin target template failed'}
-    }
-    # The preceding public suite shares this address and can leave fewer
-    # permits than a three-card import needs. Retain the database and tunnel,
-    # but give this independent target fixture a fresh, fully enabled limiter.
-    RestartBackend 'Dolphin target backend did not become ready'
-    if($DolphinPeopleCapture){
-        dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --people-observer-db-checks
-        if($LASTEXITCODE){throw 'People capture observer database checks failed'}
-    }
-    $fixtureArguments=if($guest){@('--dolphin-guest-fixture',$Origin,$fixture,$DolphinGuestCardSlot)}else{@('--dolphin-fixture',$Origin,$fixture)}
-    if($DolphinPeopleCapture){$fixtureArguments+=@('--people-capture')}
-    $client=Start-Process dotnet -ArgumentList (@('run','--project','tests/AnimalTown.OnlineChecks','-c','Release','--')+$fixtureArguments) -PassThru -RedirectStandardOutput "$target/fixture.log" -RedirectStandardError "$target/fixture-error.log"
-    try{
-        $deadline=[DateTime]::UtcNow.AddMinutes(3)
-        while(!(Test-Path "$fixture/status.json")){
-            if($client.HasExited -or [DateTime]::UtcNow -gt $deadline){throw 'Private Dolphin fixture did not initialize'}
-            Start-Sleep -Milliseconds 250
-        }
-        $selectedSlot=if($guest){$DolphinGuestCardSlot}else{'A'}
-        $preferences=if($guest){@('--resource-target')}else{@()}
-        python3 tools/profile-card-fixture.py $template "$fixture/card" "$emulator/MemoryCard$selectedSlot.USA.raw" --online-target @preferences
-        if($LASTEXITCODE){throw 'Private Dolphin fixture card failed'}
-        $onlineArguments=@('--online-play','--online-play-fixture',$fixture)
-        if($DolphinPeopleCapture){$onlineArguments+=@('--online-people')}
-        if($guest){
-            $otherSlot=if($selectedSlot -eq 'A'){'B'}else{'A'}
-            python3 tools/profile-card-fixture.py $template "$fixture/other-card" "$emulator/MemoryCard$otherSlot.USA.raw"
-            if($LASTEXITCODE){throw 'Unselected Dolphin fixture card failed'}
-            $onlineArguments+=@('--online-play-mode',$DolphinOnlineScenario,'--online-play-card-slot',$selectedSlot)
-            $public=Get-Content "$fixture/fixture-public.json" -Raw|ConvertFrom-Json
-            $frozenBuild=GuestBuildContext $public.run_id $selectedSlot
-            $buildReceipt="$target/online-play-build.json"
-            $frozenBuild|ConvertTo-Json|Set-Content -LiteralPath $buildReceipt
-            $onlineArguments+=@('--online-play-build-receipt',$buildReceipt)
-        }
-        docker run --rm --init --cap-add=SYS_PTRACE --shm-size=512m --user "${taskUid}:${taskGid}" -e GITHUB_ACTIONS=true --mount "type=bind,src=$serverRoot,dst=/work" -w /work animaltown-dolphin-test python3 tools/iso-smoke.py $DolphinIso $emulator @onlineArguments --dsp-hle --component-cable
-        if($LASTEXITCODE){throw 'Actual SDK Dolphin online controls failed'}
-        if(!$client.HasExited){$client.WaitForExit(10000)|Out-Null}
-        if(!$client.HasExited -or $client.ExitCode){throw 'Dolphin companion fixture failed'}
-        if($guest){
-            dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-guest-verify "$emulator/private-records" "$emulator/private-other-records" $fixture "$fixture/status.json" "$fixture/card-verification.json"
-        }else{dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-verify "$emulator/private-records" "$fixture/status.json"}
-        $verificationExitCode=$LASTEXITCODE
-        python3 tools/online-play-smoke.py --finalize-report "$emulator/online-play-report.json" "$fixture/card-verification.json" $verificationExitCode
-        $reportExitCode=$LASTEXITCODE
-        if($verificationExitCode){throw 'Actual Dolphin home card did not verify'}
-        if($reportExitCode){throw 'Actual Dolphin qualification report did not verify'}
-        if($guest){
-            $currentBuild=GuestBuildContext $public.run_id $selectedSlot
-            foreach($name in $frozenBuild.Keys){if($currentBuild[$name] -cne $frozenBuild[$name]){throw 'Owning guest build changed during collection'}}
-            python3 tools/online-play-smoke.py --write-guest-run $emulator $fixture $buildReceipt
-            if($LASTEXITCODE){throw 'Guest original evidence graph did not assemble'}
-        }else{
-            $identity=Get-Content out/version.json -Raw|ConvertFrom-Json
-            @{schema=1;commit=$identity.commit;version=$identity.version;tag=$identity.tag;isoName=[IO.Path]::GetFileName($DolphinIso);isoSha256=(Get-FileHash -LiteralPath $DolphinIso -Algorithm SHA256).Hash.ToLowerInvariant();onlineMode=$DolphinOnlineScenario;selectedCardSlot=$selectedSlot}|ConvertTo-Json|Set-Content "$target/online-play-build.json"
-        }
-        Copy-Item "$fixture/card-verification.json" "$target/card-verification.json"
-        if($guest){Write-Host "Actual console guest $DolphinOnlineScenario on Slot $selectedSlot passed three-human visit, accepted movement, clean exit and independent original-home/both-card verification; physical DOL-015 remains unqualified."}
-        else{Write-Host 'Actual GameCube SDK HTTPS/WSS, three humans, movement, chat, reconnect and verified home-card return passed on Dolphin; physical DOL-015 remains unqualified.'}
-    }finally{
-        [IO.File]::WriteAllText((Join-Path $serverRoot "$fixture/stop"),'stop')
-        if(!$client.HasExited){Stop-Process -Id $client.Id}
-        # Keep bounded setup diagnostics in the job log as well as artifacts.
-        # The fixture prints paths/status codes, never credentials or card data.
-        foreach($log in @("$target/fixture.log","$target/fixture-error.log")){
-            if(Test-Path -LiteralPath $log){Get-Content -LiteralPath $log -Tail 80|Write-Host}
-        }
-        # Credentials and raw cards are deliberately excluded from evidence.
-        Remove-Item -LiteralPath "$fixture/card","$emulator/private-records" -Recurse -Force -ErrorAction SilentlyContinue
-        if($guest){
-            Remove-Item -LiteralPath "$fixture/other-card","$fixture/initial-home","$fixture/initial-other","$emulator/private-other-records","$emulator/private-inputs" -Recurse -Force -ErrorAction SilentlyContinue
-            Remove-Item -LiteralPath "$fixture/private-home.json","$emulator/MemoryCardA.USA.raw","$emulator/MemoryCardB.USA.raw" -Force -ErrorAction SilentlyContinue
-        }
-    }
-}
 try {
     if($ownsDatabase){
     docker run --rm -d --name $container -e POSTGRES_PASSWORD=animaltown-test-only -p 127.0.0.1:55439:5432 postgres:16-alpine | Out-Null
@@ -321,8 +92,6 @@ try {
     if($LASTEXITCODE){throw 'Server storage checks build failed'}
     dotnet tests/AnimalTown.ServerChecks/bin/Release/net10.0/AnimalTown.ServerChecks.dll seed-legacy
     if($LASTEXITCODE){throw 'Legacy server fixture failed'}
-    dotnet tests/AnimalTown.ServerChecks/bin/Release/net10.0/AnimalTown.ServerChecks.dll mail-fairness
-    if($LASTEXITCODE){throw 'Production hosted mail fairness checks failed'}
     $oldConnection=$env:ConnectionStrings__Game
     $env:ConnectionStrings__Game=$DatabaseConnection
     $launch=@{FilePath='dotnet';ArgumentList=@('out/server/AnimalTown.Server.dll','--urls',$api,'--OnlineGameplay:WebSockets=true','--OnlineGameplay:EnablePlay=true');WorkingDirectory=$serverRoot;PassThru=$true;RedirectStandardOutput="$serverRoot/out/server-test.log";RedirectStandardError="$serverRoot/out/server-test-error.log"}
@@ -332,13 +101,9 @@ try {
     $ready=$false
     for($i=0;$i -lt 40;$i++){try{if((Request GET '/health' $null $null).Status -eq 200){$ready=$true;break}}catch{};Start-Sleep -Milliseconds 250}
     Assert $ready 'Server did not become ready'
-    if($DolphinPrepareOnly){
-        dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-fixture $api out/dolphin-prepare-only --prepare-only
-        if($LASTEXITCODE){throw 'Disposable target preparation failed'}
-        return
-    }
     if($OnlineOnly){
         if($PublicTunnel){throw 'Use the complete fixture for public-route qualification'}
+        RunHostedNpcChecks
         RunOnlineChecks $api
         Write-Host 'Focused online integration checks passed.'
         return
@@ -662,7 +427,7 @@ try {
     $reviewSeed=$reviewSeed|ConvertFrom-Json
     Assert ((Request POST '/v1/review' @{} $card.token).Status -eq 401) 'Browser account could open a gameplay review'
     $review=(Request POST '/v1/review' @{} $linked.token).Body
-    Assert ($review.lease -and $review.expiresIn -eq 10) 'Device could not acquire a bounded review lease'
+    Assert ($review.lease -and $review.expiresIn -eq 30) 'Device could not acquire a bounded review lease'
     $reviewPath="/v1/review/$($review.lease)"
     $page=(Request GET "$reviewPath/placements" $null $linked.token).Body
     Assert ($page.entries.Count -eq 2) 'Review lost pending placements'
@@ -676,6 +441,12 @@ try {
     Assert ((Request POST "$reviewPath/heartbeat" @{} $linked.token).Body.error -eq 'review-lease-ended') 'Heartbeat renewed an expired review lease'
     Assert ((Request POST "$reviewPath/placements/ops" $decision $linked.token).Body.revision -eq $kept.Body.revision) 'Review receipt was lost after interruption'
     $review=(Request POST '/v1/review' @{} $linked.token).Body
+    $previousReviewPath="/v1/review/$($review.lease)"
+    $rotation=@{deviceId=$linked.deviceId;refreshToken=$linked.refreshToken;rotationId=[Guid]::NewGuid().ToString()}
+    $linked=(Request POST '/v1/auth/device/renew' $rotation $null).Body
+    $review=(Request POST '/v1/review' @{} $linked.token).Body
+    Assert ($review.lease -and "/v1/review/$($review.lease)" -ne $previousReviewPath) 'Renewed device could not replace its previous review lease'
+    Assert ((Request POST "$previousReviewPath/heartbeat" @{} $linked.token).Body.error -eq 'review-lease-ended') 'Superseded review lease was still usable'
     $reviewPath="/v1/review/$($review.lease)"
     $page=(Request GET "$reviewPath/placements" $null $linked.token).Body
     Assert ($page.entries.Count -eq 1 -and $page.entries[0].id -eq $reviewSeed.koban) 'Resumed review lost or reintroduced a placement'
@@ -693,47 +464,51 @@ try {
     if($LASTEXITCODE){throw 'Backend split storage or migration failed'}
     # Keep the public per-address abuse limits enabled. A fresh service process
     # gives the independent three-player fixture its own request budget.
-    RestartBackend 'Online fixture server did not become ready'
+    RunHostedNpcChecks
     RunOnlineChecks $api
     dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --http-rate-limit $api
     if($LASTEXITCODE){throw 'Production HTTP request-limit checks failed'}
     if($PublicTunnel){
         RestartBackend 'Public-route fixture server did not become ready'
         $ready=$false
-        for($tunnelAttempt=1;$tunnelAttempt -le 2 -and !$ready;$tunnelAttempt++){
-            $tunnelContainer='animaltown-public-'+[Guid]::NewGuid().ToString('N')
-            docker run -d --name $tunnelContainer --label "org.animaltown.validation-tunnel=$publicTunnelOwner" --network host cloudflare/cloudflared@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6 tunnel --no-autoupdate --protocol http2 --url $api|Out-Null
+        for($tunnelAttempt=1;$tunnelAttempt -le 3 -and !$ready;$tunnelAttempt++){
+            $tunnelContainer='animaltown-public-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
+            # Keep exited containers until their registration logs have been read.
+            docker run -d --name $tunnelContainer --network host cloudflare/cloudflared@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6 tunnel --no-autoupdate --protocol http2 --url $api|Out-Null
             if($LASTEXITCODE){throw 'Public test tunnel did not start'}
             $origin=$null;$registered=$false
             $registrationDeadline=[DateTime]::UtcNow.AddSeconds(60)
             while([DateTime]::UtcNow -lt $registrationDeadline){
-                $logs=(& docker logs --tail 200 $tunnelContainer 2>&1)-join "`n"
+                $logs=(& docker logs $tunnelContainer 2>&1)-join "`n"
                 $found=[regex]::Match($logs,'https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com')
                 if($found.Success){$origin=$found.Value}
                 $registered=$logs.Contains('Registered tunnel connection')
-                $running=((& docker inspect --format '{{.State.Running}}' $tunnelContainer 2>&1)-join "`n")
-                if($LASTEXITCODE -or $running -cne 'true'){break}
                 if($origin -and $registered){break}
+                if((& docker inspect --format '{{.State.Running}}' $tunnelContainer 2>$null) -ne 'true'){break}
                 Start-Sleep -Milliseconds 500
             }
             # Retry an unreachable new Quick Tunnel before any device/card is
             # bound to it. The URL is printed before registration; querying DNS
             # then can cache NXDOMAIN before Cloudflare publishes its route.
             # Never change an endpoint after public clients start.
-            $lastStatus=0;$lastFailure=if($running -cne 'true'){'The tunnel exited before public qualification.'}else{'The tunnel did not register a connection.'}
-            if($origin -and $registered -and $running -ceq 'true'){
+            $lastStatus=0;$lastFailure='The tunnel did not register a connection.'
+            if($origin -and $registered){
                 Start-Sleep -Seconds 2
                 $lastFailure='';$publicDeadline=[DateTime]::UtcNow.AddSeconds(90)
                 while([DateTime]::UtcNow -lt $publicDeadline){
                     try{$response=Invoke-WebRequest "$origin/health" -TimeoutSec 3 -SkipHttpErrorCheck;$lastStatus=[int]$response.StatusCode;$lastFailure='';if($lastStatus -eq 200){$ready=$true;break}}
                     catch{$lastFailure=$_.Exception.GetType().Name+': '+$_.Exception.Message}
+                    if((& docker inspect --format '{{.State.Running}}' $tunnelContainer 2>$null) -ne 'true'){break}
                     Start-Sleep -Seconds 1
                 }
             }
             if(!$ready){
                 Write-Host "Public origin attempt ${tunnelAttempt}: registered=$registered HTTP $lastStatus; $lastFailure"
-                if(!(Stop-PublicTestTunnel $tunnelContainer $publicTunnelOwner)){throw 'The failed public test tunnel could not be cleaned up safely'}
-                $tunnelContainer=''
+                $logs=(& docker logs $tunnelContainer 2>&1)-join "`n"
+                [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),$logs+"`n")
+                Write-Host (($logs -split "`n"|Select-Object -Last 40)-join "`n")
+                docker rm -f $tunnelContainer 2>&1|Out-Null;$tunnelContainer=''
+                if($tunnelAttempt -lt 3){Start-Sleep -Seconds (5*$tunnelAttempt)}
             }
         }
         Assert $ready 'Public test origin did not become ready'
@@ -745,40 +520,15 @@ try {
         }finally{Remove-Item -LiteralPath $emptyCaDirectory}
         RunOnlineChecks $origin
         Write-Host 'Public Cloudflare HTTPS/WSS backend qualification passed; this is not GameCube or DOL-015 qualification.'
-        if($DolphinIso){if($DolphinResources){RunDolphinResources $origin}else{RunDolphinTarget $origin}}
     }
     Write-Host 'Server integration checks passed: authentication, device linking, initial card import, gate admission and reconnect, idempotency, permanent purchases, visitor custody, hosted placement review, and three-client WebSockets.'
 }
-catch {$primaryFailure=$_;throw}
 finally {
-    $cleanupFailure=$null
-    try{
-        try{
-            $env:ANIMALTOWN_TEST_CONNECTION=$oldTestConnection
-            if($process -and !$process.HasExited){Stop-Process -Id $process.Id}
-        }catch{
-            $cleanupFailure=$_
-            Write-Host 'Test backend cleanup failed; the remaining owned resources will still be cleaned up.'
-        }
-        try{
-            if($tunnelContainer){
-                if(!(Stop-PublicTestTunnel $tunnelContainer $publicTunnelOwner)){throw 'The public test tunnel could not be cleaned up safely'}
-                $tunnelContainer=''
-            }
-        }catch{
-            if(!$cleanupFailure){$cleanupFailure=$_}
-            Write-Host 'Public test tunnel cleanup failed; the original qualification failure, if any, is preserved.'
-        }
-    }finally{
-        try{
-            if($ownsDatabase){
-                docker stop $container 2>&1|Out-Null
-                if($LASTEXITCODE){throw 'The owned test database could not be stopped'}
-            }
-        }catch{
-            if(!$cleanupFailure){$cleanupFailure=$_}
-            Write-Host 'Owned test database cleanup failed; the original qualification failure, if any, is preserved.'
-        }
+    $env:ANIMALTOWN_TEST_CONNECTION=$oldTestConnection
+    if($process -and !$process.HasExited){Stop-Process -Id $process.Id}
+    if($tunnelContainer){
+        [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),((& docker logs $tunnelContainer 2>&1)-join "`n"))
+        docker rm -f $tunnelContainer 2>&1|Out-Null
     }
-    if($cleanupFailure -and !$primaryFailure){throw $cleanupFailure}
+    if($ownsDatabase){docker stop $container 2>&1 | Out-Null}
 }
