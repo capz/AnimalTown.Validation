@@ -549,7 +549,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/FixtureHttpChecks.cs",
-      "sha256": "76622c9f5f45bce1c39b3e0b7e16cc4103bb4710cb3aa8fbd6e719d3799a9050"
+      "sha256": "8cbcc5e3e840bf0536c807d8732b19b563094b76ed258010731b625902f65630"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestDolphinTargetFixture.cs",
@@ -637,7 +637,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/ResidentReviewChecks.cs",
-      "sha256": "8c5cc37f0dac0ebd702f837940faa8c2b1ef9e6403add2a69a75487a96a81a56"
+      "sha256": "9ed9bfe81f02b99369bbebb93e8490c6112568b44c5433306f29fa56ee4903f5"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/ResourceDolphinTargetFixture.cs",
