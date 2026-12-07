@@ -177,6 +177,24 @@ class PeopleExportChecks(unittest.TestCase):
         self.assertNotIn(b'SECRET-', b''.join(file.read_bytes() for file in public.iterdir()))
         with self.assertRaises(P.CaptureError):P.export(path, 'success')
 
+    def test_json_replacement_after_validation_cannot_export_unchecked_private_bytes(self):
+        path = self.prepare(); target = self.original(path)
+        validate = P.capture_json
+        def replaced_after_validation(*args):
+            checked = validate(*args)
+            replacement = capture()
+            replacement['private_rows'] = ['SECRET-REPLACEMENT']
+            write(target / P.CAPTURE, replacement)
+            return checked
+        with patch.object(P, 'capture_json', side_effect=replaced_after_validation):
+            try:
+                P.export(path, 'success')
+            except P.CaptureError:
+                self.assertFalse(any((path.parent / 'public').iterdir()))
+            else:
+                leaked = P.read_json(path.parent / 'public' / P.CAPTURE)
+                self.fail('Unchecked replacement exported private fields: ' + str('private_rows' in leaked))
+
     def test_early_failure_only_fixed_metadata_and_late_failure_keeps_visuals_nonqualifying(self):
         for outcome in ('failure', 'cancelled', 'skipped'):
             with self.subTest(outcome=outcome):

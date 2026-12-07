@@ -47,7 +47,10 @@ def unique(pairs):
 
 
 def read_json(path, limit=1024 * 1024):
-    data = read(path, limit)
+    return decoded(read(path, limit))
+
+
+def decoded(data):
     try:
         value = json.loads(data.decode('utf-8-sig'), object_pairs_hook=unique,
                            parse_constant=lambda _: require(False, 'Nonfinite People JSON value'))
@@ -330,7 +333,8 @@ def load_context(path):
 
 
 def capture_json(path, harness, expected):
-    value = read_json(path, 32768)
+    original = read(path, 32768)
+    value = decoded(original)
     exact(value, ('schema', 'kind', 'qualification_decision', 'physical_hardware', 'visual_review_required',
                   'screenshots', 'observations'), 'Undeclared or private People capture fields')
     require(type(value['schema']) is int and value['schema'] == 1 and
@@ -362,7 +366,7 @@ def capture_json(path, harness, expected):
                 require(kind not in receipts or receipts[kind] == digest, 'People successful receipt changed')
                 receipts[kind] = digest
     require(len(set(receipts.values())) == 3, 'People operations cannot share a receipt')
-    return value
+    return original
 
 
 def png(path):
@@ -429,8 +433,7 @@ def export(context_path, outcome):
     capture = path_under(target, CAPTURE)
     originals = {}
     if capture.exists():
-        capture_json(capture, harness, context['expected'])
-        originals[CAPTURE] = read(capture, 32768)
+        originals[CAPTURE] = capture_json(capture, harness, context['expected'])
         for name in SCREENS:
             originals[name] = png(path_under(target, name))
     else:
