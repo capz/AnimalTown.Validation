@@ -1,5 +1,19 @@
-param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly)
+param([string]$DatabaseConnection='',[switch]$PublicTunnel,[switch]$OnlineOnly,[string]$DolphinIso='',[switch]$DolphinPrepareOnly,[switch]$DolphinResources,[ValidateSet('development','full')][string]$ResourceProfile='development',[string]$ResourceOutputRoot='',[ValidateSet('owner','guest-return','guest-rooms','guest-reconnect')][string]$DolphinOnlineScenario='owner',[ValidateSet('A','B')][string]$DolphinGuestCardSlot='A',[string]$DolphinGuestOutputRoot='',[switch]$DolphinPeopleCapture,[string]$DolphinPeopleOutputRoot='')
 $ErrorActionPreference='Stop'
+if($DolphinIso -and (!$IsLinux -or !$PublicTunnel -or $env:GITHUB_ACTIONS -cne 'true' -or $OnlineOnly)){throw 'Public Dolphin qualification requires the genuine independent Linux runner and complete public fixture'}
+if($DolphinPrepareOnly -and ($PublicTunnel -or $DolphinIso -or $OnlineOnly)){throw 'Prepare-only validation uses loopback without a public tunnel or console'}
+if($DolphinResources -and (!$DolphinIso -or !$PublicTunnel -or $env:GITHUB_ACTIONS -cne 'true')){throw 'Matched resource collection requires the actual ISO and independent public runner'}
+if($DolphinOnlineScenario -ne 'owner' -and (!$DolphinIso -or $DolphinResources -or $DolphinPrepareOnly)){throw 'Console guest scenarios require their dedicated public ISO target'}
+if($DolphinOnlineScenario -eq 'owner' -and $DolphinGuestCardSlot -ne 'A'){throw 'Owner qualification retains its existing Slot A fixture'}
+if($DolphinGuestOutputRoot -and $DolphinOnlineScenario -eq 'owner'){throw 'An explicit guest output requires a guest target mode'}
+if($ResourceOutputRoot -and !$DolphinResources){throw 'An explicit resource output requires matched resource collection'}
+if($DolphinPeopleCapture -or $DolphinPeopleOutputRoot){
+    if(!$DolphinPeopleCapture -or !$DolphinIso -or !$DolphinPeopleOutputRoot -or $OnlineOnly -or $DolphinOnlineScenario -ne 'owner' -or $DolphinResources -or $DolphinPrepareOnly){throw 'People target capture requires the dedicated complete public owner fixture and all explicit inputs'}
+    . (Join-Path $PSScriptRoot 'PeopleCaptureTarget.ps1')
+    Assert-PeopleCaptureHost -PublicTunnel:$PublicTunnel
+    $null=Get-PeopleCapturePlan (Split-Path $PSScriptRoot -Parent) $DolphinIso $DolphinPeopleOutputRoot
+}
+if($DolphinIso -and !$DolphinPeopleCapture){. (Join-Path $PSScriptRoot 'DolphinTarget.ps1')}
 & (Join-Path $PSScriptRoot 'AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1')
 Set-Location (Split-Path $PSScriptRoot -Parent)
 dotnet run --project tests/AnimalTown.ServerChecks -c Release -- transport
@@ -101,6 +115,11 @@ try {
     $ready=$false
     for($i=0;$i -lt 40;$i++){try{if((Request GET '/health' $null $null).Status -eq 200){$ready=$true;break}}catch{};Start-Sleep -Milliseconds 250}
     Assert $ready 'Server did not become ready'
+    if($DolphinPrepareOnly){
+        dotnet run --project tests/AnimalTown.OnlineChecks -c Release -- --dolphin-fixture $api out/dolphin-prepare-only --prepare-only
+        if($LASTEXITCODE){throw 'Disposable target preparation failed'}
+        return
+    }
     if($OnlineOnly){
         if($PublicTunnel){throw 'Use the complete fixture for public-route qualification'}
         RunHostedNpcChecks
@@ -519,6 +538,8 @@ try {
             if($LASTEXITCODE){throw 'The public edge certificate did not validate against the shipped console root bundle'}
         }finally{Remove-Item -LiteralPath $emptyCaDirectory}
         RunOnlineChecks $origin
+        if($DolphinPeopleCapture){Invoke-PeopleCaptureTarget -SourceRoot $serverRoot -Origin $origin -Iso $DolphinIso -OutputRoot $DolphinPeopleOutputRoot -PublicTunnel -RestartBackend {RestartBackend 'People target backend did not become ready'}}
+        elseif($DolphinIso){if($DolphinResources){RunDolphinResources $origin}else{RunDolphinTarget $origin}}
         Write-Host 'Public Cloudflare HTTPS/WSS backend qualification passed; this is not GameCube or DOL-015 qualification.'
     }
     Write-Host 'Server integration checks passed: authentication, device linking, initial card import, gate admission and reconnect, idempotency, permanent purchases, visitor custody, hosted placement review, and three-client WebSockets.'
