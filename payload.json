@@ -649,7 +649,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/TunnelBootstrapChecks.ps1",
-      "sha256": "a12aa09b31dc6f29346c12f9a9e4714b50a0179dd0da56752911abd29500cbc8"
+      "sha256": "85c8a90276f0bcd84dfc137be459035601db8c90cee2bc5699682fccd9c18514"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/UnattendedVisitChecks.cs",

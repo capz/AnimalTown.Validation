@@ -76,4 +76,32 @@ try{
 }finally{
     Remove-Item -LiteralPath $temporary -Recurse -Force
 }
+# Exercise the launcher helpers separately with a controlled status response.
+$launcher=Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) 'tools/online-poc.ps1'
+$errors=$null
+$ast=[Management.Automation.Language.Parser]::ParseFile($launcher,[ref]$null,[ref]$errors)
+Check (!$errors.Count) 'Online launcher must parse'
+foreach($name in @('Get-NamedTunnelOrigin','Get-ReadyOnlineOrigin')){
+    $definition=$ast.Find({param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name},$true)
+    . ([scriptblock]::Create($definition.Extent.Text))
+}
+Check ((Get-NamedTunnelOrigin ' Game.Example.com ') -ceq 'https://game.example.com') 'The stable origin must match the console hostname format'
+foreach($invalid in @('https://game.example.com','game.example.com/path','user@game.example.com','game.example.com:8443','127.0.0.1','-game.example.com',(('a'*60)+'.com'))){
+    $rejected=$false
+    try{Get-NamedTunnelOrigin $invalid|Out-Null}catch{$rejected=$true}
+    Check $rejected 'An invalid or oversized hostname must not be handed to the console'
+}
+$script:probes=0
+$script:healthy=$false
+function Start-Sleep([int]$Seconds){}
+function Invoke-WebRequest([string]$Uri,[int]$MaximumRedirection,[int]$TimeoutSec,[switch]$SkipHttpErrorCheck){
+    $script:probes++
+    Check ($Uri -ceq 'https://game.example.com/health' -and !$MaximumRedirection) 'Probe only the configured HTTPS host without following redirects'
+    @{StatusCode=200;Content=if($script:healthy){'{"service":"AnimalTown.Server","protocol":1}'}else{'{"service":"another-service","protocol":1}'}}
+}
+$origin='https://game.example.com'
+Check (!(Get-ReadyOnlineOrigin $origin {'Connecting'} 1) -and !$script:probes) 'Wait for named connector registration before probing'
+Check (!(Get-ReadyOnlineOrigin $origin {'Registered tunnel connection'} 1) -and $script:probes -eq 1) 'An unrelated health response must not publish the configured origin'
+$script:healthy=$true
+Check ((Get-ReadyOnlineOrigin $origin {'Registered tunnel connection'} 1) -ceq $origin) 'A registered connector and matching health response publish the stable origin'
 [Console]::WriteLine("$checks tunnel bootstrap checks passed: connection registration, delayed DNS, bounded retries and no premature endpoint binding.")
