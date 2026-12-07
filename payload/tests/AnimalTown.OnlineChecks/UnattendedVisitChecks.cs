@@ -16,15 +16,18 @@ static class UnattendedVisitChecks
         var uri=new Uri(origin,UriKind.Absolute);
         if(uri.Scheme!="https"&&!(uri.Scheme=="http"&&uri.IsLoopback))throw new ArgumentException("Public unattended checks require HTTPS/WSS");
         using var api=new HttpClient{BaseAddress=uri,Timeout=TimeSpan.FromSeconds(15)};
+        // The aggregate's earlier 480s parent deadline remains authoritative.
+        // This same upper bound also cancels standalone HTTP work and backoff.
+        using var httpDeadline=new CancellationTokenSource(TimeSpan.FromMinutes(8));
         string suffix=Guid.NewGuid().ToString("N")[..7];
         async Task<JsonElement> Request(HttpMethod method,string path,object? body=null,string? token=null,int status=200,string? error=null)
         {
             using var request=new HttpRequestMessage(method,path);
             if(token!=null)request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
             if(body!=null)request.Content=JsonContent.Create(body);
-            using var response=await api.SendAsync(request);
+            using var response=await FixtureHttp.SendAsync(api,request,httpDeadline.Token);
             check((int)response.StatusCode==status,$"Unattended fixture HTTP status: expected {status}, got {(int)response.StatusCode}");
-            using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());var result=json.RootElement.Clone();
+            using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(httpDeadline.Token));var result=json.RootElement.Clone();
             if(error!=null)check(result.GetProperty("error").GetString()==error,"Admission refusal retains its expected public reason");
             return result;
         }
@@ -61,7 +64,7 @@ static class UnattendedVisitChecks
                 upload.Headers.Authorization=new AuthenticationHeaderValue("Bearer",device);
                 upload.Content=new ByteArrayContent(bytes.AsSpan(offset,Math.Min(16384,bytes.Length-offset)).ToArray());
                 upload.Content.Headers.ContentType=new MediaTypeHeaderValue("application/octet-stream");
-                using var response=await api.SendAsync(upload);check(response.IsSuccessStatusCode,"Unattended participant imports actual split-save pages");
+                using var response=await FixtureHttp.SendAsync(api,upload,httpDeadline.Token);check(response.IsSuccessStatusCode,"Unattended participant imports actual split-save pages");
             }
             var card=await Request(HttpMethod.Get,"/v1/online/card",token:device);
             check(card.GetProperty("revision").GetInt64()==1&&card.GetProperty("sha256").GetString()==fingerprint,"Unattended participant has an acknowledged card lineage");

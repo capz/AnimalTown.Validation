@@ -544,6 +544,14 @@
       "sha256": "03b2d6abde4110c9e68c8ba2aa50ea5ea6aff60790d198a0904fa5d2d815af19"
     },
     {
+      "path": "tests/AnimalTown.OnlineChecks/FixtureHttp.cs",
+      "sha256": "08649c16c44b1442e657805c365c49556619d815a2fac98c9059604158aee7a1"
+    },
+    {
+      "path": "tests/AnimalTown.OnlineChecks/FixtureHttpChecks.cs",
+      "sha256": "8cbcc5e3e840bf0536c807d8732b19b563094b76ed258010731b625902f65630"
+    },
+    {
       "path": "tests/AnimalTown.OnlineChecks/GuestDolphinTargetFixture.cs",
       "sha256": "7f64c9c2554f56bf5452ad8a0a74c262163866e00a1a79863a0a107e0775ff6f"
     },
@@ -609,7 +617,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/Program.cs",
-      "sha256": "ae684bf9d73123723cb2846b7ef38bdc5c334de52b711fc1d86b42772737d129"
+      "sha256": "7e9ef61af14bb45c44ec478f0a19ac3128d0d62bafe1e93270b53e09e1ad309c"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/RateLimitChecks.cs",
@@ -629,7 +637,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/ResidentReviewChecks.cs",
-      "sha256": "8c5cc37f0dac0ebd702f837940faa8c2b1ef9e6403add2a69a75487a96a81a56"
+      "sha256": "9ed9bfe81f02b99369bbebb93e8490c6112568b44c5433306f29fa56ee4903f5"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/ResourceDolphinTargetFixture.cs",
@@ -653,7 +661,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/UnattendedVisitChecks.cs",
-      "sha256": "01b6a9f4e81f14bba9167d39cb851de1b11be064d504ef80620a5e8ad3216b02"
+      "sha256": "0d94d39348b1a23688bce6d020db888d4877d3d7470d7feec21e1a6a54236260"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/VisitChecks.cs",
