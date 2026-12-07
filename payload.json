@@ -1057,7 +1057,7 @@
     },
     {
       "path": "tests/release-publish.ps1",
-      "sha256": "68aa09056ddfe30b3cf71b306fbe78aa34738b053346203a427946746d25fcb2"
+      "sha256": "64bf373ceab786055b9d946a6929297a88c17df48b2dbdb4e9fc8ae07d9c6477"
     },
     {
       "path": "tests/residency-trace-sdk/ogc/system.h",
@@ -1085,7 +1085,7 @@
     },
     {
       "path": "tests/resource-release-publish.py",
-      "sha256": "e79e779552e11afafce736cd0e86c1a08d1373a42b4c855a8dff66cc97c0b3e6"
+      "sha256": "3c203ea367bbea02112b0ce724c7a0a6c6cf10ace94f7e72f323410db583f452"
     },
     {
       "path": "tests/resource-release.py",

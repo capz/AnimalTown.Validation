@@ -34,6 +34,11 @@ class PublisherChecks(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name).resolve()
         def setup(source, harn, baseline):
+            # The disposable owning source commits the actual bootstrap, not a
+            # substitute verifier or receipt. Its installed payload stays ignored.
+            for name in ('restore-validation.ps1', 'invoke-resource-guard.ps1'):
+                F.write(source / 'tools' / name, (SOURCE / 'tools' / name).read_bytes())
+                F.git(source, 'add', '-f', 'tools/' + name)
             config = json.loads((SOURCE / 'version.json').read_bytes())
             config['baseCommit'] = baseline
             config['requestSummaries'] = []
@@ -61,6 +66,8 @@ $identity|ConvertTo-Json -Depth 12
         # Preserve the actual owning version resolver's cache, not the generic
         # library fixture's deliberately synthetic context.
         F.write(self.f.source / 'out/version-context.json', self.history)
+        F.write(self.f.source / 'out/validation-plan.json',
+                {'schema': 4, 'commit': self.f.expected['source'], 'emulator': []})
         self.gh_log = self.root / 'github-calls.log'
         self.gh = self.root / 'mock-gh.ps1'
         F.write(self.gh, b'''[IO.File]::AppendAllText($env:GUARD_GH_LOG,($args -join '|')+"`n")
@@ -70,13 +77,16 @@ throw 'The publisher reached GitHub before real resource acceptance'
     def tearDown(self):
         self.temporary.cleanup()
 
-    def invoke(self, mode=(), inputs=True, seconds=60, binding=None):
+    def invoke(self, mode=(), inputs=True, seconds=60, binding=None, guests=True):
         f = self.f
         command = ['pwsh', '-NoLogo', '-NoProfile', '-File', str(SOURCE / 'tools/publish-release.ps1'),
                    '-Root', str(f.source), '-Gh', str(self.gh), '-ResourceMainCommit', f.expected['main'],
-                   '-ResourceVerifierSeconds', str(seconds), *mode]
+                   '-ResourceVerifierSeconds', str(seconds),
+                   '-ResourceVerifierImage', 'sha256:' + '7' * 64, *mode]
         if inputs:
             command += ['-ResourceInputs', str(f.inputs)]
+        if guests:
+            command += ['-GuestInputs', str(f.guest_inputs)]
         if binding:
             command += ['-ResourcePublicationBinding', binding]
         environment = dict(os.environ, ANIMALTOWN_VERSION_BUILD_KIND='branch', GUARD_GH_LOG=str(self.gh_log))
@@ -90,17 +100,18 @@ throw 'The publisher reached GitHub before real resource acceptance'
         for mode in (('-PackageOnly',), ('-PublishOnly',), ()):
             with self.subTest(mode=mode):
                 text = self.invoke(mode)
-                self.assertIn('Restore the verified immutable producer artifact', text)
+                self.assertIn('Supply immutable resource evidence', text)
 
     def test_missing_full_graph_or_explicit_budget_has_no_github_operation(self):
-        self.assertIn('Supply the explicit portable full resource graph', self.invoke(('-PublishOnly',), inputs=False))
-        self.assertIn('Supply a measured total strict-verifier budget', self.invoke(('-PublishOnly',), seconds=0))
+        self.assertIn('Guest preparation requires the same explicit full resource build graph',
+                      self.invoke(('-PublishOnly',), inputs=False))
+        self.assertIn('measured verification deadline', self.invoke(('-PublishOnly',), seconds=0))
 
     def test_public_entry_requires_guests_before_any_verifier_or_github_operation(self):
         for mode in (('-PackageOnly',), ('-PublishOnly',), ()):
             with self.subTest(mode=mode):
                 self.assertIn('Supply the explicit six-case console guest catalog',
-                              self.invoke(mode, binding='out/declared-but-unrestored.json'))
+                              self.invoke(mode, binding='out/declared-but-unrestored.json', guests=False))
 
     def test_changed_prepared_asset_and_stale_version_fail_before_github(self):
         path = self.f.package / 'release-files/release-notes.md'
@@ -115,12 +126,14 @@ throw 'The publisher reached GitHub before real resource acceptance'
     def test_modified_installed_module_cannot_reach_verifier_or_github(self):
         path = self.f.source / 'tools/resource_provenance.py'
         F.write(path, path.read_bytes() + b'\n# modified installed verifier\n')
-        self.assertIn('Installed validation file changed or is missing', self.invoke(('-PublishOnly',)))
+        self.assertIn('Actual pinned resource guard refused the operation or is unavailable',
+                      self.invoke(('-PublishOnly',), binding='out/declared-but-unrestored.json'))
 
     def test_untracked_python_shadow_is_rejected_before_helper_execution(self):
         path = self.f.harness / 'payload/tools/json.py'
         F.write(path, b'This undeclared file must never be imported.\n')
-        self.assertIn('Verifier payload contains an undeclared file', self.invoke(('-PublishOnly',)))
+        self.assertIn('Actual pinned resource guard refused the operation or is unavailable',
+                      self.invoke(('-PublishOnly',), binding='out/declared-but-unrestored.json'))
 
     def test_existing_release_and_feed_restore_cannot_bypass_initial_acceptance(self):
         # The mock would advertise an already-published release if reached.
@@ -129,7 +142,61 @@ throw 'The publisher reached GitHub before real resource acceptance'
         F.write(self.gh, b'''[IO.File]::AppendAllText($env:GUARD_GH_LOG,($args -join '|')+"`n")
 '{"isDraft":false,"targetCommitish":"published","assets":[]}'
 ''')
-        self.assertIn('Restore the verified immutable producer artifact', self.invoke(('-PublishOnly',)))
+        self.assertIn('Actual pinned resource guard refused the operation or is unavailable',
+                      self.invoke(('-PublishOnly',), binding='out/declared-but-unrestored.json'))
+
+    def test_actual_guest_preparation_block_is_optional_and_copies_only_original_previews(self):
+        # Execute the actual preparation block through the real source-owned
+        # bootstrap. This component positive cannot authorize publication; the
+        # same synthetic original graph must still fail the actual strict CLI.
+        f = self.f
+        f.guests.add_preview_records()
+        f.guest_summary.unlink()
+        script = self.root / 'guest-preparation.ps1'
+        F.write(script, b'''param($Root,$Wrapper,$Publisher,$Main,$Resource,$Guest,$Reports)
+$ErrorActionPreference='Stop'
+function Invoke-ResourceGuard([string[]]$Arguments){& $Wrapper -Root $Root -GuardArguments $Arguments}
+$ResourceMainCommit=$Main;$ResourceInputs=$Resource;$GuestInputs=$Guest;$reports=$Reports
+$tokens=$null;$errors=$null
+$ast=[Management.Automation.Language.Parser]::ParseFile($Publisher,[ref]$tokens,[ref]$errors)
+if($errors.Count){throw 'Owning publisher did not parse'}
+$blocks=@($ast.FindAll({param($node) $node -is [Management.Automation.Language.IfStatementAst] -and
+    $node.Clauses[0].Item1.Extent.Text -ceq '$GuestInputs'},$true))
+if($blocks.Count -ne 1){throw 'Expected one explicit optional guest preparation block'}
+& ([scriptblock]::Create($blocks[0].Extent.Text))
+''')
+        command = ['pwsh', '-NoLogo', '-NoProfile', '-File', str(script), '-Root', str(f.source),
+                   '-Publisher', str(SOURCE / 'tools/publish-release.ps1'), '-Main', f.expected['main'],
+                   '-Resource', str(f.inputs), '-Reports', str(f.summary.parents[2])]
+        # No catalog means no helper invocation or guest output, even when the
+        # deliberately absent wrapper could not execute.
+        result = subprocess.run([*command, '-Wrapper', str(self.root / 'absent.ps1')],
+                                capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode(errors='replace'))
+        self.assertFalse(f.guest_summary.exists())
+        result = subprocess.run([*command, '-Wrapper', str(SOURCE / 'tools/invoke-resource-guard.ps1'),
+                                 '-Guest', str(f.guest_inputs)], capture_output=True, timeout=40)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr).decode(errors='replace'))
+        summary = json.loads(f.guest_summary.read_bytes())
+        self.assertEqual(summary['qualification_decision'], 'not-evaluated')
+        self.assertFalse(summary['physical_hardware'])
+        guest_expected = dict(f.expected, harness_manifest_sha256=F.R.sha(f.harness / 'payload.json'))
+        guest = F.R.guest_graph(f.source, guest_expected, f.version, f.guest_inputs)
+        plan = F.R.guest_preview_plan(guest)
+        self.assertEqual(len(plan), 50)
+        self.assertEqual(sum(name.endswith('.png') for name in plan), 32)
+        for name, (original, ref) in plan.items():
+            output = f.guest_summary.parent / name
+            self.assertEqual(output.read_bytes(), original.read_bytes())
+            self.assertEqual(F.R.sha(output), ref['sha256'])
+        command = ['python3', '-B', str(ROOT / 'tools/verify-online-guests.py'), str(f.guest_inputs),
+                   '--expected-source', f.expected['source'], '--expected-main', f.expected['main'],
+                   '--expected-harness', f.expected['harness'], '--expected-harness-manifest-sha256',
+                   F.R.sha(f.harness / 'payload.json'), '--expected-camera-fov', '53.54']
+        refused = subprocess.run(command, capture_output=True, timeout=30)
+        self.assertEqual(refused.returncode, 2, refused.stderr.decode(errors='replace'))
+        self.assertFalse(json.loads(refused.stdout)['qualification_provenance_verified'])
+        self.assertFalse(self.gh_log.exists())
 
     def test_missing_offline_history_does_not_query_github(self):
         (self.f.source / 'out/version-context.json').unlink()
