@@ -67,7 +67,8 @@ try{
     Assert ($plan.release -and 'menu' -in $plan.managed -and !$plan.full) 'Working-tree selection must retain focused mail UI coverage'
     Remove-Item "$fixture/game/AnimalTown.GameCube/TownGame.MailUi.cs"
 
-    # Record runner dispatch without restoring/building anything in the fixture.
+    # Record dispatch without running component suites. Selected dispatch still
+    # performs the real pinned installer and its receipt/hash verification.
     $originalDotnet=Get-Command dotnet
     & {
         $ValidationRecordedCommands=[Collections.Generic.List[string]]::new()
@@ -78,19 +79,59 @@ try{
         Set-Content "$fixture/docs/notes.md" 'Documentation only'
         & "$fixture/tools/test-changes.ps1" -BaseRef HEAD
         Assert ($ValidationRecordedCommands.Count -eq 0) 'Docs-only validation must not restore the game SDK or run dotnet'
-        Set-Content "$fixture/game/AnimalTown.GameCube/MenuNavigation.cs" '// local menu change'
-        & "$fixture/tools/test-changes.ps1" -BaseRef HEAD
-        Assert ($ValidationRecordedCommands.Count -eq 1 -and $ValidationRecordedCommands[0] -eq 'run|--project|tests/AnimalTown.Checks|-c|Release|--|--suites|menu') 'Menu validation must dispatch only its managed suite without SDK restore'
-        $ValidationRecordedCommands.Clear()
-        & "$fixture/tools/test-changes.ps1" -BaseRef HEAD -PlanOnly
-        Assert ($ValidationRecordedCommands.Count -eq 0) 'PlanOnly must not execute component checks'
-        Invoke-FixtureGit @('restore','game/AnimalTown.GameCube/MenuNavigation.cs')
-        New-Item -ItemType Directory -Force -Path "$fixture/tests/AnimalTown.MemoryChecks"|Out-Null
-        Set-Content "$fixture/tests/AnimalTown.MemoryChecks/Program.cs" '// memory fixture change'
-        & "$fixture/tools/test-changes.ps1" -BaseRef HEAD
-        Assert ($ValidationRecordedCommands.Count -eq 1 -and $ValidationRecordedCommands[0] -eq 'run|--project|tests/AnimalTown.MemoryChecks|-c|Release') 'A memory fixture must dispatch only its own resource check'
-        $plan=Get-Content "$fixture/out/validation-plan.json" -Raw|ConvertFrom-Json
-        Assert (!$plan.release) 'A resource-only fixture must publish no build'
+        Assert (!(Test-Path "$fixture/tools/restore-validation.ps1") -and !(Test-Path "$fixture/tests") -and !(Test-Path "$fixture/out/validation")) 'A no-op must need no bootstrap helper, installation or checkout'
+        $previousProtocols=$env:GIT_ALLOW_PROTOCOL
+        try{
+            # Only local Git transport is allowed in this fixture. A missing or
+            # wrong pinned checkout cannot silently fall back to network fetch.
+            $env:GIT_ALLOW_PROTOCOL='file'
+            $pin=Get-Content (Join-Path $sourceRoot 'validation.lock.json') -Raw|ConvertFrom-Json
+            $localHarness=Join-Path $sourceRoot 'out/validation/repository'
+            $localHead=(& git -C $localHarness rev-parse HEAD).Trim()
+            Assert ($LASTEXITCODE -eq 0 -and $pin.repository -ceq 'capz/AnimalTown.Validation' -and $localHead -ceq $pin.commit) 'Selected dispatch requires the actual locally available source-pinned harness'
+            Assert (!(& git -C $localHarness status --porcelain --untracked-files=normal)) 'The local harness must be clean'
+            $manifest=Get-Content (Join-Path $localHarness 'payload.json') -Raw|ConvertFrom-Json
+            $localCheckout=Join-Path $fixture 'out/validation/repository'
+            & git clone --quiet --no-checkout --no-hardlinks -c core.autocrlf=false $localHarness $localCheckout
+            Assert ($LASTEXITCODE -eq 0) 'The fixture must clone its pinned harness locally'
+            & git -C $localCheckout checkout --quiet --detach $pin.commit
+            Assert ($LASTEXITCODE -eq 0) 'The local fixture checkout must select the actual pin'
+            & git -C $localCheckout remote set-url origin 'https://github.com/capz/AnimalTown.Validation.git'
+            Assert ($LASTEXITCODE -eq 0) 'The local fixture keeps the normal pinned repository identity'
+            Copy-Item (Join-Path $sourceRoot 'tools/restore-validation.ps1') "$fixture/tools/restore-validation.ps1"
+            [IO.File]::WriteAllText((Join-Path $fixture 'validation.lock.json'),($pin|ConvertTo-Json)+"`n")
+            [IO.File]::WriteAllText((Join-Path $fixture '.gitignore'),"/out/`n"+(($manifest.files.path|ForEach-Object{'/'+$_})-join "`n")+"`n")
+            Invoke-FixtureGit @('add','.gitignore','validation.lock.json','tools/restore-validation.ps1')
+            Invoke-FixtureGit @('commit','-qm','Seed the actual local pinned installer fixture')
+            Set-Content "$fixture/game/AnimalTown.GameCube/MenuNavigation.cs" '// local menu change'
+            & "$fixture/tools/test-changes.ps1" -BaseRef HEAD
+            Assert ($ValidationRecordedCommands.Count -eq 1 -and $ValidationRecordedCommands[0] -eq 'run|--project|tests/AnimalTown.Checks|-c|Release|--|--suites|menu') 'Menu validation must verify its real payload before dispatching only its managed suite'
+            $receipt=Get-Content "$fixture/out/validation/validation-harness.json" -Raw|ConvertFrom-Json
+            Assert ($receipt.sourceCommit -ceq (Invoke-FixtureGit @('rev-parse','HEAD')).Trim() -and $receipt.validationCommit -ceq $pin.commit -and $receipt.files -eq $manifest.files.Count) 'Selected dispatch must create the real source-bound installer receipt'
+            $ValidationRecordedCommands.Clear()
+            $sentinel=Join-Path $localCheckout 'payload/tests/AnimalTown.Checks/OnlinePosePumpChecks.cs'
+            $originalBytes=[IO.File]::ReadAllBytes($sentinel)
+            try{
+                [IO.File]::AppendAllText($sentinel,"`n// fixture-only unverified payload`n")
+                & "$fixture/tools/test-changes.ps1" -BaseRef HEAD -PlanOnly
+                Assert ($ValidationRecordedCommands.Count -eq 0) 'PlanOnly must not install or execute even when the pinned payload cannot verify'
+                $rejected=$false
+                try{& "$fixture/tools/test-changes.ps1" -BaseRef HEAD}
+                catch{if($_.ToString() -notmatch 'validation|pinned|checksum'){throw};$rejected=$true}
+                Assert ($rejected -and $ValidationRecordedCommands.Count -eq 0) 'A selected suite must stop before dotnet when real pinned verification fails'
+            }finally{[IO.File]::WriteAllBytes($sentinel,$originalBytes)}
+            Invoke-FixtureGit @('restore','game/AnimalTown.GameCube/MenuNavigation.cs')
+            $resourcePlan=& {
+                . "$fixture/tools/validation-plan.ps1"
+                Get-ValidationPlan -ChangedPaths @('tests/AnimalTown.MemoryChecks/Program.cs') -Commit (Invoke-FixtureGit @('rev-parse','HEAD')).Trim()
+            }
+            Assert ($resourcePlan.schema -eq 4 -and ($resourcePlan.resources -join ',') -ceq 'memory') 'Resource dispatch uses an explicit current-schema plan'
+            $resourcePath=Join-Path $fixture 'out/resource-dispatch-plan.json'
+            [IO.File]::WriteAllText($resourcePath,($resourcePlan|ConvertTo-Json -Depth 5)+"`n")
+            & "$fixture/tools/test-changes.ps1" -ValidationPlan $resourcePath
+            Assert ($ValidationRecordedCommands.Count -eq 1 -and $ValidationRecordedCommands[0] -eq 'run|--project|tests/AnimalTown.MemoryChecks|-c|Release') 'An explicit resource plan must dispatch only its verified resource suite'
+            Assert (!$resourcePlan.release) 'A resource-only fixture must publish no build'
+        }finally{$env:GIT_ALLOW_PROTOCOL=$previousProtocols}
     }
     $restoredDotnet=Get-Command dotnet
     Assert ($restoredDotnet.CommandType -eq $originalDotnet.CommandType -and $restoredDotnet.Definition -eq $originalDotnet.Definition) 'Selection fixture must restore the real dotnet command before subsequent checks'
