@@ -86,3 +86,17 @@ test('development route stays separate from standard gates and publication',()=>
   assert.match(workflow,/qualification_decision='not-evaluated'/);
   assert.match(workflow,/physical_hardware=\$false/);
 });
+
+test('both actual helper commands isolate standard imports and disable bytecode',()=>{
+  const commands=[...workflow.matchAll(/python3[^\r\n]*tools\/people_capture\.py\s+(prepare|export)\b/g)];
+  assert.equal(commands.length,2,'Prepare and export are the only helper entrypoints');
+  function isolated(command,mode){
+    assert.deepEqual(command.trim().split(/\s+/),['python3','-I','-B','tools/people_capture.py',mode]);
+  }
+  assert.deepEqual(commands.map(match=>match[1]),['prepare','export']);
+  for(const [command,mode] of commands){
+    isolated(command,mode);
+    assert.throws(()=>isolated(command.replace(' -I',''),mode),'PYTHONPATH/source shadows must stay excluded');
+    assert.throws(()=>isolated(command.replace(' -B',''),mode),'Ignored bytecode must not be written');
+  }
+});

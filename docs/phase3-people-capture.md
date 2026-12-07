@@ -71,7 +71,9 @@ out the exact source, freezes current source main against the requested main,
 and restores and verifies only the source-committed harness. New bridge and
 exporter code must be published and adopted before requesting the capture;
 request-head helper code is never grafted onto an older source pin. A source
-main change or a harness base change requires a new explicit request.
+main change or a published harness base change before preflight requires a new
+explicit request. Both main snapshots are frozen once; later branch advances
+cannot retarget the running capture.
 
 Only a genuine independent Linux GitHub runner can use the opt-in target. The
 workflow builds a private game with `-Target game -OnlinePlay` and the existing
