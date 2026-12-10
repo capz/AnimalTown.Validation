@@ -145,7 +145,9 @@ internal static class ModelResidencyChecks
         Clock.Timestamp+=ModelResidency.IdleDelayUs+1;
         Pump(manager,true);Drain(manager);
         check(!manager.Ready(1)&&manager.ColdBytes==65536&&manager.SnapshotBytes==131072,"a later demotion creates a fresh complete ARAM snapshot");
-        manager.Enabled=false;manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        manager.Enabled=false;manager.Require(state,doors,Clock.Timestamp);
+        check(Enumerable.Range(0,ModelResidencyDemand.SpeciesCount).Where(x=>!manager.Ready(x)).All(x=>manager.Priority(x)==0),"disabling paging preserves foreground restore priority for every missing species, including absent roster entries");
+        Pump(manager);
         Drain(manager);check(manager.ColdBytes==0&&manager.BackingReleases==2,"disabling paging restores the model and reclaims its second snapshot");
         manager.Require(state,doors,Clock.Timestamp);Pump(manager);long allocated=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<10000;i++){manager.Require(state,doors,Clock.Timestamp);Pump(manager);}
@@ -627,5 +629,215 @@ internal static class ModelResidencyChecks
         beforeBudget=Clock.Timestamp;budgeted.Pump(Clock.Timestamp,false,Clock.Timestamp+100);
         check(budgetModels[1].Advances==3&&Clock.Timestamp-beforeBudget==400,"the first bounded grant remains available even when its observed cost exceeds remaining credit");
         budgeted.Stop();
+        // A slow ARAM snapshot must outlive the one-second global waiting
+        // hint. Otherwise lookahead repins it, cancellation consumes the single
+        // startup attempt, and the next package never gets its headroom.
+        var waiting=Setup(out var waitingModels,out var waitingState,out var waitingDoors);
+        waitingState.Space=0;waitingState.X=waitingState.Z=80;
+        Array.Clear(waitingState.Town.Elevation);Array.Fill(waitingState.Town.Tiles,(byte)Terrain.Grass);
+        FindPressureBand(waitingState,waitingDoors,1,true);
+        for(int i=2;i<6;i++)waitingState.Town.Residents[i].Space=17;
+        var pressure=new VisualMemoryPressure();waiting.Memory=pressure;
+        waitingModels[1].PendingDmaPolls=8;
+        const int loadPeak=650*1024,freeBefore=800*1024;
+        int loadTicket=0;
+        for(int frame=0;frame<32&&loadTicket==0;frame++){
+            Clock.Timestamp+=200000;
+            pressure.Observe(freeBefore+(waitingModels[1].IsResident?0:128*1024),0,0,Clock.Timestamp);
+            if(waiting.PrepareStartup(waitingState,waitingDoors,5,Clock.Timestamp,Clock.Timestamp+1000,false,loadPeak))
+                pressure.TryReserve(loadPeak,Clock.Timestamp,true,out loadTicket);
+        }
+        check(loadTicket!=0&&waitingModels[1].Starts==1&&waiting.Cancellations==0&&!waitingModels[1].IsResident&&waiting.Ready(0),
+            "startup finishes slow reclamation and reserves the next package without repinning invisible lookahead");
+        pressure.Cancel(loadTicket);
+        Clock.Timestamp+=4000000;pressure.Observe(10*1024*1024,0,0,Clock.Timestamp);
+        Clock.Timestamp+=4000000;pressure.Observe(10*1024*1024,0,0,Clock.Timestamp);
+        waiting.PrepareStartup(waitingState,waitingDoors,6,Clock.Timestamp,Clock.Timestamp+1000);
+        check(waiting.Required(1)&&waiting.PendingSpecies==1,"the next checkpoint restores normal lookahead after startup admission");
+        waiting.Stop();
+        VisibilityLookahead(check);
+        ColdLookaheadAdmission(check);
+        ColdPackagePressureAdmission(check);
+        ImminentInstancePreparationChecks.Run(check);
+        AramLookaheadAdmission(check);
+        BackgroundLandscapeHeadroom(check);
+    }
+    private static void VisibilityLookahead(Action<bool,string> check)
+    {
+        var manager=Setup(out var models,out var state,out var doors);
+        Pump(manager,true);Drain(manager);Pump(manager,true);Drain(manager);
+        check(!manager.Ready(1)&&!manager.Ready(2),"visibility-driven lookahead fixture starts with two complete cold packages");
+        manager.VisibleActors=1;manager.ImminentActors=1;manager.LookaheadActors=1|4;
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        check(manager.PendingSpecies==1&&manager.Priority(1)==2&&manager.RequiredActors==1&&manager.ReadyForScene&&!manager.ReadyForDemand,
+            "an invisible guarded package restores through the single owner without gating current drawing or requesting an instance");
+        manager.VisibleActors=1|8;manager.ImminentActors=1|8;manager.LookaheadActors=1|4|8;
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);Pump(manager);
+        check(manager.PendingSpecies==2&&manager.Priority(2)==0&&manager.Cancellations==1&&!manager.ReadyForScene,
+            "exact newly drawable demand cancels outer prefetch and takes the existing restore owner first");
+        for(int i=0;i<10&&!manager.Ready(2);i++)Pump(manager);
+        check(manager.Ready(2)&&manager.ReadyForScene&&!manager.ReadyForDemand&&manager.RequiredActors==(1|8),
+            "completed foreground restoration opens the scene while a separate guard package is still pending");
+        manager.LookaheadActors=manager.ImminentActors=manager.VisibleActors;
+        manager.Require(state,doors,Clock.Timestamp);manager.Stop();
+        check(!manager.Ready(1)&&manager.Cancellations==2,"departed guard demand cancels its pending restore without warming a permanently offscreen package");
+    }
+    private static void ColdLookaheadAdmission(Action<bool,string> check)
+    {
+        var memory=new VisualMemoryPressure();
+        const int peak=800*1024;const long now=1000;
+        check(!ModelResidency.CanAdmitLookahead(memory,1,peak,now)&&!ModelResidency.CanAdmitLookahead(memory,2,peak,now),
+            "speculative cold packages require an available physical-memory observation before either lookahead rank can admit");
+        memory.Observe(1400*1024,0,0,now);
+        check(memory.UnderPressure&&ModelResidency.CanAdmitLookahead(memory,1,peak,now),
+            "sliced ARAM or warm-instance imminent work can use sufficient real headroom below the ordinary low watermark");
+        check(!ModelResidency.CanAdmitLookahead(memory,2,peak,now),
+            "outer lookahead remains optional while memory pressure is active");
+        memory.Observe(900*1024,0,0,now);
+        check(!ModelResidency.CanAdmitLookahead(memory,1,peak,now)&&memory.WaitingPeakBytes==0&&memory.ReservedBytes==0,
+            "insufficient imminent preflight preserves the safety reserve without requesting reclamation or charging a ticket");
+        memory.Observe(1400*1024,0,0,now);
+        int ticket;
+        check(!memory.TryReserve(2*1024*1024,now,true,out ticket)&&memory.WaitingPeakBytes>0,
+            "cold-package fixture has a genuine essential allocation waiting for headroom");
+        int waiting=memory.WaitingPeakBytes;
+        check(!ModelResidency.CanAdmitLookahead(memory,1,peak,now)&&!ModelResidency.CanAdmitLookahead(memory,2,peak,now)&&memory.WaitingPeakBytes==waiting&&memory.ReservedBytes==0,
+            "an essential headroom wait suppresses both cold lookahead ranks without consuming or changing its reservation state");
+        memory.Observe(8*1024*1024,0,0,4000000);memory.Observe(8*1024*1024,0,0,8000000);
+        check(!memory.UnderPressure&&ModelResidency.CanAdmitLookahead(memory,2,peak,8000000),
+            "outer lookahead admission resumes after physical pressure and the essential wait have cleared");
+    }
+    private static void ColdPackagePressureAdmission(Action<bool,string> check)
+    {
+        var memory=new VisualMemoryPressure();const int peak=800*1024;const long now=1000;
+        check(!ModelResidency.CanAdmitColdLookahead(memory,1,peak,now),
+            "never-loaded guard packages require a physical headroom observation");
+        memory.Observe(4*1024*1024,0,0,now);
+        check(ModelResidency.CanAdmitColdLookahead(memory,1,peak,now)&&ModelResidency.CanAdmitColdLookahead(memory,2,peak,now),
+            "healthy observed memory admits both imminent and outer cold-package guards");
+        check(memory.TryReserve(peak,now,true,out int ticket),"healthy memory still admits a current drawable cold package");
+        memory.Cancel(ticket);
+        memory.Observe(1400*1024,0,0,now);
+        for(int frame=0;frame<120;frame++){
+            check(!ModelResidency.CanAdmitColdLookahead(memory,1,peak,now+frame*33333)&&
+                !ModelResidency.CanAdmitColdLookahead(memory,2,peak,now+frame*33333),
+                "pressure skips never-loaded guard packages before starting speculative read/parse work");
+        }
+        check(memory.UnderPressure&&memory.WaitingPeakBytes==0&&memory.ReservedBytes==0&&memory.RetryAt==0&&memory.FailureCount==0,
+            "repeated skipped cold guards do not invent reservations, reclamation demand, failure backoff or pressure churn");
+        check(ModelResidency.CanAdmitLookahead(memory,1,peak,now),
+            "sliced ARAM and bounded warm-instance imminent work retain their existing pressure policy");
+        check(memory.TryReserve(peak,now,true,out ticket),
+            "a genuinely current cold package remains admissible under pressure when its actual bound fits");
+        memory.Cancel(ticket);
+        memory.Observe(4*1024*1024,0,0,4000000);memory.Observe(4*1024*1024,0,0,8000000);
+        check(ModelResidency.CanAdmitColdLookahead(memory,1,peak,8000000)&&ModelResidency.CanAdmitColdLookahead(memory,2,peak,8000000),
+            "cold-package guard work resumes after observed pressure recovery");
+    }
+    private static void AramLookaheadAdmission(Action<bool,string> check)
+    {
+        var manager=Setup(out var models,out var state,out var doors);
+        Pump(manager,true);Drain(manager);Pump(manager,true);Drain(manager);
+        var memory=new VisualMemoryPressure();manager.Memory=memory;
+        const int free=2*1024*1024;
+        memory.Observe(free,0,0,Clock.Timestamp);
+        int blockedBytes=free-VisualMemoryPressure.SafetyBytes-manager.RestorePeak(1)+1;
+        check(memory.TryReserve(blockedBytes,Clock.Timestamp,true,out int blocker),
+            "ARAM guard fixture owns real concurrent headroom while remaining above the pressure watermark");
+        manager.VisibleActors=1;manager.ImminentActors=1|4;manager.LookaheadActors=1|4;
+        manager.Require(state,doors,Clock.Timestamp);
+        int starts=models[1].Starts,demotions=manager.Demotions;
+        for(int frame=0;frame<120;frame++){
+            Clock.Timestamp+=33333;manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        }
+        check(manager.PendingSpecies<0&&models[1].Starts==starts&&manager.Demotions==demotions&&
+            !memory.UnderPressure&&memory.WaitingPeakBytes==0&&memory.ReservedBytes==blockedBytes&&memory.RetryAt==0&&memory.FailureCount==0,
+            "denied imminent ARAM guards neither restore nor invent pressure, waiting demand, backoff or reclamation");
+        Pump(manager,true);
+        check(manager.PendingSpecies==3&&!manager.Ready(1),
+            "a denied guard does not block the normal pump from demoting an unrelated eligible idle owner");
+        Drain(manager);
+        check(manager.Demotions==demotions+1&&memory.WaitingPeakBytes==0,
+            "ordinary requested demotion can finish while speculative ARAM headroom remains unavailable");
+
+        manager.VisibleActors=1|8;manager.ImminentActors=1|4|8;manager.LookaheadActors=1|4|8;
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        check(memory.UnderPressure&&memory.WaitingPeakBytes==manager.RestorePeak(2)&&models[1].Starts==starts,
+            "a genuinely drawable denied restore retains its essential waiting/reclamation behavior instead of starting guard work");
+        Drain(manager);
+        memory.Cancel(blocker);memory.Observe(free,0,0,Clock.Timestamp);
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        check(manager.PendingSpecies==2&&manager.Priority(2)==0&&models[1].Starts==starts,
+            "fresh real headroom goes to the active foreground before any imminent ARAM guard");
+        manager.ImminentActors=manager.LookaheadActors=manager.VisibleActors;
+        manager.Require(state,doors,Clock.Timestamp);Drain(manager);
+        memory.Observe(free,0,0,Clock.Timestamp);
+        manager.ImminentActors=manager.LookaheadActors=1|4|8;
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        check(manager.PendingSpecies==1&&manager.Priority(1)==1&&manager.ReadyForScene,
+            "an imminent ARAM guard resumes once actual demand is ready and observed physical headroom fits");
+        Drain(manager);memory.Observe(free,0,0,Clock.Timestamp);
+        check(manager.Ready(1)&&manager.Cancellations==0&&manager.Failures==0&&memory.ReservedBytes==0&&memory.WaitingPeakBytes==0,
+            "successful deferred guard restoration retains cancellation/failure semantics and settles its real reservation");
+        manager.Stop();
+    }
+    private static void BackgroundLandscapeHeadroom(Action<bool,string> check)
+    {
+        var manager=Setup(out var models,out var state,out var doors);
+        const int peak=481680,terrainPeak=8192;
+        models[1].PackageBytes=(peak-ModelMemoryPlan.LoadGuardBytes)/2;manager.RecordWarmPeak(1,0);
+        models[2].PackageBytes=128*1024;
+        Pump(manager,true);Drain(manager);
+        check(manager.RestorePeak(1)==peak&&!manager.Ready(1),"background fixture retains the recorded Bunny restore bound on a cold model");
+        var memory=new VisualMemoryPressure();manager.Memory=memory;manager.BackgroundNpcRestores=true;
+        manager.VisibleActors=1;manager.ImminentActors=manager.LookaheadActors=1|4;
+        memory.Observe(750312,0,0,Clock.Timestamp);
+        check(memory.TryReserve(terrainPeak,Clock.Timestamp,true,out int terrain),"recorded terrain work retains its independent in-flight reservation");
+        manager.Require(state,doors,Clock.Timestamp);
+        check(!manager.CanAdmitBackgroundPackage(1,peak,1,Clock.Timestamp)&&memory.WaitingPeakBytes==0&&memory.ReservedBytes==terrainPeak,
+            "a guard cannot start the recorded Bunny overlap against 750312 free bytes without disturbing essential headroom");
+        memory.Observe(650088,0,0,Clock.Timestamp);
+        check(!manager.CanAdmitBackgroundPackage(1,peak,1,Clock.Timestamp)&&memory.WaitingPeakBytes==0&&memory.RetryAt==0&&memory.FailureCount==0,
+            "lower recorded free memory also skips background guards without creating failure or reclamation demand");
+        check(manager.CanAdmitBackgroundPackage(state.Species,peak,0,Clock.Timestamp),"the selected player retains its strict ordinary admission rather than a background overlap bound");
+        manager.OnlineSpeciesMask=1<<1;
+        check(manager.CanAdmitBackgroundPackage(1,peak,0,Clock.Timestamp),"online player demand retains the existing foreground model admission");
+        manager.OnlineSpeciesMask=0;
+        manager.BackgroundNpcRestores=false;
+        check(manager.CanAdmitBackgroundPackage(1,peak,0,Clock.Timestamp),"room, portal and inspection policy can retain strict foreground admission");
+        manager.BackgroundNpcRestores=true;
+        manager.VisibleActors=manager.ImminentActors=manager.LookaheadActors=1|4;
+        manager.Require(state,doors,Clock.Timestamp);
+        int physicalBefore=models.Sum(model=>model.NativeBytes),starts=models[1].Starts;
+        Pump(manager);
+        check(manager.PendingSpecies==2&&memory.WaitingPeakBytes==ModelResidency.BackgroundPackageHeadroom(peak)&&
+            memory.ReservedBytes==terrainPeak&&models[1].Starts==starts&&memory.RetryAt==0&&memory.FailureCount==0,
+            "visible background denial requests the larger real headroom and starts bounded eligible reclamation without a phantom ticket or failure");
+        bool observedOverlap=false;
+        for(int frame=0;frame<100&&!manager.Ready(1);frame++){
+            Clock.Timestamp+=33333;
+            int free=650088+physicalBefore-models.Sum(model=>model.NativeBytes);
+            memory.Observe(free,0,0,Clock.Timestamp);manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+            if(!observedOverlap&&manager.PendingSpecies==1){
+                check(memory.UnderPressure&&memory.ReservedBytes==peak+terrainPeak,
+                    "background restoration can progress before pressure hysteresis clears while reserving only its normal model peak");
+                int worstFree=memory.FreeBytes-peak;
+                memory.Observe(worstFree,0,0,Clock.Timestamp);
+                int liveDebt=memory.ReservedBytes;
+                bool sceneAdmitted=memory.TryReserve(ModelResidency.BackgroundSceneHeadroom,Clock.Timestamp,true,out int nextScene);
+                check(memory.HasReservation(terrain)&&liveDebt==peak+terrainPeak&&sceneAdmitted,
+                    "even worst-case fully sampled model growth leaves 64KiB for required landscape work while both original reservations remain live");
+                memory.Cancel(nextScene);observedOverlap=true;
+            }
+        }
+        check(observedOverlap&&manager.Ready(1)&&manager.Failures==0&&memory.RetryAt==0,
+            "eligible owners retire and the visible background model eventually restores without permanent under-pressure starvation");
+        memory.Observe(2*1024*1024,0,0,Clock.Timestamp);memory.Cancel(terrain);
+        check(memory.ReservedBytes==0,"completed background restore debt settles through the ordinary physical observation");
+        bool rejected=false;try{ModelResidency.BackgroundPackageHeadroom(int.MaxValue);}catch(InvalidOperationException){rejected=true;}
+        check(rejected,"background overlap planning rejects overflow instead of wrapping a reservation bound");
+        rejected=false;try{ModelResidency.BackgroundPackageHeadroom(-1);}catch(InvalidOperationException){rejected=true;}
+        check(rejected,"background overlap planning rejects negative allocation estimates");
+        manager.Stop();
     }
 }

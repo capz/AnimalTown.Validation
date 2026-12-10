@@ -2,4 +2,10 @@
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainRenderer.Snow.cs" Link="TerrainRenderer.Snow.cs" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../game/AnimalTown.GameCube/SnowEdgeRenderer.cs" Link="SnowEdgeRenderer.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/SnowEdgeRenderer.Geometry.cs" Link="SnowEdgeRenderer.Geometry.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/TerrainIndexBuffer.cs" Link="TerrainIndexBuffer.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/TerrainMeshCache.cs" Link="TerrainMeshCache.cs" />
+  </ItemGroup>
 </Project>

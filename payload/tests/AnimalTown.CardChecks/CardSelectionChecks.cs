@@ -44,8 +44,9 @@ internal static class CardSelectionChecks
         check(UserOptionsStorage.Save(options)&&UserOptionsStorage.Load().Widescreen&&UserOptionsStorage.Status.Contains("Slot B"),"video options write and reload on Slot B");
         check(b.Files[CardSettingsStorage.DebugFile].SequenceEqual(originalDebug),"video save leaves the dedicated debug file byte-identical");
         var originalVideo=b.Files[CardSettingsStorage.VideoFile].ToArray();
-        var config=new DevConfig();config.Values[DevConfig.GroundMipBandsIndex]=1;
+        var config=new DevConfig();config.Values[DevConfig.GroundMipBandsIndex]=1;config.Values[DevConfig.SnowRimSpreadIndex]=12;
         check(DevConfigStorage.Save(config)&&DevConfigStorage.Load().Values[DevConfig.GroundMipBandsIndex]==1,"debug settings write and reload on Slot B");
+        check(DevConfigStorage.Load().Values[DevConfig.SnowRimSpreadIndex]==12,"version-nine snow spread persists on the selected card without a town rewrite");
         check(b.Files[CardSettingsStorage.VideoFile].SequenceEqual(originalVideo),"debug save leaves the dedicated video file byte-identical");
         session.State.Wallet++;new SaveRepository(new CardSaveStorage(b,banner,icon,SaveCards.Device)).Save(session.State);
         check(TownSession.Load().State.Wallet==session.State.Wallet,"subsequent town saves publish to Slot B");

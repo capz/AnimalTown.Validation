@@ -9,7 +9,7 @@ internal static class TerrainStreamingChecks
         ArchiveVisibility(check,cachedRows);
         foreach(float focus in new[]{.25f,40.25f,Town.Height-.25f})for(int offset=-60;offset<=36;offset+=4){
             int top=(int)Math.Floor(focus/4)*4+offset;var bounds=new TerrainSectionBounds(cachedRows,new CylinderMotion(focus),top,focus);
-            foreach(float delta in new[]{-.249f,.249f})foreach(float eye in new[]{0f,2f})foreach(float height in new[]{-.5f,0,2.01f})for(int n=0;n<=8;n++){
+            foreach(float delta in new[]{-.249f,.249f})foreach(float eye in new[]{0f,2f,4f})foreach(float height in new[]{-.5f,0,2.01f,4.01f})for(int n=0;n<=8;n++){
                 var p=CylinderWorld.Surface(top+n*.5f,focus+delta,height);float y=p.Y-(eye-1),z=p.Z-delta;
                 check(y>=bounds.MinY&&y<=bounds.MaxY&&z>=bounds.MinZ&&z<=bounds.MaxZ,"section boxes include every row chord, river bottom, cap and fractional / eye-height camera shift");
             }
@@ -40,7 +40,7 @@ internal static class TerrainStreamingChecks
             for(int z=0;z<Town.Height;z++)for(int x=0;x<Town.Width;x+=TerrainStream.Width)if(!TerrainSectionPlan.Walls(town,x,z)){
                 for(int cx=x;cx<x+TerrainStream.Width;cx++){
                     int kind=town.At(cx,z);if(kind==(int)Terrain.Bridge||WaterSurface.IsWater(town,cx,z))continue;
-                    check(TerrainElevation.Mode(town,cx,z)<TerrainElevation.CornerUpLeft,"a skipped wall row contains no diagonal caps");
+                    check(!TerrainElevation.IsCorner(TerrainElevation.Mode(town,cx,z)),"a skipped wall row contains no diagonal caps");
                     for(int side=0;side<4;side++){
                         int nx=cx+(side==1?1:side==3?-1:0),nz=z+(side==0?-1:side==2?1:0);
                         if(kind==(int)Terrain.Beach&&WaterTerrain.IsSea(town,nx,nz))continue;

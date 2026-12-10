@@ -16,7 +16,7 @@ enum {
     GX_FALSE=0,GX_TRUE=1,GX_TF_I4=0,GX_TF_I8=1,GX_TF_IA4=2,GX_TF_IA8=3,GX_TF_RGB565=4,
     GX_NEAR=0,GX_LINEAR=1,GX_CLAMP=0,GX_REPEAT=1,GX_ANISO_1=0,
     GX_TEXMAP0=0,GX_TEXMAP1=1,GX_TEXMAP2=2,GX_TEXMAP3=3,GX_TEXMAP4=4,GX_TEXMAP5=5,GX_TEXMAP6=6,
-    GX_TEXCOORD0=0,GX_TEXCOORD1=1,GX_TEXCOORD2=2,GX_TEXCOORD3=3,GX_TEXCOORD4=4,GX_TEXCOORD5=5,GX_TEXCOORD6=6,
+    GX_TEXCOORD0=0,GX_TEXCOORD1=1,GX_TEXCOORD2=2,GX_TEXCOORD3=3,GX_TEXCOORD4=4,GX_TEXCOORD5=5,GX_TEXCOORD6=6,GX_TEXCOORD7=7,
     GX_TEXCOORD_NULL=255,GX_TEXCOORDNULL=255,GX_TEXMAP_NULL=255,GX_TEXMAP_DISABLE=256,GX_COLOR_NULL=255,GX_COLOR0A0=4,
     GX_TEXMTX0=30,GX_TEXMTX1=33,GX_TEXMTX2=36,GX_TEXMTX3=39,GX_TEXMTX4=42,GX_TEXMTX5=45,GX_TEXMTX6=48,GX_TEXMTX7=51,GX_TEXMTX8=54,
     GX_TG_MTX2x4=1,GX_TG_MTX3x4=0,GX_MTX2x4=1,GX_MTX3x4=0,GX_TG_TEX0=4,GX_TG_TEX1=5,GX_TG_POS=0,GX_IDENTITY=60,
@@ -114,6 +114,9 @@ static float view_matrix[16],projection_matrix[16];
 static void identity(float *m){memset(m,0,16*sizeof(float));m[0]=m[5]=m[10]=m[15]=1;}
 static void multiply(float *out,const float *a,const float *b){float m[16];for(int c=0;c<4;c++)for(int r=0;r<4;r++){m[c*4+r]=0;for(int k=0;k<4;k++)m[c*4+r]+=a[k*4+r]*b[c*4+k];}memcpy(out,m,sizeof m);}
 #include "dnd_tev_backend.inc"
+#include "../tools/native-shadow-snow-rim.h"
+const uint8_t animaltown_snow_rim_pixels[SU_SNOW_RIM_BYTES]={SU_SNOW_RIM_PIXELS};
+const SuSnowRim *animaltown_snow_rim_view(void){return NULL;}
 #include "../tools/native-shadow-union-gx.inc"
 #include "../tools/native-water-optics.inc"
 
@@ -132,7 +135,7 @@ static void make_effect(void){
 static void record_draw(int optics){
     unsigned bindings=0;DndDrawVertex triangle[3]={{.u=0,.v=0,.color=144},{.u=1,.v=0,.color=144},{.u=0,.v=1,.color=144}};
     dnd_draw_backend_tev(&effect,true);GX_SetNumTexGens(2);GX_SetBlendMode(GX_BM_BLEND,GX_BL_SRCALPHA,GX_BL_INVSRCALPHA,0);
-    town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);if(optics)town_water_optics_apply(&material,world,&bindings);
+    town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);if(optics)town_water_optics_apply(&material,world,&bindings);
 }
 static int channel(GXColor c,int n){return n==0?c.r:n==1?c.g:n==2?c.b:c.a;}
 static int clamp_byte(int v){return v<0?0:v>255?255:v;}

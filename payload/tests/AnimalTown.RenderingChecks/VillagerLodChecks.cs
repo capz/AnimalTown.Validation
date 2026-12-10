@@ -26,6 +26,31 @@ internal static class VillagerLodChecks
         clock.Step(1,2,true);check(clock.Clip(1)==2&&clock.Consume(1,true,2)==0,"an authored idle clip remains selected while its distant pose is deferred");
         clock.Step(1,2,true);check(Math.Abs(clock.Consume(1,true,2)-2f/30)<.000001f,"authored idle animation advances at the same bounded fifteen-Hz cadence");
         Occlusion(check);
+        Lookahead(check);
+    }
+    private static void Lookahead(Action<bool,string> check)
+    {
+        var state=new GameState(204){Species=0,Space=0,X=64,Z=60,HousePlaced=true};
+        Array.Fill(state.Town.Tiles,(byte)Terrain.Grass);Array.Clear(state.Town.Elevation);
+        for(int i=0;i<6;i++)state.Town.Residents[i].Space=16+i;
+        var resident=state.Town.Residents[1];resident.Space=0;
+        var actors=new ActorFrameVisibility();var doors=new PortalSystem();var camera=new InteriorCamera();
+        int imminentOnly=0,outerOnly=0,outside=0;
+        for(int z=0;z<Town.Height;z+=4)for(int x=0;x<Town.Width;x+=4){
+            resident.PosX=x+.5f;resident.PosZ=z+.5f;actors.Prepare(state,doors,camera,0,0);
+            var center=CylinderWorld.Surface(resident.PosZ,state.Z,.9f);
+            bool near=RenderView.Sphere(resident.PosX,center.Y,center.Z,2.7f+ModelResidencyDemand.ImminentGuard,state.X,state.Z,0)&&RenderView.AboveHorizon(center.Y,center.Z,2.7f+ModelResidencyDemand.ImminentGuard,state.Z,0);
+            bool far=RenderView.Sphere(resident.PosX,center.Y,center.Z,2.7f+ModelResidencyDemand.OutdoorGuard,state.X,state.Z,0)&&RenderView.AboveHorizon(center.Y,center.Z,2.7f+ModelResidencyDemand.OutdoorGuard,state.Z,0);
+            check(((actors.ImminentMask&4)!=0)==near&&((actors.LookaheadMask&4)!=0)==far,"one actor visibility pass derives exact bounded upcoming envelopes from the existing projected center");
+            check((actors.NeededMask&~actors.ImminentMask)==0&&(actors.ImminentMask&~actors.LookaheadMask)==0,"drawable demand stays inside both restoration guards");
+            if((actors.ImminentMask&4)!=0&&(actors.NeededMask&4)==0)imminentOnly++;
+            if((actors.LookaheadMask&4)!=0&&(actors.ImminentMask&4)==0)outerOnly++;
+            if((actors.LookaheadMask&4)==0)outside++;
+        }
+        check(imminentOnly>0&&outerOnly>0&&outside>0,"fixture exercises imminent, outer and permanently distant culled actors");
+        long allocated=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<1000;i++)actors.Prepare(state,doors,camera,0,0);
+        check(GC.GetAllocatedBytesForCurrentThread()==allocated,"upcoming masks add no per-frame managed allocations or extra actor arrays");
     }
     private static void Occlusion(Action<bool,string> check)
     {
@@ -67,6 +92,9 @@ internal static class VillagerLodChecks
         var resident=state.Town.Residents[0];resident.Space=0;resident.PosX=63.5f;resident.PosZ=25;
         actors.Prepare(state,doors,camera,0,0);check(actors.Visible[1],"a real 2.7m animated envelope survives the previous viewport/horizon culling behind a nearby cottage");
         actors.Prepare(state,doors,camera,0,0,1);check(!actors.Visible[1]&&actors.OccludedActors>0,"opaque building rejection removes an actual established actor bound before animation and submission");
+        check((actors.NeededMask&2)==0&&(actors.LookaheadMask&2)!=0,"a silhouette hidden by a small wall can restore before its expanded movement envelope emerges");
+        var demand=new ModelResidencyDemand();demand.Prepare(state,doors,visibleActors:actors.NeededMask);
+        check((demand.RequiredActors&2)==0,"a proven occluded actor has no package or instance demand");
         resident.PosX+=4;actors.Prepare(state,doors,camera,0,0,1);check(actors.Visible[1],"a real animated silhouette beside the opaque core remains visible");
         state.X=32.5f;state.Z=30;
         proxies.Prepare(state,0,0,true);check(proxies.Count==0,"flat ground does not invent raised-cliff occluders");

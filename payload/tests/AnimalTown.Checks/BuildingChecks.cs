@@ -50,7 +50,7 @@ internal static class BuildingChecks
             int count=0;for(int wall=0;wall<4;wall++)if(camera.WallVisible(wall))count++;
             check(count==3&&!camera.WallVisible(frontWalls[turn]),"each cardinal view retains both side walls and the back while cutting away its front wall");
         }
-        var journeyState=new GameState(931);journeyState.Space=16;journeyState.X=2;journeyState.Z=2;
+        var journeyState=new GameState(931);journeyState.Space=16;journeyState.X=3.5f;journeyState.Z=2;
         for(int i=0;i<6;i++){BuildingWorld.Entrance(journeyState,i+1,out float x,out float z);var v=journeyState.Town.Residents[i];v.PosX=x;v.PosZ=z;v.X=(int)x;v.Z=(int)z;v.JourneyBuilding=i+1;v.JourneyPhase=1;v.JourneyNextX=32;v.JourneyNextZ=28;}
         var journeys=new VillagerJourney();int entered=0,left=0,resumed=0;
         for(int tick=0;tick<2200;tick++){
@@ -66,7 +66,7 @@ internal static class BuildingChecks
         var visitors=new[]{new SavedVisitor(171,0,new JobIdentity(171,1),"Juniper","hello",2,0),new SavedVisitor(283,1,new JobIdentity(283,2),"Sorrel","hiya",3,0)};
         int everyone=(1<<Town.NpcActorCount)-1,peakCrowd=0;
         foreach(int seed in new[]{204,931,911,912}){
-            var generated=new GameState(seed){Space=16,X=2,Z=2};generated.SetTownVisitors(visitors);
+            var generated=new GameState(seed){Space=16,X=3.5f,Z=2};generated.SetTownVisitors(visitors);
             var travel=new VillagerJourney();int visited=0,returned=0;
             for(int frame=0;frame<7200&&returned!=everyone;frame++){
                 travel.Tick(generated);check(travel.Outdoors.LastExpansions<=128&&travel.Indoors.LastExpansions<=128,"generated-town journeys preserve both shared search budgets");
@@ -74,6 +74,10 @@ internal static class BuildingChecks
                     if(generated.Town.NpcAt(i).Space!=0)visited|=1<<i;else if((visited&(1<<i))!=0)returned|=1<<i;
                 }
                 if(frame%60==0)peakCrowd=Math.Max(peakCrowd,PeakNpcCrowd(generated));
+            }
+            if(visited!=everyone||returned!=everyone)for(int diagnosticNpc=0;diagnosticNpc<Town.NpcActorCount;diagnosticNpc++)if(generated.NpcPresent(diagnosticNpc)){
+                var v=generated.Town.NpcAt(diagnosticNpc);var diagnosticRoute=travel.Outdoors.Routes[diagnosticNpc];
+                Console.WriteLine($"route {seed}/{diagnosticNpc}: p={v.PosX},{v.PosZ} space={v.Space} phase={v.JourneyPhase} building={v.JourneyBuilding} dwell={v.Dwell} goal={diagnosticRoute.GoalX},{diagnosticRoute.GoalZ} stuck={diagnosticRoute.Stuck} path={diagnosticRoute.Index}/{diagnosticRoute.Length} local={diagnosticRoute.LocalIndex}/{diagnosticRoute.LocalLength} door={travel.Doors.Actors[diagnosticNpc+1].Phase}");
             }
             check(visited==everyone&&returned==everyone,$"all residents and visitors enter and leave buildings from distributed spawns in town {seed} (entered {visited:x}, returned {returned:x})");
         }
@@ -203,12 +207,13 @@ internal static class BuildingChecks
         check(s.Space==0&&Math.Abs(s.X-ex)<.001f&&Math.Abs(a.PosX-ex)>=.44f&&Math.Abs(b.PosX-ex)>=.44f,
             "player exit clears both the exterior doorway and the landing");
 
-        s.Space=16;a.PosX=32.5f;a.PosZ=b.PosZ=40.5f;b.PosX=33;
+        float contact=VillagerCollision.Separation(s,1,2);
+        s.Space=16;a.PosX=32.5f;a.PosZ=b.PosZ=40.5f;b.PosX=a.PosX+contact+.01f;float beforePush=b.PosX;
         var nav=new VillagerNavigation();
         Array.Fill(nav.Paused,true);nav.Tick(s);nav.Paused[0]=false;
         var route=nav.Routes[0];route.Path[0]=40*Town.Width+34;route.Length=1;route.Wait=0;
         for(int tick=0;tick<7;tick++)nav.Tick(s);
-        check(a.PosX>32.6f&&b.PosX>33.05f&&b.PosX-a.PosX>=.44f,
+        check(a.PosX>32.6f&&b.PosX>beforePush+.05f&&b.PosX-a.PosX>=contact,
             "outdoor villagers can push an idle villager without occupying the same space");
 
         a.PosX=b.PosX=33.5f;a.PosZ=45.5f;b.PosZ=46.5f;nav.Paused[1]=false;
@@ -216,10 +221,10 @@ internal static class BuildingChecks
         for(int tick=0;tick<500&&(a.PosZ<=48||b.PosZ>=44);tick++)nav.Tick(s);
         check(a.PosZ>48&&b.PosZ<44,"walkers on opposing routes use different sides and continue past each other");
 
-        s.Space=0;a.Space=b.Space=16;a.PosX=1.25f;b.PosX=1.75f;a.PosZ=b.PosZ=2.75f;
+        s.Space=0;a.Space=b.Space=16;a.PosX=1.25f;b.PosX=a.PosX+contact+.01f;beforePush=b.PosX;a.PosZ=b.PosZ=2.75f;
         var indoors=new InteriorNavigation();
         for(int tick=0;tick<40;tick++){indoors.BeginTick();indoors.Tick(s,1,3.25f,2.75f);}
-        check(a.PosX>1.5f&&b.PosX>1.9f&&BuildingWorld.CanStand(s,16,b.PosX,b.PosZ,2,true),
+        check(a.PosX>1.5f&&b.PosX>beforePush+.15f&&BuildingWorld.CanStand(s,16,b.PosX,b.PosZ,2,true),
             "indoor villagers can push an idle villager along clear floor");
 
         Array.Clear(s.Pockets);

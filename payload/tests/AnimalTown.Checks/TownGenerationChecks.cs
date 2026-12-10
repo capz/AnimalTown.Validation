@@ -6,7 +6,7 @@ internal static class TownGenerationChecks
     internal static void Run(Action<bool,string> check)
     {
         SavedVisitor[] guests={new SavedVisitor(12,0,new JobIdentity(12,1),"Rowan","hello",0,0),new SavedVisitor(12,1,new JobIdentity(12,2),"Ash","hello",1,0)};
-        var signatures=new HashSet<uint>();var visited=new bool[Town.Cells];var blocked=new bool[Town.Cells];var queue=new int[Town.Cells];
+        var signatures=new HashSet<uint>();var elevations=new HashSet<uint>();var raisedCounts=new HashSet<int>();int upperTowns=0,crossingTowns=0;var visited=new bool[Town.Cells];var blocked=new bool[Town.Cells];var queue=new int[Town.Cells];
         for(int sample=0;sample<68;sample++){
             int seed=sample<64?sample:sample==64?int.MinValue:sample==65?int.MaxValue:sample==66?-1:7319;
             var state=new GameState(seed);var town=state.Town;uint hash=2166136261;
@@ -16,7 +16,19 @@ internal static class TownGenerationChecks
             check(trees==192&&town.GroundCount==194,"bounded deterministic vegetation population at sixty percent of the previous tree count");
             int cherries=town.Ground.Take(town.GroundCount).Count(g=>g.Kind==3&&g.Item==Catalog.CherrySapling);
             check(cherries>0&&cherries<trees/4,"each new town has a small share of cherry blossom trees");
-            check(town.Elevation.Count(mode=>mode==TerrainElevation.RampNorth)==12,"three complete terraces retain their two-by-two ramps within compact bounds");
+            uint elevationHash=2166136261;int raised=0,upper=0,ramps=0;bool crosses=false;
+            for(int z=0;z<Town.Height;z++)for(int x=0;x<Town.Width;x++){
+                int cell=z*Town.Width+x,mode=town.Elevation[cell],shape=TerrainElevation.Shape(mode);
+                elevationHash=unchecked((elevationHash^(uint)mode)*16777619);
+                check(mode<=TerrainElevation.MaximumMode,"elevation remains within the saved mode range");
+                if(mode==0)continue;raised++;if(mode>=TerrainElevation.TierStride)upper++;if(shape>=2&&shape<=5)ramps++;
+                check(town.At(x,z)==(int)Terrain.Grass&&!town.InReserve(x,z),"cliffs avoid water, structures and starter land");
+                check(mode==town.Elevation[(z/2*2)*Town.Width+x/2*2],"each two-metre section retains a single shape and tier");
+                if(x%Town.ScreenTileSize==0&&x>0&&TerrainElevation.Mode(town,x-1,z)!=0)crosses=true;
+                if(z%Town.ScreenTileSize==0&&z>0&&TerrainElevation.Mode(town,x,z-1)!=0)crosses=true;
+            }
+            check(raised>100&&ramps>=4&&ramps%4==0,"new towns contain connected platforms with complete ramp sections");
+            if(sample<64){elevations.Add(elevationHash);raisedCounts.Add(raised);}if(upper>0)upperTowns++;if(crosses)crossingTowns++;
             int front=0,back=0;queue[back++]=38*Town.Width+18;visited[queue[0]]=true;
             while(front<back){int cell=queue[front++],x=cell%Town.Width,z=cell/Town.Width;
                 for(int d=0;d<4;d++){int nx=x+(d==0?-1:d==1?1:0),nz=z+(d==2?-1:d==3?1:0);if(!town.Inside(nx,nz))continue;int next=nz*Town.Width+nx;if(!visited[next]&&!blocked[next]&&town.Walkable(nx,nz)&&TerrainElevation.Traverse(town,x+.5f,z+.5f,nx+.5f,nz+.5f)){visited[next]=true;queue[back++]=next;}}
@@ -42,7 +54,7 @@ internal static class TownGenerationChecks
             check(bodies==3||bodies==4,"river joins ocean, with two or three separate ponds");
             byte[] encoded=SaveCodec.Encode(state);var loaded=SaveCodec.Decode(encoded);check(encoded.SequenceEqual(SaveCodec.Encode(loaded)),"generated map, seed and objects survive save round trip");
             check(!loaded.NpcVisitor(5).HasValue&&!loaded.NpcPresent(6),"foreign actors are projected from their source cards at town entry");
-            if(sample<4){var same=new Town(seed);check(same.Tiles.SequenceEqual(town.Tiles)&&same.GroundCount==town.GroundCount,"same seed reproduces terrain");bool objects=true;for(int i=0;i<town.GroundCount;i++)objects&=same.Ground[i].X==town.Ground[i].X&&same.Ground[i].Z==town.Ground[i].Z&&same.Ground[i].Item==town.Ground[i].Item;check(objects,"same seed reproduces vegetation");same.Generate();check(same.GroundCount==town.GroundCount,"unplayed generation does not accumulate objects");}
+            if(sample<4){var same=new Town(seed);check(same.Tiles.SequenceEqual(town.Tiles)&&same.Elevation.SequenceEqual(town.Elevation)&&same.GroundCount==town.GroundCount,"same seed reproduces terrain");bool objects=true;for(int i=0;i<town.GroundCount;i++)objects&=same.Ground[i].X==town.Ground[i].X&&same.Ground[i].Z==town.Ground[i].Z&&same.Ground[i].Item==town.Ground[i].Item;check(objects,"same seed reproduces vegetation");same.Generate();check(same.GroundCount==town.GroundCount,"unplayed generation does not accumulate objects");}
         }
         check(signatures.Count>=60,"different seeds change terrain rather than only tree positions");
         VisitorIdentity(check);
@@ -51,6 +63,8 @@ internal static class TownGenerationChecks
         check(!tutorial.NpcPresent(5)&&!tutorial.NpcPresent(6),"empty visitor slots leave five neighbours");
         for(int i=0;i<Town.LocalResidentCount;i++)tutorial.Talk(i);
         check(tutorial.Tutorial==6,"introductions complete after meeting the five neighbours");
+        check(elevations.Count>=60&&raisedCounts.Count>=16,"seeds vary cliff outlines and areas, not just fixed-size locations");
+        check(upperTowns>=60&&crossingTowns>=60,"NH-inspired stacked terraces span acre boundaries across seeds");
         var edited=new GameState(42);edited.Town.SetTerrain(90,90,Terrain.Plaza);var roundtrip=SaveCodec.Decode(SaveCodec.Encode(edited));check(roundtrip.Town.At(90,90)==(int)Terrain.Plaza,"saved edits are not replaced with seeded terrain");
         edited.Rollover(1,1);bool refused=false;try{edited.Town.Generate();}catch(InvalidOperationException){refused=true;}check(refused,"played town cannot be accidentally regenerated");
         Console.WriteLine("Town generation: 68 seed sweep, connected playable land, river/sea/pond topology, crossings, determinism and save preservation passed");
