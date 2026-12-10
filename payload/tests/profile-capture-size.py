@@ -1,4 +1,4 @@
-"""Prove capture storage from fresh C emitted by a reviewed SDK, without a hardware claim.
+"""Prove capture storage from fresh C emitted by the pinned SDK, without a hardware claim.
 
 PowerPC assertions use its real compiler/ABI. The emitted constructor then runs
 unchanged with the actual game allocator on the host ABI, normally and under GC
@@ -39,13 +39,14 @@ def body(text, pattern):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-root', type=Path, required=True)
-    parser.add_argument('--native-root', type=Path, required=True, help='Fresh pinned SDK --bundle output')
+    parser.add_argument('--native-root', type=Path, required=True, help='Fresh --bundle output from the pinned SDK')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     root, native, output = (x.resolve() for x in (args.source_root, args.native_root, args.output))
     sdk_version = json.loads((root / 'global.json').read_text())['msbuild-sdks']['DolphinDotNet.Sdk']
-    assert sdk_version in ('0.1.0-preview.392.1', '0.1.0-preview.398.1'), (
-        'Review the footprint proof before validating a new SDK version')
+    reviewed_sdks = {'0.1.0-preview.392.1', '0.1.0-preview.398.1'}
+    if sdk_version not in reviewed_sdks:
+        raise RuntimeError(f'Review the capture footprint proof before changing to SDK {sdk_version}')
     if output == native or native in output.parents:
         raise RuntimeError('Proof output must be separate from the emitted bundle')
     output.mkdir(parents=True, exist_ok=True)

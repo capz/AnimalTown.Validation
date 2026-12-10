@@ -1137,7 +1137,7 @@
     },
     {
       "path": "tests/profile-capture-size.py",
-      "sha256": "45aa42fbfbcf8109264324d40a8b1a4e03d795527eac713de32c53dacc705a4b"
+      "sha256": "4e2bc6faa7c1187bec6f7bb32563a344bf97b7b08bef7677ce77363d8afb83ef"
     },
     {
       "path": "tests/profile-qualification.py",
