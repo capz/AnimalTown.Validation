@@ -10,9 +10,11 @@
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TownGame.TextEntry.cs" Link="TownGame.TextEntry.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/DialogueVoice.cs" Link="DialogueVoice.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainArchive.cs" Link="TerrainArchive.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainArchive.Regions.cs" Link="TerrainArchive.Regions.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainRenderer.Streaming.cs" Link="TerrainRenderer.Streaming.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainArchive.Warm.cs" Link="TerrainArchive.Warm.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/ModelResidency.cs" Link="ModelResidency.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/ModelTextureResidency.cs" Link="ModelTextureResidency.cs" /><Compile Include="../../game/AnimalTown.GameCube/ModelMipRead.cs" Link="ModelMipRead.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/VillagerModelLod.cs" Link="VillagerModelLod.cs" /></ItemGroup>
   <ItemGroup>
     <Compile Include="../../game/AnimalTown.GameCube/TownGame.Simulation.cs" Link="TownGame.Simulation.cs" />

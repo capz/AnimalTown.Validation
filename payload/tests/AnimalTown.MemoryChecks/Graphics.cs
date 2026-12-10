@@ -15,13 +15,14 @@ namespace Dolphin.Graphics
     internal sealed class GraphicsDevice { internal static readonly GraphicsDevice Default=new GraphicsDevice();internal bool IsFrameActive=false; }
     internal sealed class Model : IDisposable
     {
-        internal static int Live,Loads,Bytes,InstanceCostUs;
+        internal static int Live,Loads,Bytes,InstanceCostUs,ModelBytes=8192;
         internal static bool FailNext,FailNativeNext,DeferNext,FailInstanceNext;
         internal static TaskCompletionSource<Model>? Deferred;
         private bool disposed;
-        internal int NativeBytes=>8192;
+        private readonly int nativeBytes;
+        internal int NativeBytes=>nativeBytes;
         internal int PackageBytes=>160;
-        private Model(){Live++;Bytes+=NativeBytes;}
+        private Model(){nativeBytes=ModelBytes;Live++;Bytes+=NativeBytes;}
         internal static Task<Model> LoadAsync(string path,CancellationToken cancellation=default,int budget=0)
         {
             Loads++;
@@ -69,8 +70,8 @@ internal static class NativeShadows
 }
 internal static class NativeMemory
 {
-    internal static int FreeBytes=10*1024*1024,Failures,ReadCostUs;
-    internal static int Read(int[] snapshot){Dolphin.Timing.Clock.Timestamp+=ReadCostUs;snapshot[0]=FreeBytes-Dolphin.Graphics.Model.Bytes;snapshot[3]=Failures;return 1;}
+    internal static int FreeBytes=10*1024*1024,Failures,ReadCostUs,ReadCalls,ReadResult=1;
+    internal static int Read(int[] snapshot){ReadCalls++;Dolphin.Timing.Clock.Timestamp+=ReadCostUs;if(ReadResult!=1)return ReadResult;snapshot[0]=FreeBytes-Dolphin.Graphics.Model.Bytes;snapshot[3]=Failures;return 1;}
 }
 internal static class TextureCache { internal static int Unused,TrimCostUs;internal static bool TrimOneUnused(){Dolphin.Timing.Clock.Timestamp+=TrimCostUs;if(Unused<1)return false;Unused--;return true;} }
 internal sealed class LowPolyTrees { internal bool Eligible;internal bool ReleaseUnused(bool outdoors,long now,bool pressure){if(!Eligible||outdoors)return false;Eligible=false;return true;} }

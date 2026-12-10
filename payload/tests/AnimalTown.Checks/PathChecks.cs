@@ -51,14 +51,21 @@ internal static class PathChecks
         }
         check(TileTraffic.OpacityLevel(35)==2&&TileTraffic.OpacityLevel(50)==5&&TileTraffic.OpacityLevel(70)==9&&TileTraffic.OpacityLevel(99)==14,"path opacity starts faint and increases toward visit 100");
         s=Flat();t=s.Town;t.Traffic.Visits[40*Town.Width+20]=35;t.Paths.Set(20,40,1);
-        int opacityRevision=t.Traffic.OpacityRevision;t.Traffic.Enter(t,20,40);
+        int opacityRevision=t.Traffic.OpacityRevision,coverageRevision=t.Traffic.CoverageRevision;t.Traffic.Enter(t,20,40);
         check(t.Traffic.OpacityRevision==opacityRevision,"counts within one opacity step cause no mask upload");
         for(int i=0;i<4;i++)t.Traffic.Enter(t,20,40);
         check(t.Traffic.OpacityRevision==opacityRevision+1&&t.Paths.At(20,40)==1,"opacity changes publish without changing selected tiles");
+        check(t.Traffic.CoverageRevision==coverageRevision,"positive path alpha steps do not invalidate winter coverage");
         opacityRevision=t.Traffic.OpacityRevision;t.Traffic.Visits[40*Town.Width+21]=35;
         for(int i=0;i<5;i++)t.Traffic.Enter(t,21,40);
         t.Traffic.Visits[40*Town.Width+20]=100;t.Traffic.Enter(t,20,40);
         check(t.Traffic.OpacityRevision==opacityRevision,"unselected traffic and full-opacity traffic do not dirty the mask");
+        check(t.Traffic.CoverageRevision==coverageRevision,"unselected and fully opaque traffic leave winter coverage unchanged");
+        t.Traffic.Visits[40*Town.Width+22]=34;t.Paths.Set(22,40,1);t.Traffic.Enter(t,22,40);
+        check(t.Traffic.CoverageRevision==coverageRevision+1&&t.Traffic.OpacityRevision==opacityRevision+1,
+            "a saved selected path crossing visit 35 publishes its first visible coverage and opacity");
+        t.Traffic.Visits[40*Town.Width+23]=34;t.Traffic.Enter(t,23,40);
+        check(t.Traffic.CoverageRevision==coverageRevision+1,"crossing the threshold on an unselected tile adds no snow-coverage invalidation");
         s=Flat();t=s.Town;
         t.Traffic.Traverse(t,5.8f,40.2f,6.2f,40.2f);
         check(t.Traffic.Snow==null,"nonwinter travel allocates no snow owner or buffers");
@@ -77,6 +84,7 @@ internal static class PathChecks
         SnowfallRecovery(check,Flat().Town);
         SnowCoverage(check);SnowEdgesChecks.Run(check);
         SparseSnowRecovery(check);
+        SnowMaskChanges(check);
         s=Flat();t=s.Town;t.Traffic.Traverse(t,5.1f,40.2f,8.2f,40.2f);
         check(t.Traffic.Visits[40*Town.Width+5]==0&&t.Traffic.Visits[40*Town.Width+6]==1&&t.Traffic.Visits[40*Town.Width+7]==1&&t.Traffic.Visits[40*Town.Width+8]==1,"all entered cells are recorded, not the departure cell");
         t.Traffic.Traverse(t,8.2f,40.2f,8.9f,40.8f);check(t.Traffic.Visits[40*Town.Width+8]==1,"standing and walking within a tile add no visits");
@@ -100,6 +108,7 @@ internal static class PathChecks
         s=Flat();t=s.Town;int version=t.TerrainVersion;for(int i=0;i<35;i++)t.Traffic.Enter(t,20,40);
         for(int i=0;i<TileTraffic.RefreshTicks-1;i++)t.Traffic.Tick(t);check(t.Paths.Count==0,"classification is batched");t.Traffic.Tick(t);
         check(t.Paths.Count==1&&t.TerrainVersion==version,"forming paths does not invalidate terrain or shadow geometry");
+        RefreshReferenceChecks(check);
         for(int i=0;i<100;i++)t.Traffic.Refresh(t);
         long allocated=GC.GetAllocatedBytesForCurrentThread(),started=System.Diagnostics.Stopwatch.GetTimestamp();
         for(int i=0;i<10000;i++)t.Traffic.Traverse(t,20.5f,40.5f,21.5f,40.5f);
@@ -125,6 +134,86 @@ internal static class PathChecks
         old=WithoutKobanType(bytes,bytes.Length-tailBytes-TileTraffic.Bytes-8,CombinedBuildingOffset(bytes)+(2+BuildingSave.ProfileBuildingCount)*4);Put(old,4,10);Put(old,16,old.Length);Put(old,20,(int)SaveCodec.Crc(old,24,old.Length-24));check(SaveCodec.Decode(old).Town.Traffic.Visits.All(v=>v==0),"combined v10 remains readable");
         var broken=SplitSaveCodec.Encode(s);broken[0][reader.Offset-1]=255;Crc(broken[0]);bool rejected=false;try{SplitSaveCodec.Decode(broken);}catch(InvalidOperationException){rejected=true;}check(rejected,"invalid saved path styles remain rejected");
         Console.WriteLine($"Traffic paths: 15360 counter + 512 histogram + 3840 existing path bytes; 8192 native mask bytes on demand; 10000 entries {traversalMs:F2}ms host, classification {selectionMs:F3}ms host; no warm allocations");
+    }
+    private static void RefreshReferenceChecks(Action<bool,string> check)
+    {
+        var tiers=Flat().Town;int tierCell=40*Town.Width+20;
+        foreach(int tier in new[]{0,(int)TerrainElevation.TierStride})foreach(int terrain in new[]{(int)Terrain.Grass,(int)Terrain.Camp})
+        for(int shape=TerrainElevation.Flat;shape<=TerrainElevation.CornerDownRight;shape++){
+            tiers.Paths.Clear();tiers.Tiles[tierCell]=(byte)terrain;tiers.Elevation[tierCell]=(byte)(tier+shape);tiers.Traffic.Visits[tierCell]=100;
+            tiers.Traffic.Refresh(tiers);bool eligible=shape<TerrainElevation.CornerUpLeft;
+            check(tiers.Traffic.EligibleVisited==(eligible?1:0)&&tiers.Paths.At(20,40)==(eligible?1:0)&&TownPaths.Painted(tiers,20,40)==eligible,
+                "traffic admits level and ramp surfaces on both tiers while excluding every corner orientation on grass and camp");
+        }
+        var actual=Flat().Town;var expected=Flat().Town;var random=new Random(873201);
+        for(int sample=0;sample<30;sample++){
+            int mode=sample%10;
+            actual.Paths.Clear();expected.Paths.Clear();
+            actual.Paths.Unconnected=expected.Paths.Unconnected=sample+7;
+            int kobanX=sample%2==0?KobanSite.PreferredX:70,kobanZ=sample%2==0?KobanSite.PreferredZ:50;
+            actual.Koban.Restore(kobanX,kobanZ);expected.Koban.Restore(kobanX,kobanZ);
+            for(int cell=0;cell<Town.Cells;cell++){
+                int terrain=(int)Terrain.Grass,elevation=0;
+                if(mode is 5 or 6 or 9){
+                    terrain=random.Next(5) switch {0=>(int)Terrain.Camp,1=>(int)Terrain.Water,2=>(int)Terrain.Plaza,_=>(int)Terrain.Grass};
+                    elevation=random.Next(TerrainElevation.MaximumMode+1);
+                }
+                int visits=mode switch {
+                    0=>0,
+                    1=>random.Next(TileTraffic.MinimumVisits),
+                    2=>random.Next(32)==0?random.Next(256):0,
+                    3=>cell%3==0?35:99,
+                    4=>255,
+                    7=>cell%181==0?250:2,
+                    8=>actual.Koban.Contains(cell%Town.Width,cell/Town.Width)?255:0,
+                    9=>cell%3==0?34:cell%3==1?35:100,
+                    _=>random.Next(256)
+                };
+                actual.Tiles[cell]=expected.Tiles[cell]=(byte)terrain;
+                actual.Elevation[cell]=expected.Elevation[cell]=(byte)elevation;
+                actual.Traffic.Visits[cell]=expected.Traffic.Visits[cell]=(byte)visits;
+                if(random.Next(5)==0){actual.Paths.Set(cell%Town.Width,cell/Town.Width,1);expected.Paths.Set(cell%Town.Width,cell/Town.Width,1);}
+            }
+            for(int pass=0;pass<2;pass++){
+                var stats=ReferenceRefresh(expected);actual.Traffic.Refresh(actual);
+                check(actual.Paths.Packed.SequenceEqual(expected.Paths.Packed),"optimized traffic classification matches the original algorithm for sparse, dense, tied, low-count and mixed-terrain towns");
+                check(actual.Paths.Revision==expected.Paths.Revision&&actual.Paths.Unconnected==expected.Paths.Unconnected,
+                    "traffic optimization preserves exact path revisions, including empty clears and stable repeated ties");
+                check(actual.Traffic.EligibleVisited==stats.Visited&&actual.Traffic.HighOutliers==stats.Outliers&&actual.Traffic.Cutoff==stats.Cutoff,
+                    "traffic optimization preserves histogram statistics and ranking cutoffs");
+                check(actual.Traffic.Visits.SequenceEqual(expected.Traffic.Visits),"classification leaves authoritative saved traffic unchanged");
+                if(mode==8)check(actual.Traffic.EligibleVisited==0&&actual.Paths.Count==0,"the service-building overlay excludes visits even when its underlying tiles are grass");
+            }
+        }
+    }
+    // Original full-scan classification with the current tier-aware eligibility.
+    // Unconditional Set calls independently check selection, ties and revisions.
+    private static (int Visited,int Outliers,int Cutoff) ReferenceRefresh(Town town)
+    {
+        var visits=town.Traffic.Visits;var histogram=new ushort[256];int count=0;
+        bool Eligible(int cell)=>TownPaths.Surface(town,cell%Town.Width,cell/Town.Width)&&!TerrainElevation.IsCorner(town.Elevation[cell]);
+        int Quantile(int percent){int rank=(count*percent+99)/100,seen=0;for(int i=1;i<256;i++){seen+=histogram[i];if(seen>=rank)return i;}return 0;}
+        for(int i=0;i<visits.Length;i++)if(visits[i]!=0&&Eligible(i)){histogram[visits[i]]++;count++;}
+        int outliers=0,cutoff=0;
+        if(count>0){
+            int q1=Quantile(25),q3=Quantile(75),fence=q3+(q3-q1)*3/2;
+            for(int i=Math.Min(255,fence)+1;i<256;i++)outliers+=histogram[i];
+            int quota=(count-outliers+4)/5,above=0;
+            for(int i=Math.Min(255,fence);i>0;i--){if(above+histogram[i]>=quota){cutoff=i;break;}above+=histogram[i];}
+            int ties=quota-above,oldTies=0;
+            for(int i=0;i<visits.Length;i++)if(visits[i]==cutoff&&Eligible(i)&&town.Paths.At(i%Town.Width,i/Town.Width)!=0)oldTies++;
+            int keep=Math.Min(ties,oldTies),add=ties-keep;
+            for(int i=0;i<visits.Length;i++){
+                bool paint=visits[i]>cutoff&&Eligible(i);
+                if(visits[i]==cutoff&&Eligible(i)){
+                    bool old=town.Paths.At(i%Town.Width,i/Town.Width)!=0;
+                    if(old&&keep>0){paint=true;keep--;}
+                    else if(!old&&add>0){paint=true;add--;}
+                }
+                town.Paths.Set(i%Town.Width,i/Town.Width,paint&&visits[i]>=TileTraffic.MinimumVisits?1:0);
+            }
+        }else town.Paths.Clear();
+        return (count,outliers,cutoff);
     }
     private static void SnowCoverage(Action<bool,string> check)
     {
@@ -194,6 +283,82 @@ internal static class PathChecks
         check(snow.VisitCount(1,1)==1&&snow.VisitCount(Town.Width-1,Town.Height-1)==1&&snow.Packed.SequenceEqual(restored.Packed)&&
             snow.RecoveryStamps==null&&restored.RecoveryStamps==null,
             "sparse checkpoint restoration retains exact recovery times across distant regions");
+    }
+    private static void SnowMaskChanges(Action<bool,string> check)
+    {
+        var town=Flat().Town;town.Traffic.SetWinter(true);var snow=town.Traffic.Snow!;
+        check(snow.MaskChanges==null&&snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1,
+            "new winter snow requests a full native snapshot without allocating a render journal");
+        snow.AcknowledgeMaskChanges(snow.Revision+1);
+        town.Traffic.Enter(town,6,40);
+        check(snow.MaskChanges==null&&snow.MaskChangeCount==-1,
+            "unpublished changes and an incorrect acknowledgement preserve the full-snapshot requirement");
+        var packed=(byte[])snow.Packed.Clone();var checkpoint=snow.EncodeCheckpoint()!;int revision=snow.Revision;
+        snow.AcknowledgeMaskChanges(revision);var journal=snow.MaskChanges!;
+        check(journal.Length==256&&snow.MaskChangeCount==0&&snow.MaskChangeBaseRevision==revision&&
+            snow.Revision==revision&&snow.Packed.SequenceEqual(packed)&&snow.EncodeCheckpoint()!.SequenceEqual(checkpoint),
+            "publication starts bounded render history without changing authoritative snow or its saved checkpoint");
+        town.Traffic.Enter(town,7,40);town.Traffic.Enter(town,6,40);
+        int pair=(40*Town.Width+6)/2;
+        check(snow.MaskChangeCount==2&&journal[0]==pair&&journal[1]==pair&&snow.MaskChangeBaseRevision==revision&&snow.Revision==revision+2,
+            "both nibbles of one packed byte retain duplicate offsets across multiple pending wear revisions");
+        snow.AcknowledgeMaskChanges(revision);
+        town.Traffic.Enter(town,8,40);
+        check(snow.MaskChangeCount==3&&journal[2]==pair+1&&snow.MaskChangeBaseRevision==revision,
+            "a stale acknowledgement cannot drop failed-publication history before the next footprint");
+        snow.AcknowledgeMaskChanges(snow.Revision);
+        check(ReferenceEquals(journal,snow.MaskChanges)&&snow.MaskChangeCount==0&&snow.MaskChangeBaseRevision==snow.Revision,
+            "a successful retry reuses and acknowledges the journal at the current revision");
+
+        // A byte record is appended only when wear changes, not when a visit
+        // merely restarts the recovery clock at maximum compression.
+        for(int i=0;i<3;i++)town.Traffic.Enter(town,6,40);
+        snow.AcknowledgeMaskChanges(snow.Revision);revision=snow.Revision;
+        town.Traffic.Enter(town,6,40);
+        check(snow.MaskChangeCount==0&&snow.Revision==revision,"a saturated revisit changes no packed-byte journal entry");
+        long before=GC.GetAllocatedBytesForCurrentThread();
+        for(int cell=0;cell<journal.Length;cell++)town.Traffic.Enter(town,cell%Town.Width,cell/Town.Width);
+        check(snow.MaskChangeCount==journal.Length&&GC.GetAllocatedBytesForCurrentThread()==before,
+            "the complete bounded journal accepts first visits without per-change allocations");
+        town.Traffic.Enter(town,0,2);snow.AcknowledgeMaskChanges(revision);
+        town.Traffic.Enter(town,1,2);
+        check(snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1&&ReferenceEquals(journal,snow.MaskChanges)&&snow.VisitCount(1,2)==1,
+            "journal overflow requests a full snapshot and keeps later authoritative changes until a successful acknowledgement");
+        snow.AcknowledgeMaskChanges(snow.Revision);
+        check(snow.MaskChangeCount==0&&snow.MaskChangeBaseRevision==snow.Revision,
+            "a complete native refresh resumes sparse tracking after overflow");
+        snow.ResetForTownEntry();
+        check(snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1&&snow.Packed.All(value=>value==0),
+            "town-entry clearing invalidates the entire previous native mask");
+        snow.AcknowledgeMaskChanges(snow.Revision);revision=snow.Revision;snow.ResetForTownEntry();
+        check(snow.MaskChangeCount==0&&snow.Revision==revision,"an already empty checkpoint introduces no fake mask change");
+
+        for(int i=0;i<SnowWear.MaxVisits;i++){town.Traffic.Enter(town,6,40);town.Traffic.Enter(town,7,40);}
+        snow.AcknowledgeMaskChanges(snow.Revision);revision=snow.Revision;before=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<35*30;i++)snow.TickSnowfall(true);
+        check(snow.Revision==revision+1&&snow.MaskChangeCount==2&&journal[0]==pair&&journal[1]==pair&&
+            snow.Packed[pair]==0xee&&GC.GetAllocatedBytesForCurrentThread()==before,
+            "one recovery revision records both changed nibbles without scratch allocation");
+        checkpoint=snow.EncodeCheckpoint()!;
+        var restored=new SnowWear();restored.SetWinter(true);restored.AcknowledgeMaskChanges(restored.Revision);
+        restored.RestoreCheckpoint(checkpoint);
+        check(restored.MaskChangeCount==-1&&restored.MaskChangeBaseRevision==-1&&restored.Packed.SequenceEqual(snow.Packed),
+            "checkpoint restoration replaces sparse history with a complete mask refresh");
+        revision=snow.Revision;packed=(byte[])snow.Packed.Clone();snow.ReleaseMaskChanges();
+        check(snow.MaskChanges==null&&snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1&&
+            snow.Revision==revision&&snow.Packed.SequenceEqual(packed),
+            "render retirement releases journal storage without erasing wear or changing gameplay revisions");
+        snow.AcknowledgeMaskChanges(revision);
+        check(snow.MaskChanges!=null&&!ReferenceEquals(journal,snow.MaskChanges)&&snow.MaskChangeCount==0,
+            "same-revision native reconstruction creates fresh sparse history after retirement");
+        snow.SetWinter(false);revision=snow.Revision;before=GC.GetAllocatedBytesForCurrentThread();
+        snow.AcknowledgeMaskChanges(revision);snow.Enter(town,6,40);snow.TickSnowfall(true);
+        check(snow.MaskChanges==null&&snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1&&
+            snow.Revision==revision&&GC.GetAllocatedBytesForCurrentThread()==before,
+            "winter exit releases the journal and nonwinter acknowledgement or simulation never recreates it");
+        snow.SetWinter(true);
+        check(snow.MaskChanges==null&&snow.MaskChangeCount==-1&&snow.MaskChangeBaseRevision==-1,
+            "a new winter requires a full snapshot instead of inheriting old renderer history");
     }
     private static byte[] WithoutKobanType(byte[] source,int end,int offset)
     {var result=new byte[end-4];Array.Copy(source,result,offset);Array.Copy(source,offset+4,result,offset,end-offset-4);return result;}

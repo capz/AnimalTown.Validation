@@ -24,7 +24,7 @@ internal static class DevConfigChecks
         check(previous.Values[DevConfig.RetiredTerrainCacheIndex]==0,"version-two files preserve the retired terrain padding");
         for(int row=0;row<DevConfig.Count;row++)if(DevConfig.IsSetting(row))defaults.Adjust(row,1);
         var encoded=defaults.Encode();var restored=DevConfig.Decode(encoded);
-        check(encoded[3]==7&&encoded.Length==44&&restored.Values[DevConfig.RetiredTerrainCacheIndex]==0&&restored.Values[DevConfig.GroundMipBandsIndex]==1&&restored.Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0,"active diagnostics persist while retired toggles stay unselectable");
+        check(encoded[3]==9&&encoded.Length==48&&restored.Values[DevConfig.RetiredTerrainCacheIndex]==0&&restored.Values[DevConfig.GroundMipBandsIndex]==1&&restored.Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0,"active diagnostics persist while retired toggles stay unselectable");
         check(new DevConfig().Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0&&legacy.Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0,"retired warm-prefetch byte stays readable on new and migrated cards");
         check(defaults.ProfilingMode==3&&restored.ProfilingMode==2&&encoded[4+DevConfig.ProfilingModeIndex]==0,"capture mode is session only; historic overlay preference still loads");
         check(defaults.Values.SequenceEqual(restored.Values),"all dev options survive their own save record");
@@ -66,7 +66,18 @@ internal static class DevConfigChecks
         UniformUiGrain(check);
         // Valid checksums cannot turn reserved legacy bytes into new settings.
         void Rehash(byte[] data,int end){uint h=2166136261;for(int i=0;i<end;i++)h=unchecked((h^data[i])*16777619);for(int i=0;i<4;i++)data[end+i]=(byte)(h>>(i*8));}
-        var sdkOn=new DevConfig().Encode();sdkOn[4+DevConfig.SdkPerformanceIndex]=1;Rehash(sdkOn,40);
+        var snow=new DevConfig();
+        for(int i=0;i<100;i++){snow.Adjust(DevConfig.SnowDarknessIndex,1);snow.Adjust(DevConfig.SnowRimStrengthIndex,1);}
+        var savedSnow=DevConfig.Decode(snow.Encode());
+        check(savedSnow.Values[34]==50&&savedSnow.Values[35]==20,"snow sliders clamp and persist their full tuning range");
+        for(int i=0;i<100;i++){snow.Adjust(34,-1);snow.Adjust(35,-1);}
+        check(snow.Values[34]==0&&snow.Values[35]==0,"snow sliders stop at off");
+        snow.Reset(34);snow.Reset(35);check(snow.Values[34]==11&&snow.Values[35]==4,"snow reset restores approved defaults");
+        foreach(int version in new[]{6,7}){
+            var oldSnow=snow.Encode().Take(44).ToArray();oldSnow[3]=(byte)version;oldSnow[38]=oldSnow[39]=0;Rehash(oldSnow,40);
+            var loadedSnow=DevConfig.Decode(oldSnow);check(loadedSnow.Values[34]==11&&loadedSnow.Values[35]==4,"old cards gain snow defaults without growing the record");
+        }
+        var sdkOn=new DevConfig().Encode();sdkOn[4+DevConfig.SdkPerformanceIndex]=1;Rehash(sdkOn,44);
         check(!DevConfig.Decode(sdkOn).SdkPerformanceOverlay,"old cards cannot enable the SDK overlay at process start");
         var reserved=Convert.FromHexString("4154440200010000010101010200000000000000000000006400010000000016070000003360CDB9");reserved[33]=1;Rehash(reserved,36);
         rejected=false;try{DevConfig.Decode(reserved);}catch(IOException){rejected=true;}check(rejected,"v2 padding cannot enable the new terrain option");
@@ -83,13 +94,37 @@ internal static class DevConfigChecks
         rejected=false;try{DevConfig.Decode(v5);}catch(IOException){rejected=true;}check(rejected,"mip band toggle rejects unsupported modes with a valid checksum");
         v5[35]=1;Rehash(v5,36);check(DevConfig.Decode(v5).Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0,"published v5 settings preserve the retired warm-prefetch byte");
         foreach(int version in new[]{4,5,6})foreach(bool enabled in new[]{false,true}){
-            byte[] old=new DevConfig().Encode();if(version<6)Array.Resize(ref old,40);old[3]=(byte)version;old[34]=(byte)(enabled?1:0);Rehash(old,version<6?36:40);
+            byte[] old=new DevConfig().Encode();Array.Resize(ref old,version<6?40:44);if(version>=6)old[38]=old[39]=0;old[3]=(byte)version;old[34]=(byte)(enabled?1:0);Rehash(old,version<6?36:40);
             var imported=DevConfig.Decode(old);check(imported.LegacyEdgeSmoothing==enabled,"every published AA-bearing debug version preserves both explicit choices for migration");
             check(imported.Encode()[34]==0&&DevConfig.Decode(imported.Encode()).LegacyEdgeSmoothing==null,"resaved diagnostics retire the migrated AA field");
         }
-        var newReserved=new DevConfig().Encode();newReserved[34]=1;Rehash(newReserved,40);
+        var newReserved=new DevConfig().Encode();newReserved[34]=1;Rehash(newReserved,44);
         rejected=false;try{DevConfig.Decode(newReserved);}catch(IOException){rejected=true;}check(rejected,"retired AA byte cannot reactivate a debug setting in current records");
         rejected=false;try{DevConfig.Decode(new byte[8]);}catch(IOException){rejected=true;}check(rejected,"truncated dev config rejected");
+        check(new DevConfig().Values[DevConfig.SnowRimSpreadIndex]==4&&new RenderDebugOptions().SnowRimSpread==4,"snow spread defaults to the unchanged hundred-percent curve");
+        check(DevConfig.IsSetting(DevConfig.SnowRimSpreadIndex)&&DevConfig.IsSnowSlider(DevConfig.SnowRimSpreadIndex),"snow spread is a separate persistent slider");
+        var spread=new DevConfig();for(int i=0;i<100;i++)spread.Adjust(DevConfig.SnowRimSpreadIndex,1);
+        check(spread.Values[36]==20&&DevConfig.Decode(spread.Encode()).Values[36]==20,"spread clamps and round-trips at five hundred percent");
+        for(int i=0;i<100;i++)spread.Adjust(DevConfig.SnowRimSpreadIndex,-1);
+        check(spread.Values[36]==0&&DevConfig.Decode(spread.Encode()).Values[36]==0,"spread stops at off without wrapping");
+        spread.Reset(36);check(spread.Values[36]==4&&spread.Values[34]==11&&spread.Values[35]==4,"spread reset leaves darkness and strength unchanged");
+        foreach(int version in Enumerable.Range(1,8)){
+            int count=version==1?27:version==2?29:version==3?30:version==4?31:version==5?32:version<8?34:36;
+            int end=version==1?32:version<6?36:40;
+            var old=new byte[end+4];old[0]=65;old[1]=84;old[2]=68;old[3]=(byte)version;
+            Array.Copy(new DevConfig().Encode(),4,old,4,count);Rehash(old,end);
+            var loaded=DevConfig.Decode(old);
+            check(loaded.Values[36]==4&&loaded.Values.Take(count).SequenceEqual(new DevConfig().Values.Take(count)),"every published debug version gains default spread without consuming its checksum");
+        }
+        foreach(int value in new[]{21,255}){
+            var invalid=spread.Encode();invalid[40]=(byte)value;Rehash(invalid,44);
+            rejected=false;try{DevConfig.Decode(invalid);}catch(IOException){rejected=true;}check(rejected,"valid checksums cannot admit out-of-range snow spread");
+        }
+        foreach(int padding in new[]{41,42,43}){
+            var invalid=spread.Encode();invalid[padding]=1;Rehash(invalid,44);
+            rejected=false;try{DevConfig.Decode(invalid);}catch(IOException){rejected=true;}check(rejected,"version-nine padding stays strictly reserved");
+        }
+        spread.Values[36]=-1;rejected=false;try{spread.Encode();}catch(InvalidOperationException){rejected=true;}check(rejected,"negative spread cannot be saved");
     }
     private static void UniformUiGrain(Action<bool,string> check)
     {

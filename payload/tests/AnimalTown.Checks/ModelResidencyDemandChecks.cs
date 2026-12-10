@@ -106,5 +106,30 @@ internal static class ModelResidencyDemandChecks
         host.SetTownVisitors(Array.Empty<SavedVisitor>());
         demand.Prepare(host,hostDoors);
         check(!demand.Required[5]&&!ModelResidencyDemand.DrawableUsesSpace(host,hostDoors,5,1),"an unoccupied visitor slot adds no residency demand");
+        host.Town.Residents[1].Space=1;host.Town.Residents[1].PosX=2;host.Town.Residents[1].PosZ=2;
+        demand.Prepare(host,hostDoors,visibleActors:1);
+        check(demand.RequiredActors==1&&demand.Required.Count(x=>x)==1,"a culled room resident cannot trigger package or instance demand");
+        demand.Prepare(host,hostDoors,visibleActors:1|4);
+        check(demand.Required[1]&&demand.RequiredActors==5,"the final visibility bit requests the exact newly visible actor");
+        hostDoors.Actors[0].Phase=DoorPhase.Waiting;hostDoors.Actors[0].Destination=new ActorLocation(1,2,2,0);
+        demand.Prepare(host,hostDoors,visibleActors:1);
+        check(!demand.Required[1],"a destination room does not speculate on residents that have not passed its draw culling");
+        demand.Prepare(host,hostDoors,pinAll:true,visibleActors:1);
+        check(demand.Required.All(x=>x),"explicit complete-model inspection still overrides culling");
+        check(Enumerable.Range(0,ModelResidencyDemand.SpeciesCount).All(x=>demand.SceneRequired(x)&&demand.Priority(x)==0),"complete-model inspection keeps foreground admission for species outside the current actor roster");
+        demand.Prepare(host,hostDoors,pinAll:true);
+        check(Enumerable.Range(0,ModelResidencyDemand.SpeciesCount).All(x=>demand.Required[x]&&demand.SceneRequired(x)&&demand.Priority(x)==0),"legacy complete-model demand preserves foreground readiness for every species too");
+        demand.Prepare(host,hostDoors,visibleActors:1,imminentActors:1|4,lookaheadActors:1|4|8);
+        check(demand.RequiredActors==1&&demand.Required[1]&&demand.Required[2]&&!demand.Required[3],"bounded guard actors request shared packages without creating instance or current-scene demand");
+        check(demand.SceneRequired(host.Species)&&!demand.SceneRequired(1)&&demand.Priority(1)==1&&demand.Priority(2)==2,"current, imminent and outer package priorities remain distinct");
+        demand.Prepare(host,hostDoors,underMemoryPressure:true,visibleActors:1,imminentActors:1|4,lookaheadActors:1|4|8);
+        check(demand.Required[1]&&!demand.Required[2]&&demand.RequiredActors==1,"physical pressure shrinks package lookahead to the existing imminent guard");
+        demand.Prepare(host,hostDoors,waitingForHeadroom:true,visibleActors:1,imminentActors:1|4,lookaheadActors:1|4|8);
+        check(demand.Required.Count(x=>x)==1&&demand.RequiredActors==1,"an essential headroom wait suppresses both optional guards without hiding current actors");
+        demand.Prepare(host,hostDoors,visibleActors:1|4,imminentActors:1|4,lookaheadActors:1|4|8);
+        check(demand.RequiredActors==5&&demand.SceneRequired(1)&&demand.Priority(1)==0&&!demand.SceneRequired(2),"crossing the drawable boundary promotes only that exact actor and its shared species");
+        allocated=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<10000;i++)demand.Prepare(host,hostDoors,visibleActors:1|4,imminentActors:1|4,lookaheadActors:1|4|8);
+        check(GC.GetAllocatedBytesForCurrentThread()==allocated,"visibility-driven package and instance demand is allocation free");
     }
 }

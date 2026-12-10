@@ -111,7 +111,7 @@ internal static class TerrainEdgeChecks
         TerrainStreamingChecks.Run(check);
         var stream=new TerrainStream();int maximum=0,updates=0;
         void Tick(float x,float z){stream.Prepare(x,z);maximum=Math.Max(maximum,stream.WantedCount);if(stream.BuildSlot>=0){check(stream.X[stream.BuildSlot]%2==0&&stream.Z[stream.BuildSlot]%2==0,"stream sections own complete diagonal cliff templates");stream.Complete();updates++;}}
-        foreach(float h in new[]{0f,2f}){
+        foreach(float h in new[]{0f,2f,4f}){
             stream.Reset();for(int n=0;n<TerrainStream.Capacity;n++)Tick(80.01f,80.01f);
             check(stream.Ready&&stream.MissingWanted==0,"cold stream prepares visible ground and prefetch within its fixed slot pool");
             for(int n=0;n<500;n++){
@@ -154,6 +154,14 @@ internal static class TerrainEdgeChecks
         var state=new GameState(17);Array.Fill(state.Town.Tiles,(byte)Terrain.Grass);Array.Clear(state.Town.Elevation);
         var strips=new FloorStrips(TerrainStream.Width*TerrainStream.Height);strips.PrepareRegion(state,data,80,80,TerrainStream.Width,TerrainStream.Height);
         check(strips.Count==TerrainStream.Height,"uniform sections retain merged horizontal floor strips");
+        foreach(byte mode in new byte[]{11,12,13,14,15}){
+            Array.Fill(state.Town.Elevation,mode);
+            strips.PrepareRegion(state,data,80,80,TerrainStream.Width,TerrainStream.Height);
+            for(int i=0;i<strips.Count;i++)check(!strips.Water[i]&&strips.Elevation[i]==mode,"upper-tier floor strips retain elevation independently of the water flag");
+            strips.PreparePatch(state,data,80,80,4,false,0,0);
+            for(int i=0;i<strips.Count;i++)check(!strips.Water[i]&&strips.Elevation[i]==mode,"baked upper-tier patches retain their full elevation mode");
+        }
+        Array.Clear(state.Town.Elevation);
         for(int z=80;z<80+TerrainStream.Height;z++)for(int x=80;x<80+TerrainStream.Width;x++)state.Town.Tiles[z*Town.Width+x]=(byte)((x+z)%2==0?Terrain.Grass:Terrain.Plaza);
         strips.PrepareRegion(state,data,80,80,TerrainStream.Width,TerrainStream.Height);check(strips.Count==TerrainStream.Width*TerrainStream.Height,"maximum material splits fit the small shared staging plan");
         Console.WriteLine("Terrain stream: maximum "+maximum+" wanted sections / "+TerrainStream.Capacity+"; one section per frame, scrolling coverage and recycling passed");

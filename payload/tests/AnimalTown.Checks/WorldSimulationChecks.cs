@@ -57,6 +57,10 @@ internal static class WorldSimulationChecks
         check(clockPreview.renderDebug.TimeOverride==0&&clockPreview.townClock.MinuteOfDay==750&&clockPreview.state.Town.Day==11118,
             "previewing midnight does not roll the saved town back to yesterday");
         var loading=new TownGame(JourneyState()){resourcesReady=false};
+        var deferred=new TownGame(JourneyState());
+        for(int species=1;species<deferred.models.Length;species++)deferred.models[species]=null!;
+        for(int i=0;i<60;i++)deferred.Step(default);
+        check(deferred.tick==60,"town simulation and journeys continue while offscreen species packages have never been loaded");
         loading.Step(default);check(loading.tick==0&&loading.state.Town.Residents[0].Space==0,"unloaded assets still gate initial simulation");
         loading.resourcesReady=true;loading.state.Space=0;loading.terrain.Ready=false;
         loading.Step(default);check(loading.tick==0,"unready outdoor terrain still gates initial simulation");
@@ -146,7 +150,8 @@ internal static class WorldSimulationChecks
     }
     private static GameState JourneyState()
     {
-        var state=new GameState(931){Space=16,X=2,Z=2};
+        // Keep the observer clear of the actual model-width doorway cylinder.
+        var state=new GameState(931){Space=16,X=3.5f,Z=2};
         for(int i=0;i<6;i++){
             BuildingWorld.Entrance(state,i+1,out float x,out float z);var v=state.Town.Residents[i];
             v.PosX=x;v.PosZ=z;v.X=(int)x;v.Z=(int)z;v.JourneyBuilding=i+1;v.JourneyPhase=1;v.JourneyNextX=32;v.JourneyNextZ=28;

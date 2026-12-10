@@ -275,9 +275,79 @@ static void fragmented_cache_checks(void){
     free(v);denied_resource_size=0;denied_resource_allocations=0;
     puts("Fragmented terrain cache: full 1 MiB capacity, four owners, exact sync/async DMA, cancellation, warm reset and partial cold/resume rollback passed");
 }
+static int finish_region(int section){
+    int rc=0;for(int i=0;i<10000&&(rc==0||rc==2);i++)rc=animaltown_terrain_complete(section);return rc;
+}
+static void regional_checks(void){
+    assert(animaltown_terrain_regions(1000)==1);
+    assert(dnd_aram_stat(4)==0&&animaltown_terrain_stat(5)==0); /* No full-town reservation. */
+    DndArray *v=array(12,36),*ix=array(12,2);float *p=(float*)v->data;uint16_t *ids=(uint16_t*)ix->data;
+    for(int i=0;i<12;i++){p[i*9]=i;p[i*9+7]=i*.5f;((uint32_t*)v->data)[i*9+6]=i%2?0xffffff00:0xffffffff;ids[i]=(uint16_t)i;}
+    int source=dnd_mesh_create_range(v,12,ix,12,2,0);assert(source);
+    unsigned char expected[456];memcpy(expected,find(source,MESH)->data,sizeof(expected));
+    assert(animaltown_terrain_begin_region(700)==1);
+    int owners=dnd_draw_live(),allocations=resource_allocations;
+    assert(animaltown_terrain_append_region(700,0,v,12,ix,12,2)==1);
+    assert(animaltown_terrain_append_region(700,0,v,12,ix,12,2)==1);
+    assert(dnd_draw_live()==owners&&resource_allocations==allocations); /* No native scratch mesh. */
+    assert(animaltown_terrain_info(700,3)==0&&animaltown_terrain_info(0,3)==0);
+    assert(finish_region(700)==1&&animaltown_terrain_info(700,1)==1&&animaltown_terrain_info(700,2)==8);
+    int first=animaltown_terrain_info(700,0),view=animaltown_terrain_view();assert(view);
+    assert(finish_bind(view,first)==1&&animaltown_terrain_drop_region(700)==0);
+    Resource *mesh=find(view,MESH);assert(mesh->vertices==24&&mesh->indices==24);
+    assert(!memcmp(mesh->data,expected,12*sizeof(DndDrawVertex)));
+    assert(!memcmp(mesh->data+12*sizeof(DndDrawVertex),expected,12*sizeof(DndDrawVertex)));
+    uint16_t *merged=(uint16_t*)(mesh->data+24*sizeof(DndDrawVertex));
+    for(int i=0;i<12;i++)assert(merged[i]==ids[i]&&merged[12+i]==ids[i]+12);
+    /* A new region can publish while the old region remains a live GX alias. */
+    assert(animaltown_terrain_begin_region(4)==1&&animaltown_terrain_append_region(4,104,v,12,NULL,0,2)==1);
+    assert(finish_region(4)==1&&animaltown_terrain_info(4,3)==1&&mesh->terrain_parent);
+    assert(tr_reserved==TR_POOL_BYTES&&dnd_aram_stat(4)==1); /* Multiple regions share one lazy owner. */
+    assert(animaltown_terrain_unbind(view)==1&&animaltown_terrain_drop_region(700)==1);
+    assert(animaltown_terrain_info(700,3)==0&&animaltown_terrain_info(4,3)==1);
+    /* A rejected metadata allocation returns its range while preserving other
+     * regions sharing that pool; cancellation must not free it twice. */
+    assert(animaltown_terrain_begin_region(8)==1&&animaltown_terrain_append_region(8,104,v,12,NULL,0,2)==1);
+    denied_resource_size=((sizeof(TaPart)+31u)&~(size_t)31u)+31u;
+    assert(finish_region(8)==-2&&tr_reserved==TR_POOL_BYTES&&animaltown_terrain_cancel_region()==1);
+    denied_resource_size=0;denied_resource_allocations=0;
+    assert(animaltown_terrain_begin_region(9)==1&&animaltown_terrain_append_region(9,104,v,12,NULL,0,2)==1);
+    while(!tr_request){int rc=animaltown_terrain_complete(9);assert(rc==0||rc==2);}
+    assert(animaltown_terrain_reset(0)==-1); /* Never drop an in-flight write's owners. */
+    int canceled=0;while(!canceled)canceled=animaltown_terrain_cancel_region();
+    assert(animaltown_terrain_info(9,3)==0&&animaltown_terrain_info(4,3)==1);
+    assert(animaltown_terrain_suspend()==1&&tr_input==0&&tr_output==0&&tr_descriptors==0);
+    assert(animaltown_terrain_resume()==1&&finish_bind(view,animaltown_terrain_info(4,0))==1);
+    assert(!memcmp(find(view,MESH)->data,expected,12*sizeof(DndDrawVertex))); /* Nonzero pool offset. */
+    assert(animaltown_terrain_unbind(view)==1&&animaltown_terrain_drop_region(4)==1);
+    /* Long visits/revisits reuse region slots and return every native/ARAM byte. */
+    for(int cycle=0;cycle<1000;cycle++){
+        int section=cycle%1000;assert(animaltown_terrain_begin_region(section)==1);
+        assert(animaltown_terrain_append_region(section,0,v,12,ix,12,2)==1&&finish_region(section)==1);
+        assert(tr_bytes<TR_LIMIT&&tr_regions_live==1&&animaltown_terrain_drop_region(section)==1);
+    }
+    DndArray *large=array(3000,36);float *lv=(float*)large->data;
+    for(int i=0;i<3000;i++){lv[i*9]=(float)i;((uint32_t*)large->data)[i*9+6]=0xffffffff;}
+    int capacity_hit=0;
+    for(int i=0;i<64;i++){
+        assert(animaltown_terrain_begin_region(i)==1&&animaltown_terrain_append_region(i,0,large,3000,NULL,0,2)==1);
+        int rc=finish_region(i);if(rc==-4){capacity_hit=1;while(!animaltown_terrain_cancel_region()){}break;}assert(rc==1);
+        assert(tr_reserved<=TR_LIMIT&&dnd_aram_stat(4)<=TR_POOLS);
+    }
+    assert(capacity_hit&&tr_bytes<=TR_LIMIT&&tr_regions_live<64);free(large);
+    for(int i=0;i<64;i++)assert(animaltown_terrain_drop_region(i)==1);
+    assert(tr_reserved==0&&dnd_aram_stat(4)==0);
+    for(int i=0;i<TR_REGIONS;i++)assert(animaltown_terrain_begin_region(i)==1&&finish_region(i)==1);
+    assert(animaltown_terrain_begin_region(999)==-4&&tr_regions_live==TR_REGIONS); /* Empty pages are bounded too. */
+    for(int i=0;i<TR_REGIONS;i++)assert(animaltown_terrain_drop_region(i)==1);
+    assert(dnd_draw_release(view)==0&&dnd_draw_release(source)==0&&animaltown_terrain_reset(0)==1);
+    assert(dnd_draw_live()==0&&dnd_aram_stat(4)==0&&total_bytes==0);free(v);free(ix);
+    puts("Regional archive: sparse/out-of-order preparation, no scratch meshes, exact coalesced attributes/indices, live-view-safe publication/eviction, async cancellation, suspension and 1000 bounded revisits passed");
+}
 int main(void){
     assert(dnd_aram_initialize(2*1024*1024));
     metadata_fragmentation_checks();
+    regional_checks();
     shared_bake_checks();
     fragmented_archive_checks();
     fragmented_cache_checks();

@@ -23,6 +23,9 @@ internal static class WorldObjectCandidateChecks
                 accepted+=candidates.GroundCount;
                 for(int i=0;i<town.GroundCount;i++){
                     var g=town.Ground[i];
+                    bool tree=TreeDrawBatch.IsTree(g)&&TreeDrawBatch.Visible(town,g,x,z,eye);
+                    check(candidates.TreeVisible(i)==tree,"cached tree draw bits exactly match precise culling without a second collection pass");
+                    if(tree)check((candidates.TreeKinds&(1<<TreeDrawBatch.Kind(g)))!=0,"visible tree kinds request their shared generated mesh");
                     if(TreeDrawBatch.IsTree(g)&&TreeDrawBatch.Visible(town,g,x,z,eye))check(seen[i],"bin culling retains every precisely visible tree across camera, terrace and aspect sweeps");
                     var p=CylinderWorld.Surface(g.Z,z,TerrainElevation.At(town,g.X,g.Z)+.25f);
                     if(RenderView.Sphere(g.X+.5f,p.Y,p.Z,.7f,x,z,eye)&&RenderView.AboveHorizon(p.Y,p.Z,.7f,z,eye))check(seen[i],"bin culling retains visible low ground objects");

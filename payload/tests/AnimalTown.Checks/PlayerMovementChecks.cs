@@ -4,6 +4,8 @@ internal static class PlayerMovementChecks
 {
     internal static void Run(Action<bool,string> check)
     {
+        VillagerCollisionChecks.Run(check);
+        AutomaticRunChecks.Run(check);
         check(Math.Abs(PlayerMovement.WalkStep/.085f-1.05f)<.000001f&&Math.Abs(PlayerMovement.RunStep/.16f-1.05f)<.000001f,"walk and run are exactly five percent faster");
         var state=new GameState(7);Array.Fill(state.Town.Tiles,(byte)Terrain.Grass);state.Town.GroundCount=0;
         foreach(bool run in new[]{false,true})for(int input=0;input<2;input++)for(int z=-1;z<=1;z++)for(int x=-1;x<=1;x++){

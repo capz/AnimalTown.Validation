@@ -17,6 +17,14 @@ int warmBytes=GraphicsMemory.Bytes;attempts=GraphicsMemory.Allocations;
 memory.Observe(0,GraphicsMemory.Failures,0,Clock.Timestamp);
 Check(trees.Prepare(0,false)&&trees.Prepare(2,false)&&GraphicsMemory.Allocations==attempts&&GraphicsMemory.Bytes==warmBytes,"warm tree draw/season updates preserve existing native owners with zero free headroom");
 trees.Dispose();Check(GraphicsMemory.Bytes==0,"tree teardown returns every native byte");
+var lazyTrees=new LowPolyTrees(new Transform()){Memory=memory};
+attempts=GraphicsMemory.Allocations;
+Check(lazyTrees.Prepare(0,false,0)&&GraphicsMemory.Allocations==attempts,"a view with no trees creates neither shared texture nor geometry");
+Clock.Timestamp+=10000000;memory.Observe(4*1024*1024,GraphicsMemory.Failures,0,Clock.Timestamp);
+Check(lazyTrees.Prepare(0,false,1)&&GraphicsMemory.Allocations==attempts+2,"one visible tree kind creates one texture and one mesh, leaving the other kinds cold");
+warmBytes=GraphicsMemory.Bytes;memory.Observe(4*1024*1024-warmBytes,GraphicsMemory.Failures,0,Clock.Timestamp);
+Check(lazyTrees.Prepare(0,false,3)&&GraphicsMemory.Allocations==attempts+3,"revealing a second kind adds only its missing mesh and reuses the texture");
+lazyTrees.Dispose();Check(GraphicsMemory.Bytes==0,"partially populated tree ownership tears down exactly once");
 
 var state=new GameState(7319){X=30,Z=38,Space=0};Array.Fill(state.Town.Tiles,(byte)Terrain.Grass);Array.Clear(state.Town.Elevation);
 state.Town.GroundCount=1;var drop=state.Town.Ground[0];drop.Kind=0;drop.Item=5;drop.X=30;drop.Z=32;
