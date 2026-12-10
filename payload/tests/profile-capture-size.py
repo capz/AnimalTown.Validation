@@ -1,4 +1,4 @@
-"""Prove capture storage from fresh SDK392-emitted C, without a hardware claim.
+"""Prove capture storage from fresh C emitted by a reviewed SDK, without a hardware claim.
 
 PowerPC assertions use its real compiler/ABI. The emitted constructor then runs
 unchanged with the actual game allocator on the host ABI, normally and under GC
@@ -39,12 +39,13 @@ def body(text, pattern):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-root', type=Path, required=True)
-    parser.add_argument('--native-root', type=Path, required=True, help='Fresh SDK392 --bundle output')
+    parser.add_argument('--native-root', type=Path, required=True, help='Fresh pinned SDK --bundle output')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     root, native, output = (x.resolve() for x in (args.source_root, args.native_root, args.output))
     sdk_version = json.loads((root / 'global.json').read_text())['msbuild-sdks']['DolphinDotNet.Sdk']
-    assert sdk_version == '0.1.0-preview.392.1', 'Review the footprint proof before changing SDK392'
+    assert sdk_version in ('0.1.0-preview.392.1', '0.1.0-preview.398.1'), (
+        'Review the footprint proof before validating a new SDK version')
     if output == native or native in output.parents:
         raise RuntimeError('Proof output must be separate from the emitted bundle')
     output.mkdir(parents=True, exist_ok=True)
@@ -89,7 +90,7 @@ enum {{ H=A8(sizeof(DndHeapBlock)), MINIMUM_TAIL=H+A8(sizeof(DndObject)+8u),
  CAPTURE_SIZE={object_size}, FRESH=H+A8(CAPTURE_SIZE)+{expression},
  SLACK=MINIMUM_TAIL-8u, WORST=FRESH+8u*SLACK, RESERVE=20480u }};
 _Static_assert(sizeof(void*)==4,"Requires the PowerPC32 ABI");
-_Static_assert(sizeof(DndObject)==8&&sizeof(DndArray)==24&&H==16,"Pinned SDK392 layout changed");
+_Static_assert(sizeof(DndObject)==8&&sizeof(DndArray)==24&&H==16,"Pinned SDK layout changed");
 _Static_assert(CAPTURE_SIZE==368,"Review changed emitted object layout");
 _Static_assert(FRESH==19544&&SLACK==24&&WORST==19736,"Capture footprint changed");
 _Static_assert(WORST<=RESERVE,"Capture exceeds its unchanged reserve");
