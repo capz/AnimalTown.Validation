@@ -63,6 +63,26 @@ using(var draft=NewVillager()){
         repository.Save(loaded);
         Check(new SaveRepository(new CardSaveStorage(card,banner,icon,4)).Load()!.Town.Traffic.Visits[100]==save,"changing traffic survives repeated saves without exhausting recovery space");
     }
+#if TOWN_CARD_BINDING
+    var original=repository.Load()!;
+    ulong originalId=card.ReadContainerSerial();
+    string code=original.Town.TownLinkCode;
+    Check(original.Town.CardContainerId==originalId&&Town.ValidTownLinkCode(code),"town saves round-trip the full card serial and stable link code");
+    var foreign=card.Copy();foreign.ContainerSerial=0xFEDCBA9876543210UL;
+    var copiedRepository=new SaveRepository(new CardSaveStorage(foreign,banner,icon,4));
+    var copied=copiedRepository.Load()!;
+    copied.Town.OfflineCardContainerId=foreign.ReadContainerSerial();
+    copiedRepository.Save(copied);
+    copied=copiedRepository.Load()!;
+    Check(copied.Town.CardContainerId==originalId&&copied.Town.OfflineCardContainerId==foreign.ReadContainerSerial(),"a foreign card can persist offline play without replacing the original binding");
+    copied.Town.SetCardBinding(foreign.ReadContainerSerial(),code);
+    copied.Town.OfflineCardContainerId=null;
+    copiedRepository.Save(copied);
+    copied=copiedRepository.Load()!;
+    Check(copied.Town.CardContainerId==foreign.ReadContainerSerial()&&copied.Town.TownLinkCode==code&&copied.Town.OfflineCardContainerId==null,"confirmed rebinding preserves the same link code");
+    MemoryCard.Slots[4]=card;MemoryCard.Current=card;
+    Check(repository.Load()!.Town.CardContainerId==originalId,"editing the copy preserves the original card");
+#endif
     Console.WriteLine("Generated first town: "+card.Used+" resident blocks / "+card.Peak+" peak including internal recovery space.");
 }
 card=new MemoryCard{Capacity=10};adapter=new CardSaveStorage(card,banner,icon,4);repository=new SaveRepository(adapter);
