@@ -75,6 +75,7 @@ enum {
     GX_CC_A2=7,
     GX_CC_TEXC=8,
     GX_TF_RGB565=4,
+    GX_TEXCOORD7=7,GX_TEXMTX3=39,
     GX_TEXCOORD4=4,
     GX_TEXMTX6=48,
     GX_TEV_SWAP2=2,
@@ -123,7 +124,7 @@ static void GX_LoadTexObj(GXTexObj *t,int map){
     texture_loads++;if(map==GX_TEXMAP2)shadow_loads++;
 }
 static void GX_SetNumTevStages(u8 count){assert(count<=16);alpha_command_count=count;}
-static void GX_SetNumTexGens(int count){assert(count>=3&&count<=7);texgens=count;}
+static void GX_SetNumTexGens(int count){assert(count>=3&&count<=8);texgens=count;}
 static void GX_SetTexCoordGen(int coord,int type,int source,int matrix){
     (void)type;(void)matrix;if(coord==GX_TEXCOORD2)packed_texgen_source=source;
 }
@@ -184,6 +185,10 @@ const uint8_t *animaltown_shadows_page(float x,float z,float *origin){
     origin[0]=origin[1]=0;origin[2]=shadow_page_side==SU_SIDE?8:(SU_TERRAIN_WIDTH-2)/SU_TERRAIN_TEXELS_PER_METRE;
     origin[3]=(float)shadow_page_side;origin[4]=shadow_page_side==SU_SIDE?8:(SU_TERRAIN_HEIGHT-2)/SU_TERRAIN_TEXELS_PER_METRE;origin[5]=shadow_page_side==SU_SIDE?SU_SIDE:SU_TERRAIN_HEIGHT;return shadow_page_missing?NULL:pixels;
 }
+#include "../tools/native-shadow-snow-rim.h"
+static SuSnowRim test_snow_rim={.body=SU_SNOW_BODY,.gain=255-SU_SNOW_BODY};
+const uint8_t animaltown_snow_rim_pixels[SU_SNOW_RIM_BYTES]={SU_SNOW_RIM_PIXELS};
+const SuSnowRim *animaltown_snow_rim_view(void){return test_snow_rim.active?&test_snow_rim:NULL;}
 #include "../tools/native-shadow-union-gx.inc"
 
 enum { GX_LIGHT6=64,GX_LIGHT7=128,GX_COLOR1A1=5,GX_COLOR1=1,GX_ALPHA1=3,
@@ -354,7 +359,7 @@ static void water_shadow_color_checks(void){
         environment_test_rgb=night?0x607aa0:0xffffff;shadow_test_gain=gain;point_test_gain=255-gain;
         memset(tev_colors,0,sizeof tev_colors);memset(color_commands,0,sizeof color_commands);
         konst_colors[0]=foam0;konst_colors[1]=foam1;
-        unsigned bindings=0;reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+        unsigned bindings=0;reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
         verify_shadow_orders(4,3,0,bindings);
         assert(!memcmp(&konst_colors[0],&foam0,sizeof foam0)&&!memcmp(&konst_colors[1],&foam1,sizeof foam1));
         assert(tev_colors[GX_TEVREG0].r==220*point_test_gain/255&&tev_colors[GX_TEVREG0].a==0);
@@ -396,7 +401,7 @@ static void shallow_water_shadow_checks(void){
         environment_test_rgb=night?0x607aa0:0xffffff;
         memset(tev_colors,0,sizeof tev_colors);memset(color_commands,0,sizeof color_commands);
         konst_colors[0]=lower;konst_colors[1]=glint;
-        unsigned bindings=0;reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+        unsigned bindings=0;reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
         verify_shadow_orders(4,3,0,bindings);
         assert(!memcmp(&konst_colors[0],&lower,sizeof lower)&&!memcmp(&konst_colors[1],&glint,sizeof glint));
         assert(color_commands[7].input[1]==GX_CC_C1&&tev_colors[GX_TEVREG1].a==0);
@@ -458,38 +463,39 @@ static void path_blend_color_checks(void){
     path_test_ready=0;
     puts("Path blend GX: all 16 opacity levels interpolate ground/dirt, retain receiver exclusion and preserve ground alpha");
 }
+#include "native-shadow-snow-rim.inc"
 static void native_shadow_combiner_checks(void){
     path_blend_color_checks();
     DndDrawEffect effect={.count=2};DndDrawMaterial material={.effect=&effect};
     const DndDrawVertex triangle[]={{0,0,255},{1,0,255},{0,1,255}};
     const uint16_t indices[]={1,2,0};
     const float normal[]={1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1};
-    unsigned bindings=0;reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+    unsigned bindings=0;reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     verify_shadow_orders(2,3,0,bindings);verify_alpha_footer(2);verify_shadow_colors(2,3,255,0xffffff);
     assert(shadow_tint.r==35&&shadow_tint.g==49&&shadow_tint.b==66);
     assert(texture_format==GX_TF_IA4&&konst_colors[GX_KCOLOR2].a==SU_OPACITY);
     assert(konst_colors[GX_KCOLOR1].r==220&&konst_colors[GX_KCOLOR1].g==158&&konst_colors[GX_KCOLOR1].b==74);
     assert(texture_width==32&&texture_height==32&&texture_min==GX_LINEAR&&texture_mag==GX_LINEAR);
     assert(fabsf(shadow_uv_scale-4.f*30/(32*8))<.000001f&&shadow_uv_offset==1.f/32);
-    shadow_page_side=SU_TERRAIN_WIDTH;town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+    shadow_page_side=SU_TERRAIN_WIDTH;town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     assert(texture_width==256&&texture_height==128);
     assert(fabsf(shadow_uv_scale-4.f*SU_TERRAIN_TEXELS_PER_METRE/256)<.000001f&&shadow_uv_offset==1.f/256);
     assert(fabsf(shadow_uv_scale_z-4.f/128)<.000001f&&shadow_uv_offset_z==1.f/128);
-    shadow_page_side=SU_SIDE;shadow_page_missing=1;town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+    shadow_page_side=SU_SIDE;shadow_page_missing=1;town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     assert(texture_width==32&&texture_height==32&&sizeof(town_shadow_empty)==1024);
     shadow_page_missing=0;
     path_test_ready=1;shadow_test_mode=1;material.secondary=&effect;bindings=0;
-    reset_shadow_recording();town_shadow_ground(triangle,indices,3,NULL,&material,&bindings);
+    reset_shadow_recording();town_shadow_ground(triangle,indices,3,NULL,&material,NULL,&bindings);
     verify_shadow_orders(5,1,1,bindings);verify_alpha_footer(2);
     // Retain the receiver channel throughout the added path passes and the
     // following shadow/light samples, independently of their RGB inputs.
     for(int stage=2;stage<8;stage++)assert(tev_orders[stage].channel==GX_COLOR0A0);
-    path_test_ready=0;town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+    path_test_ready=0;town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     assert(alpha_command_count==6);verify_alpha_footer(2);
     material.secondary=NULL;
     for(int gain=0;gain<=255;gain++){
         point_test_gain=gain;environment_test_rgb=0x596c91;bindings=0;
-        reset_shadow_recording();town_shadow_ground(triangle,gain%2?indices:NULL,3,NULL,&material,&bindings);
+        reset_shadow_recording();town_shadow_ground(triangle,gain%2?indices:NULL,3,NULL,&material,NULL,&bindings);
         verify_shadow_orders(2,1,0,bindings);
         assert(konst_colors[GX_KCOLOR1].r==220*gain/255&&konst_colors[GX_KCOLOR1].g==158*gain/255&&konst_colors[GX_KCOLOR1].b==74*gain/255);
         if(gain==0||gain==128||gain==255)verify_shadow_colors(2,1,gain,environment_test_rgb);
@@ -502,11 +508,11 @@ static void native_shadow_combiner_checks(void){
     effect.count=2;shadow_test_mode=3;bindings=1;
     shadow_page_missing=1;
     shadow_test_mode=4;
-    town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+    town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     assert(texture_format==GX_TF_IA4&&texgens==3&&alpha_command_count==5);
     assert(footer_alpha_for_raster(0,0,0,254)==alpha_compare);
     shadow_page_missing=0;snow_test_ready=1;
-    town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+    town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     assert(texture_format==GX_TF_I8&&texgens==7&&alpha_command_count==8);
     assert(tev_orders[7].map==GX_TEXMAP4&&tev_orders[7].coord==GX_TEXCOORD6);
     assert(fabsf(shadow_uv_scale-2.f*30/(32*8))<.000001f);
@@ -519,30 +525,31 @@ static void native_shadow_combiner_checks(void){
     // A distant dent must not add relief sampling to a blank snow page. The
     // cutout receiver tag and path exclusions remain active in the cheap pass.
     snow_test_local=0;bindings=0;
-    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     assert(texgens==3&&alpha_command_count==5&&bindings==1);
     assert(footer_alpha_for_raster(0,0,0,254)==254);
     assert(footer_alpha_for_raster(0,0,0,255)!=254);
     path_test_ready=1;bindings=0;
-    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     assert(texgens==6&&alpha_command_count==6&&bindings==2);
     for(int level=0;level<16;level++){
         path_test_alpha=level*17;
         assert(footer_alpha_for_raster(0,0,0,254)==(level?0:254));
     }
     path_test_alpha=0;path_test_ready=0;shadow_test_mode=5;bindings=0;
-    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     assert(texgens==7&&alpha_command_count==8&&bindings==2);
     snow_test_local=1;shadow_test_mode=4;
     const float relief_z[]={0,-.3f,.3f};
     for(int strip=0;strip<=1;strip++){
         snow_test_height=strip?SU_SNOW_STRIP_TEXELS:SU_SNOW_SIDE;
         snow_test_first=strip?19:0;
-        bindings=0;town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+        bindings=0;town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
         assert(texture_format==GX_TF_I8&&texture_width==SU_SNOW_SIDE&&texture_height==snow_test_height);
         assert(texture_min==GX_LINEAR&&texture_mag==GX_LINEAR&&bindings==2);
-        for(int sample=0;sample<3;sample++){
-            const float logical_z=47.25f;
+        const float logical_rows[]={0,19,47.25f,85,120};
+        for(unsigned row=0;row<sizeof(logical_rows)/sizeof(logical_rows[0]);row++)for(int sample=0;sample<3;sample++){
+            float logical_z=logical_rows[row];
             float actual=(logical_z*.5f*snow_scale_z[sample]+snow_offset_z[sample])*snow_test_height;
             float expected=(logical_z-snow_test_first+1)*4+relief_z[sample];
             assert(snow_scale_z[sample]*snow_test_height==8&&fabsf(actual-expected)<.0001f);
@@ -550,11 +557,11 @@ static void native_shadow_combiner_checks(void){
     }
     snow_test_height=SU_SNOW_SIDE;snow_test_first=0;
     path_test_ready=1;bindings=0;
-    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     assert(alpha_command_count==9&&texgens==7&&bindings==3);
     assert(tev_orders[8].map==GX_TEXMAP3&&tev_orders[8].coord==GX_TEXCOORD5);
     for(int gain=0;gain<=255;gain+=51){
-        shadow_test_gain=gain;town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+        shadow_test_gain=gain;town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
         assert(konst_colors[GX_KCOLOR2].a==(66*gain+127)/255);
         for(int level=0;level<16;level++){
             path_test_alpha=level*17;
@@ -564,20 +571,20 @@ static void native_shadow_combiner_checks(void){
     }
     snow_test_ready=path_test_ready=path_test_alpha=0;shadow_test_gain=255;
     shadow_test_mode=6;bindings=0;
-    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,&bindings);
+    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     assert(alpha_command_count==6&&texgens==3&&bindings==1);
     static const uint8_t ground_pixels[2560]={0};
     const DndDrawTexture ground={.data=ground_pixels,.bytes=sizeof ground_pixels,.width=32,.height=32,.format=GX_TF_RGB565,.levels=2};
     animaltown_mip_x=12.5f;animaltown_mip_z=40.25f;animaltown_mip_radius=4;
     material.effect=NULL;bindings=0;
-    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,&ground,&material,&bindings);
+    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,&ground,&material,NULL,&bindings);
     assert(alpha_command_count==11&&texgens==5&&bindings==3);
     assert(tev_orders[1].map==GX_TEXMAP4&&tev_orders[2].map==GX_TEXMAP5&&tev_orders[2].coord==GX_TEXCOORD4);
     assert(tev_orders[4].map==GX_TEXMAP4&&tev_orders[5].map==GX_TEXMAP4);
     assert(alpha_commands[4].input[1]==GX_CA_A1&&alpha_commands[5].konst==GX_TEV_KASEL_K0_G);
     assert(tev_colors[GX_TEVREG1].a==148&&konst_colors[GX_KCOLOR0].a==160&&konst_colors[GX_KCOLOR0].g==172);
     material.secondary=&ground;path_test_ready=1;shadow_test_mode=1;bindings=0;
-    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,&ground,&material,&bindings);
+    reset_shadow_recording();town_shadow_ground(triangle,NULL,3,&ground,&material,NULL,&bindings);
     assert(alpha_command_count==12&&texgens==7&&bindings==5);
     assert(tev_orders[5].map==GX_TEXMAP6&&tev_orders[5].coord==GX_TEXCOORD6);
     animaltown_mip_radius=0;path_test_ready=0;material.secondary=NULL;material.effect=&effect;
@@ -621,4 +628,5 @@ static void native_shadow_combiner_checks(void){
     puts("Model lights GX: scope/day gates, nearest two, view transform, diffuse attenuation and alpha preservation passed");
     water_shadow_color_checks();
     shallow_water_shadow_checks();
+    native_snow_rim_checks();
 }

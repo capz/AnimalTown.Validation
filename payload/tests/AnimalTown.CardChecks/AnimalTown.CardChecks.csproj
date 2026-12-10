@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><DefineConstants>$(DefineConstants);ANIMALTOWN_ONLINE_PLAY</DefineConstants></PropertyGroup>
   <PropertyGroup Condition="Exists('../../game/AnimalTown.GameCube/NpcVisitOrphanCleanup.cs')"><DefineConstants>$(DefineConstants);NPC_FIRST_ONLINE_FENCE</DefineConstants></PropertyGroup>
+  <PropertyGroup Condition="Exists('../../game/AnimalTown.GameCube/OnlinePlay.CardBinding.cs')"><DefineConstants>$(DefineConstants);TOWN_CARD_BINDING</DefineConstants></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
     <Compile Include="../../game/AnimalTown.GameCube/CardSaveStorage.cs" Link="CardSaveStorage.cs" />

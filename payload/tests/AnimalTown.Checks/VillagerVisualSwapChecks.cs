@@ -20,6 +20,9 @@ internal static class VillagerVisualSwapChecks
         check(selection.Apply(state,1,6)&&selection.Current(state,1)==6,"visual selection changes just the chosen actor");
         check(selection.Used(state,6)&&!selection.Apply(state,2,6),"an assigned appearance cannot be duplicated");
         check(SaveCodec.Encode(state).SequenceEqual(before),"visual selection leaves the entire serialized town/player/jobs unchanged");
+        // The asynchronous loader fixture starts a new session. Appearance
+        // identity now lives on the state so physics sees the same selection.
+        state=SaveCodec.Decode(before);
         var actors=new ModelInstance?[BuildingWorld.Actors];var shared=new Model();
         for(int i=0;i<actors.Length;i++)actors[i]=shared.CreateInstance(ModelMemoryPlan.MaximumInstanceBytes);
         var originals=(ModelInstance?[])actors.Clone();

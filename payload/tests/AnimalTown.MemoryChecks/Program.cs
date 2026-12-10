@@ -45,11 +45,12 @@ Check(!waiting.UnderPressure,"fulfilled essential demand does not leave permanen
 var abandoned=new VisualMemoryPressure();abandoned.Observe(3*1024*1024,0,0,0);abandoned.TryReserve(4*1024*1024,0,true,out _);
 abandoned.Observe(3*1024*1024,0,0,1000001);abandoned.Observe(3*1024*1024,0,0,4000001);
 Check(!abandoned.UnderPressure&&abandoned.WaitingPeakBytes==0,"a doorway reversal expires canceled demand instead of pinning pressure forever");
+CompletedReservationChecks.Run(Check);
 
 var state=new GameState(4){HousePlaced=true,Species=0,Space=0,X=140,Z=140};var doors=new PortalSystem();
 var buildings=new BuildingRenderer(new Transform());
 while(!buildings.AdvanceLoading(state)){}
-Check(Model.Live==BuildingCatalog.Count*2&&ModelInstance.Live==Model.Live,"outdoor startup creates exterior kit without unused room assets");
+Check(Model.Live==0&&ModelInstance.Live==0,"an empty offscreen view reads no exterior or interior packages");
 Check(buildings.Ready(0)&&!buildings.ReadyForSpace(state,1),"art availability remains distinct from lazy room readiness");
 var manager=new VisualMemoryCoordinator();var trees=new LowPolyTrees();var items=new DroppedItemRenderer();
 state.Space=1;Clock.Timestamp=10000000;
@@ -63,7 +64,7 @@ Check(!buildings.ReleaseUnused(state,doors,Clock.Timestamp,true),"doorway destin
 doors.Actors[0].Phase=DoorPhase.Idle;
 Check(buildings.ReleaseUnused(state,doors,Clock.Timestamp,true)&&Model.Live==warm-1,"pressure releases one unused room part per grant");
 while(buildings.ReleaseUnused(state,doors,Clock.Timestamp,true)){}
-Check(Model.Live==BuildingCatalog.Count*2,"unused interiors return real owner allocations");
+Check(Model.Live==0,"unused exterior and interior parts return real owner allocations");
 
 state.Space=1;Model.FailInstanceNext=true;int before=Model.Live;
 Prepare(manager,state,doors,false,trees,items,buildings,Clock.Timestamp,Clock.Timestamp+1000);Clock.Timestamp++;
@@ -82,7 +83,7 @@ Prepare(manager,state,doors,false,trees,items,buildings,Clock.Timestamp,Clock.Ti
 Check(manager.Pressure.ReservedBytes>0,"in-flight disc/native owner retains a memory reservation");
 state.Space=0;Model.CompleteDeferred();
 Prepare(manager,state,doors,false,trees,items,buildings,Clock.Timestamp,Clock.Timestamp+1000);
-Check(manager.Pressure.ReservedBytes==0&&Model.Live==BuildingCatalog.Count*2,"reversed doorway drops completed unused result and its ticket without a leak");
+Check(manager.Pressure.ReservedBytes==0&&Model.Live==0,"reversed doorway drops completed unused result and its ticket without a leak");
 NativeMemory.FreeBytes=1024*1024;TextureCache.Unused=1;items.Eligible=trees.Eligible=true;
 Prepare(manager,state,doors,false,trees,items,buildings,Clock.Timestamp,Clock.Timestamp+1000);
 Check(TextureCache.Unused==0&&items.Eligible&&trees.Eligible,"pressure reclaims one owner with cache before category priority");
@@ -90,21 +91,22 @@ Prepare(manager,state,doors,false,trees,items,buildings,Clock.Timestamp,Clock.Ti
 Check(!items.Eligible&&trees.Eligible,"a subsequent bounded grant retires an unused outdoor category");
 buildings.Dispose();Check(Model.Live==0&&ModelInstance.Live==0&&Model.Bytes==0,"teardown releases every model and instance exactly once");
 NativeMemory.FreeBytes=10*1024*1024;state.Space=0;Clock.Timestamp+=10000000;
+BuildingWorld.Entrance(state,0,out state.X,out state.Z);state.Z+=3;
 var startup=new BuildingRenderer(new Transform()){Memory=new VisualMemoryPressure()};startup.Memory.Observe(NativeMemory.FreeBytes,NativeMemory.Failures,0,Clock.Timestamp);
 Model.FailNativeNext=true;startup.AdvanceLoading(state);startup.AdvanceLoading(state);
-Check(Model.Live==0&&startup.LoadedParts==0&&startup.Memory.ReservedBytes==0,"generic SDK startup error with native allocator evidence retries without leaking or marking art unavailable");
+Check(Model.Live==0&&startup.RequiredWorkPending&&startup.Ready(0)&&startup.Memory.ReservedBytes==0,"generic SDK startup error with native allocator evidence retries without leaking or marking art unavailable");
 loads=Model.Loads;startup.AdvanceLoading(state);Check(Model.Loads==loads,"startup allocation retry observes backoff");
 Clock.Timestamp+=VisualMemoryPressure.FailureBackoffUs+1;
 bool startupReady=false;for(int i=0;i<64&&!startupReady;i++){startup.Memory.Observe(NativeMemory.FreeBytes-Model.Bytes,NativeMemory.Failures,0,Clock.Timestamp);startupReady=startup.AdvanceLoading(state);Clock.Timestamp++;}
-Check(startupReady&&startup.Ready(0)&&startup.Ready(1)&&startup.Ready(KobanSite.Definition)&&Model.Live==BuildingCatalog.Count*2,"startup can recover all compact definitions after memory returns");
+Check(startupReady&&startup.Ready(0)&&startup.Ready(1)&&startup.Ready(KobanSite.Definition)&&Model.Live>0&&Model.Live<BuildingCatalog.Count*2,"startup recovers just the visible shared exterior definitions after memory returns");
 startup.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"retrying startup preserves teardown ownership");
 state.Space=1;state.Town.Residents[0].Space=24;
 var indoorStartup=new BuildingRenderer(new Transform());while(!indoorStartup.AdvanceLoading(state)){}
-Check(indoorStartup.ReadyForSpace(state,1)&&!indoorStartup.ReadyForSpace(state,24)&&Model.Live==BuildingCatalog.Count*2+5,"indoor save loads its own room kit while an unseen NPC shop interior stays cold");
+Check(indoorStartup.ReadyForSpace(state,1)&&!indoorStartup.ReadyForSpace(state,24)&&Model.Live==6,"indoor save reads only its own room parts without any exterior kit or unseen NPC shop interior");
 indoorStartup.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"indoor startup has exact owner teardown");
 state.Space=KobanSite.Room;state.BuildingTypes[KobanSite.Building]=KobanSite.Definition;
 var kobanStartup=new BuildingRenderer(new Transform());while(!kobanStartup.AdvanceLoading(state)){}
-Check(kobanStartup.ReadyForSpace(state,KobanSite.Room)&&!kobanStartup.ReadyForSpace(state,1)&&Model.Live==BuildingCatalog.Count*2+5,"koban save restores its own seven-part definition without obsolete closed-model copies or unrelated interiors");
+Check(kobanStartup.ReadyForSpace(state,KobanSite.Room)&&!kobanStartup.ReadyForSpace(state,1)&&Model.Live==6,"koban save reads only its current room without unrelated exterior or interior parts");
 Check(!kobanStartup.ReleaseUnused(state,doors,Clock.Timestamp,true),"global pressure preserves the active koban interior");
 kobanStartup.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"koban native owner slots retain correct seven-part indexing at teardown");
 var catalogBytes=new byte[16+ModelMemoryCatalog.Count*ModelMemoryCatalog.Stride];
@@ -127,6 +129,7 @@ humanMemory.Cancel(firstHumanTicket);humanMemory.Cancel(secondHumanTicket);
 Check(humanMemory.ReservedBytes==0&&humanAdmission.Active<0,"drained live-instance admission returns its tickets without owning a startup load");
 var startupMemory=new VisualMemoryPressure();startupMemory.Observe(NativeMemory.FreeBytes,0,0,Clock.Timestamp);
 var admission=new StartupModelAdmission(startupMemory,catalog);
+Check(admission.Peak(0,2)==catalog.StartupPeak(0,2)&&admission.Active<0&&startupMemory.ReservedBytes==0,"startup can prioritize its actual next package peak without allocating an admission ticket");
 Check(admission.Begin(0,true,Clock.Timestamp)&&admission.ReservedPeak==catalog.StartupPeak(0,true),"startup reserves its actual selected-species two-instance package plan before native load");
 var loaded=Model.LoadAsync("fox").GetAwaiter().GetResult();admission.Validate(loaded);
 var npc=loaded.CreateInstance(512*1024);var player=loaded.CreateInstance(512*1024);
@@ -146,6 +149,8 @@ Check(admission.Begin(2,false,Clock.Timestamp),"a distinct startup owner can be 
 admission.Cancel();Check(startupMemory.ReservedBytes==0&&Model.Live==0&&ModelInstance.Live==0,"drained startup cancellation leaves no reservation or native owner");
 Check(admission.Begin(3,4,Clock.Timestamp)&&admission.ReservedPeak==catalog.StartupPeak(3,4),"startup reserves a complete same-species actor cohort before admitting native work");
 admission.Cancel();Check(startupMemory.ReservedBytes==0,"canceled cohort admission returns every reserved instance byte");
+Check(admission.BeginInstance(3,Clock.Timestamp)&&admission.ReservedPeak==1024+ModelMemoryPlan.LoadGuardBytes&&admission.ReservedPeak<catalog.StartupPeak(3,1),"a newly visible same-species actor reserves only one instance and guard, without a second package");
+admission.Cancel();Check(startupMemory.ReservedBytes==0,"canceled instance admission returns its complete ticket");
 state.Space=0;BuildingWorld.Entrance(state,0,out float entryX,out float entryZ);state.X=entryX;state.Z=entryZ;
 var prefetchBuildings=new BuildingRenderer(new Transform());while(!prefetchBuildings.AdvanceLoading(state)){}
 NativeMemory.FreeBytes=10*1024*1024;NativeMemory.Failures=0;Clock.Timestamp+=10000000;
@@ -154,12 +159,17 @@ Prepare(prefetchMemory,state,doors,true,trees,items,prefetchBuildings,Clock.Time
 Check(Model.Loads==loads,"required coordinator phase cannot spend headroom on speculative nearby rooms");
 prefetchMemory.PrepareOptionalBuildings(state,doors,prefetchBuildings,Clock.Timestamp,Clock.Timestamp+1000,essentialWorkPending:true);
 Check(Model.Loads==loads,"nearby room prefetch yields while another owner has essential work");
-Model.DeferNext=true;prefetchMemory.PrepareOptionalBuildings(state,doors,prefetchBuildings,Clock.Timestamp,Clock.Timestamp+1000);
-Check(Model.Loads==loads+1&&prefetchMemory.Pressure.ReservedBytes>0,"last-priority nearby-room read owns its allocation ticket");
+prefetchMemory.PrepareOptionalBuildings(state,doors,prefetchBuildings,Clock.Timestamp,Clock.Timestamp+1000);
+Check(Model.Loads==loads,"walking next to a doorway never reads an unseen room, even with spare credit");
+int exteriorCount=Model.Live;
+doors.Actors[0].Phase=DoorPhase.Waiting;doors.Actors[0].Source=new ActorLocation(0,state.X,state.Z,0);doors.Actors[0].Destination=new ActorLocation(1,2,2,0);
+Model.DeferNext=true;Prepare(prefetchMemory,state,doors,true,trees,items,prefetchBuildings,Clock.Timestamp,Clock.Timestamp+1000);
+Check(Model.Loads==loads+1&&prefetchMemory.Pressure.ReservedBytes>0,"an explicit door request starts one room part and owns its allocation ticket");
+doors.Actors[0].Phase=DoorPhase.Idle;
 Model.CompleteDeferred();NativeMemory.FreeBytes=600*1024;Clock.Timestamp+=1000000;
 Prepare(prefetchMemory,state,doors,true,trees,items,prefetchBuildings,Clock.Timestamp,Clock.Timestamp);
-Check(prefetchMemory.Pressure.ReservedBytes==0&&Model.Live==BuildingCatalog.Count*2,"completed speculative read drains under pressure with zero adoption credit and never allocates an instance");
-prefetchBuildings.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"speculative cancellation retains exact source-model ownership");
+Check(prefetchMemory.Pressure.ReservedBytes==0&&Model.Live==exteriorCount,"reversed explicit room read drains with zero adoption credit and never allocates an instance");
+prefetchBuildings.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"canceled room demand retains exact source-model ownership");
 
 // Real coordinator/building code with deterministic slow bookkeeping/native
 // operations: demand and sampling can exceed a grant before work even begins.
@@ -224,6 +234,7 @@ Check(credit.Remaining==450,"subsequent opportunities spend the same presentatio
 GraphicsDevice.Default.IsFrameActive=true;bool rejected=false;
 try{Prepare(manager,state,doors,false,trees,items,buildings,Clock.Timestamp,Clock.Timestamp+1000);}catch(InvalidOperationException){rejected=true;}
 GraphicsDevice.Default.IsFrameActive=false;Check(rejected,"global reclamation rejects a frame with live GPU owners");
+BuildingLookaheadChecks.Run(Check);
 TownLightsChecks.Run(Check);
 WaterOpticsChecks.Run(Check);
 Console.WriteLine(checks+" visual memory checks passed");

@@ -40,6 +40,8 @@ namespace Dolphin.Storage
         internal static MemoryCard Mount(StorageDevice device,MemoryCardIdentity identity)
         {Mounts++;if(!Slots.TryGetValue((int)device,out var card)||card.MountError<0)throw new IOException("No card");return card;}
         public void Dispose(){}
+        internal ulong ContainerSerial=0x9ABCDEF012345678UL;
+        public ulong ReadContainerSerial()=>ContainerSerial;
         internal readonly Dictionary<string,byte[][]> RecordPages=new();
         internal readonly Dictionary<string,int> RecordIdentities=new();
         internal int FailBlockWrite=-1,FailDelete=-1,FailSaveWrite=-1,FailDirectoryRead=-1;
@@ -49,7 +51,7 @@ namespace Dolphin.Storage
         internal int Capacity=80,Used,Peak,Writes,RecordOpens;
         internal MemoryCard Copy()
         {
-            var copy=new MemoryCard(Device){Capacity=Capacity,Used=Used,Peak=Peak,Writes=Writes,DirectoryFree=DirectoryFree};
+            var copy=new MemoryCard(Device){Capacity=Capacity,Used=Used,Peak=Peak,Writes=Writes,DirectoryFree=DirectoryFree,ContainerSerial=ContainerSerial};
             foreach(var p in Files)copy.Files[p.Key]=(byte[])p.Value.Clone();foreach(var p in Metadata)copy.Metadata[p.Key]=p.Value;foreach(var p in blocks)copy.blocks[p.Key]=p.Value;
             foreach(var p in RecordIdentities)copy.RecordIdentities[p.Key]=p.Value;foreach(var p in RecordPages)copy.RecordPages[p.Key]=p.Value.Select(b=>(byte[])b.Clone()).ToArray();return copy;
         }

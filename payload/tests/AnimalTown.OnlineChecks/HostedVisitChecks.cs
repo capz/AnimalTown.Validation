@@ -246,13 +246,30 @@ static partial class HostedVisitChecks
         }
         public async Task WalkToResident(int npc)
         {
-            var world=State.World!;long deadline=Environment.TickCount64+30000;
+            long deadline=Environment.TickCount64+30000;
             while(Environment.TickCount64<deadline)
             {
+                if(State.NeedsSnapshot)
+                {
+                    await Move(default);
+                    if(Environment.TickCount64>=deadline)break;
+                    await Snapshot();
+                    continue;
+                }
+                var world=State.World!;
                 var target=world.Town.Residents[npc];float x=Position.X/65536f,z=Position.Z/65536f;
                 if(Position.Room!=target.Space)throw new Exception("Fixture resident left the supported approach room");
                 float dx=target.PosX-x,dz=target.PosZ-z;
-                if(dx*dx+dz*dz<.64f){await Move(default);return;}
+                if(dx*dx+dz*dz<.64f)
+                {
+                    await Move(default);
+                    if(Environment.TickCount64>=deadline)break;
+                    if(State.NeedsSnapshot)continue;
+                    target=State.World!.Town.Residents[npc];
+                    dx=target.PosX-Position.X/65536f;dz=target.PosZ-Position.Z/65536f;
+                    if(Position.Room==target.Space&&dx*dx+dz*dz<.64f)return;
+                    continue;
+                }
                 var step=NextStep(world,x,z,target.PosX,target.PosZ);
                 dx=step.X-x;dz=step.Z-z;float scale=MathF.Max(.0001f,MathF.Sqrt(dx*dx+dz*dz));
                 await Move(new((sbyte)Math.Clamp((int)(dx/scale*127),-127,127),(sbyte)Math.Clamp((int)(dz/scale*127),-127,127),true));

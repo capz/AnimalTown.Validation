@@ -46,11 +46,18 @@ static class VisitChecks
                 HostedVisitChecks.PrepareToolTown(state);
                 state.X=32.5f;state.Z=28.5f;
                 if(!HelipadSite.TryArrival(state,out float arrivalX,out float arrivalZ))throw new Exception("Fixture arrival is blocked");
+                // Keep residents nearby for the ordinary approach checks, with
+                // model-sized clearance and an unobstructed arrival route.
                 for(int npc=0;npc<3;npc++)
                 {
-                    var resident=state.Town.Residents[npc];resident.Space=0;resident.PosX=arrivalX;resident.PosZ=arrivalZ;
-                    resident.X=(int)arrivalX;resident.Z=(int)arrivalZ;resident.JourneyPhase=0;resident.Dwell=36000;
+                    float x=arrivalX+(npc-1)*2,z=arrivalZ+3;
+                    var resident=state.Town.Residents[npc];resident.Space=0;resident.PosX=x;resident.PosZ=z;
+                    resident.X=(int)x;resident.Z=(int)z;resident.JourneyPhase=0;resident.Dwell=36000;
                 }
+                for(int npc=0;npc<3;npc++)
+                    check(BuildingWorld.CanStand(state,0,state.Town.Residents[npc].PosX,state.Town.Residents[npc].PosZ,npc+1,true),
+                        "Fixture residents retain separated model-sized clearance on navigable ground");
+                check(HelipadSite.TryArrival(state,out _,out _),"Fixture residents leave the real helipad arrival route open");
             }
             var start=await Request(HttpMethod.Post,"/v1/auth/link/start",new{town=townId.ToString("X16")});
             await Request(HttpMethod.Post,"/v1/account/link",new{code=start.GetProperty("code").GetString()},browser);

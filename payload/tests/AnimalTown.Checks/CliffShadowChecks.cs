@@ -54,5 +54,11 @@ internal static class CliffShadowChecks
         Bake();
         check(map.HasCoverage&&Pixel(Town.Width,Town.Height-2)>0,"coarse tile candidate selection retains shadows at the far town boundary");
         check(!CliffShadowMap.Blocked(t,-.1f,1)&&!CliffShadowMap.Blocked(t,Town.Width,1),"outside-world sampling is safe");
+        Block(TerrainElevation.TierStride+TerrainElevation.Block);
+        check(CliffShadowMap.Blocked(t,43.5f,42.5f),"upper cliffs cast beyond the legacy two-metre shadow reach");
+        check(!CliffShadowMap.Blocked(t,41.25f,41.25f),"the highest cap cannot shadow itself");
+        t.Elevation[41*Town.Width+42]=TerrainElevation.Block;
+        check(CliffShadowMap.Blocked(t,42.25f,41.25f),"an upper cliff shadows the lower terrace");
+        Bake();check(Pixel(44,43)>0,"expanded tile candidates publish the full upper-tier shadow");
     }
 }

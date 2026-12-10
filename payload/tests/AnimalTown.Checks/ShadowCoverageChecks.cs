@@ -13,8 +13,8 @@ internal static class ShadowCoverageChecks
                 if(a>=-.000001f&&b>=-.000001f&&c>=-.000001f||a<=.000001f&&b<=.000001f&&c<=.000001f)return true;
             }return false;
         }
-        foreach(byte mode in new byte[]{0,1})foreach(int profile in new[]{0,1,2,3}){
-            Array.Fill(town.Elevation,mode);var caster=new ShadowCaster(80.25f,80.75f,3,profile,mode==0?0:2);
+        foreach(byte mode in new byte[]{0,1,11})foreach(int profile in new[]{0,1,2,3}){
+            Array.Fill(town.Elevation,mode);var caster=new ShadowCaster(80.25f,80.75f,3,profile,TerrainElevation.At(town,80.25f,80.75f));
             Build(legacy,false,caster);coverage.Positions[0]=12345;Build(coverage,true,caster);
             check(coverage.FlatCoverage&&coverage.Vertices==6,"verified level ground uses two coverage triangles at both terrace levels");
             check(coverage.Positions[0]==12345,"coverage-only builds do not write unused projected positions");

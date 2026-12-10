@@ -25,9 +25,29 @@ internal static class SnowEdgesChecks
         check(!edges.Covered(20,40)&&(edges.Edges[40*Town.Width+19]&2)!=0&&(edges.Edges[39*Town.Width+20]&4)!=0,"ordinary unsnowed ground receives the same boundary ramp on both axes");
         town.Paths.Set(30,40,1);town.Traffic.Visits[40*Town.Width+30]=35;edges.Prepare(state,data,1);
         check(!edges.Covered(30,40)&&(edges.Edges[40*Town.Width+29]&2)!=0,"visible traffic paths share the snow exclusion and ramp");
+        town.Paths.Set(31,40,1);town.Traffic.Visits[40*Town.Width+31]=34;edges.Prepare(state,data,1);
+        check(edges.Covered(31,40),"a selected legacy path below the visit minimum retains snow coverage");
+        int coverageRevision=town.Traffic.CoverageRevision;
+        town.Traffic.Enter(town,31,40);
+        check(town.Traffic.CoverageRevision==coverageRevision+1&&edges.Prepare(state,data,1)&&!edges.Covered(31,40),"the first visible visit invalidates snow coverage without changing path selection");
+        int opacityRevision=town.Traffic.OpacityRevision,stableRevision=edges.Revision;
+        var stableLevels=(byte[])edges.Levels.Clone();var stableEdges=(byte[])edges.Edges.Clone();
+        for(int visit=36;visit<=100;visit++){
+            town.Traffic.Enter(town,31,40);
+            check(!edges.Prepare(state,data,1),"positive opacity changes leave snow coverage preparation cached");
+        }
+        check(town.Traffic.OpacityRevision>opacityRevision&&town.Traffic.CoverageRevision==coverageRevision+1&&
+            edges.Revision==stableRevision&&stableLevels.SequenceEqual(edges.Levels)&&stableEdges.SequenceEqual(edges.Edges),"path fading still updates its mask while retaining identical snow edges");
+        town.Paths.Set(31,40,0);
+        check(edges.Prepare(state,data,1)&&edges.Covered(31,40),"path removal still rebuilds the snow border");
         int revision=edges.Revision;before=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<100;i++)check(!edges.Prepare(state,data,1),"unchanged coverage does no rebuilding");
         check(edges.Revision==revision&&GC.GetAllocatedBytesForCurrentThread()==before,"steady winter coverage preparation allocates no scratch");
+        for(int region=0;region<TerrainArchivePlan.Count;region++){
+            bool expected=false;int left=TerrainArchivePlan.X(region),top=TerrainArchivePlan.Z(region);
+            for(int z=Math.Max(0,top);z<Math.Min(Town.Height,top+TerrainArchivePlan.Height);z++)for(int x=Math.Max(0,left);x<Math.Min(Town.Width,left+TerrainStream.Width);x++)expected|=edges.Edges[z*Town.Width+x]!=0;
+            check((edges.EdgeRegions[region]!=0)==expected,"the existing coverage pass publishes an exact region edge-presence map");
+        }
         for(int bits=1;bits<16;bits++)for(int side=0;side<4;side++)if((bits&(1<<side))!=0){
             SnowEdges.Quad(0,0,bits,side,out float ax,out float az,out float bx,out float bz,out float cx,out float cz,out float dx,out float dz);
             float area=(ax*bz+bx*cz+cx*dz+dx*az-az*bx-bz*cx-cz*dx-dz*ax)/2;
