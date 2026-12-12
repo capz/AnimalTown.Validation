@@ -1061,7 +1061,7 @@
     },
     {
       "path": "tests/native-shadow-combiner.inc",
-      "sha256": "2a34c0d8d6014c060f0a346e30c29fac2ca4d6ed537d9130b6d888a83283d8a1"
+      "sha256": "1bb7bcc43b5fea55a2ec961ac8c728a8474ac42ec5dc5c9241a3a433d31de5b3"
     },
     {
       "path": "tests/native-shadow-lifecycle.c",
@@ -1073,7 +1073,7 @@
     },
     {
       "path": "tests/native-shadow-snow-rim.inc",
-      "sha256": "a56ee847f0859be138e7a9030338a4268551fa1c567bc7bb2592d6d3f49eaea1"
+      "sha256": "2ec73d71853f0918bd211677750981133c7e95447262460510d498c1a41288a3"
     },
     {
       "path": "tests/native-shadow-union.c",
