@@ -1125,7 +1125,7 @@
     },
     {
       "path": "tests/people-capture-export.py",
-      "sha256": "d41fd1f03a95220d87959a7c2fa153ac5d9c5a49eadbe1a9cc4193b1e8d3bede"
+      "sha256": "3428e6c019fb25473c3c24ffc9ff0876f4088250bef25354653c4dc7ee64d66d"
     },
     {
       "path": "tests/people-capture.py",
@@ -1273,7 +1273,7 @@
     },
     {
       "path": "tools/people_capture.py",
-      "sha256": "a136900ccee5820fc4e09758889855c80f2ee3633d562f9fbb54a87400ae46d2"
+      "sha256": "7e47324f3040b0d0011b3a20ab906649962d50f1414e7dbda5b9bcd1293b0bd2"
     },
     {
       "path": "tools/profile_wire.py",
