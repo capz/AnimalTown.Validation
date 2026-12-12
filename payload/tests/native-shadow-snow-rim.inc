@@ -6,6 +6,25 @@ static float snow_rim_sample(float u){
     float x=fmaxf(0,fminf(31,u*32-.5f));int a=(int)x,b=a<31?a+1:a;
     return animaltown_snow_rim_pixels[a/8*32+a%8]*(1-(x-a))+animaltown_snow_rim_pixels[b/8*32+b%8]*(x-a);
 }
+static void verify_snow_rim_rgb(int sample,int body,int gain,int tint){
+    const int expected_tint[]={tint>>16,(tint>>8)&255,tint&255};
+    int registers[4][4]={{0}};
+    for(int stage=0;stage<3;stage++){
+        const ColorCommand *command=&color_commands[stage];
+        assert(command->destination==GX_TEVPREV);
+        for(int channel=0;channel<3;channel++){
+            int values[4];
+            for(int i=0;i<4;i++){
+                int source=command->input[i];
+                values[i]=source==GX_CC_TEXC?sample:water_color_operand(source,channel,registers,stage);
+            }
+            registers[GX_TEVPREV][channel]=water_combine(values[0],values[1],values[2],values[3]);
+        }
+    }
+    int lit=water_combine(0,sample,gain,body);
+    for(int channel=0;channel<3;channel++)
+        assert(registers[GX_TEVPREV][channel]==water_combine(0,lit,expected_tint[channel],0));
+}
 static void native_snow_rim_checks(void){
     const int radius_mm=53051;
     const float radius=radius_mm*.001f,snow=.2f;
@@ -86,6 +105,8 @@ static void native_snow_rim_checks(void){
     DndDrawMaterial material={0};
     const DndDrawVertex near[]={{0,32,254},{1,32,254},{0,33,254}};
     const DndDrawVertex far[]={{0,20,254},{1,20,254},{0,21,254}};
+    int previous_tint=environment_test_rgb;
+    environment_test_rgb=0x91bde3;
     for(int mode=4;mode<=7;mode++){
         if(mode==6)continue;
         shadow_test_mode=mode;
@@ -93,12 +114,18 @@ static void native_snow_rim_checks(void){
             snow_test_ready=depth;path_test_ready=paths;unsigned bindings=0;
             reset_shadow_recording();town_shadow_ground(near,NULL,3,NULL,&material,world,&bindings);
             int stages=alpha_command_count,loads=texture_loads;
-            assert(texgens==8);stages--;loads--;
+            int coord=3+(mode==7?0:3*depth+paths);
+            assert(texgens==coord+1&&configured_texgens==(2u<<coord)-2u);
             bindings=0;reset_shadow_recording();town_shadow_ground(far,NULL,3,NULL,&material,world,&bindings);
-            assert(alpha_command_count==stages+1&&texture_loads==loads+1&&texgens==8);
-            assert(tev_orders[0].coord==GX_TEXCOORD7&&tev_orders[0].map==GX_TEXMAP5);
-            assert(color_commands[0].input[1]==GX_CC_TEXC&&color_commands[0].input[3]==GX_CC_C1&&konst_colors[2].r==255);
-            assert(tev_colors[GX_TEVREG1].r==SU_SNOW_BODY&&konst_colors[0].r==255-SU_SNOW_BODY);
+            assert(alpha_command_count==stages&&texture_loads==loads&&texgens==coord+1);
+            assert(configured_texgens==(2u<<coord)-2u&&tev_color_writes==0);
+            assert(tev_orders[0].map==GX_TEXMAP2);
+            assert(tev_orders[1].coord==coord&&tev_orders[1].map==GX_TEXMAP5);
+            assert(color_commands[1].input[1]==GX_CC_TEXC&&color_commands[1].input[3]==GX_CC_CPREV);
+            assert(konst_colors[0].r==SU_SNOW_BODY&&konst_colors[0].a==255-SU_SNOW_BODY);
+            verify_snow_rim_rgb(0,SU_SNOW_BODY,255-SU_SNOW_BODY,environment_test_rgb);
+            verify_snow_rim_rgb(128,SU_SNOW_BODY,255-SU_SNOW_BODY,environment_test_rgb);
+            verify_snow_rim_rgb(255,SU_SNOW_BODY,255-SU_SNOW_BODY,environment_test_rgb);
             if(mode!=7){
                 path_test_alpha=0;assert(footer_alpha_for_raster(0,0,0,254)==254);
                 if(depth)assert(footer_alpha_for_raster(0,0,255,254)==0);
@@ -106,7 +133,12 @@ static void native_snow_rim_checks(void){
             }
         }
     }
-    test_snow_rim.gain=0;shadow_test_mode=7;
+    shadow_test_mode=7;test_snow_rim.body=128;test_snow_rim.gain=255;
+    unsigned saturated_bindings=0;reset_shadow_recording();
+    town_shadow_ground(far,NULL,3,NULL,&material,world,&saturated_bindings);
+    verify_snow_rim_rgb(255,128,255,environment_test_rgb);
+    environment_test_rgb=previous_tint;
+    test_snow_rim.body=SU_SNOW_BODY;test_snow_rim.gain=0;
     unsigned off_bindings=0;reset_shadow_recording();town_shadow_ground(far,NULL,3,NULL,&material,world,&off_bindings);
     assert(texgens<8&&konst_colors[2].r==SU_SNOW_BODY&&alpha_command_count==4);
     test_snow_rim.body=128;
@@ -123,5 +155,5 @@ static void native_snow_rim_checks(void){
     }
     su_snow_rim_view(&test_snow_rim,0,0,0,0,0,0,100);assert(!test_snow_rim.active);
     snow_test_ready=path_test_ready=path_test_alpha=0;shadow_test_mode=3;
-    puts("Snow angle GX: player-relative monotonic/symmetric lighting, height/camera independence, 128-byte lookup, strength bypass and unchanged cutouts passed");
+    puts("Snow angle GX: player-relative monotonic/symmetric lighting, height/camera independence, 128-byte lookup, konst brightness, contiguous texgens, strength bypass and unchanged cutouts passed");
 }

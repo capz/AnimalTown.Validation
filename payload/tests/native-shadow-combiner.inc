@@ -98,6 +98,7 @@ static int alpha_selection[16];
 static TevOrder tev_orders[16];
 static int swap_alpha_channel[4]={GX_CH_ALPHA,GX_CH_ALPHA,GX_CH_ALPHA,GX_CH_ALPHA};
 static int alpha_command_count,texgens,packed_texgen_source,texture_loads,shadow_loads,tev_order_writes,kalpha_writes;
+static unsigned configured_texgens,tev_color_writes;
 static int shadow_page_side=SU_SIDE,shadow_page_missing;
 static int texture_width,texture_height,texture_min,texture_mag;
 static int texture_format,environment_test_rgb=0xffffff,point_test_gain=255,shadow_test_gain=255;
@@ -126,7 +127,8 @@ static void GX_LoadTexObj(GXTexObj *t,int map){
 static void GX_SetNumTevStages(u8 count){assert(count<=16);alpha_command_count=count;}
 static void GX_SetNumTexGens(int count){assert(count>=3&&count<=8);texgens=count;}
 static void GX_SetTexCoordGen(int coord,int type,int source,int matrix){
-    (void)type;(void)matrix;if(coord==GX_TEXCOORD2)packed_texgen_source=source;
+    (void)type;(void)matrix;assert(coord>=0&&coord<8);configured_texgens|=1u<<coord;
+    if(coord==GX_TEXCOORD2)packed_texgen_source=source;
 }
 static void GX_SetTexCoordScaleManually(int coord,int manual,int s,int t){(void)coord;(void)manual;(void)s;(void)t;}
 static void GX_SetTexCoordBias(int coord,int s,int t){(void)coord;(void)s;(void)t;}
@@ -160,7 +162,7 @@ static void GX_SetAlphaCompare(int a,int threshold,int combine,int b,int ref){
 }
 static void GX_SetTevKAlphaSel(u8 stage,int selection){assert(stage<16);alpha_selection[stage]=selection;alpha_commands[stage].konst=selection;kalpha_writes++;}
 static void GX_SetTevKColor(int slot,GXColor color){assert(slot>=0&&slot<4);konst_colors[slot]=color;if(slot==GX_KCOLOR3)shadow_tint=color;}
-static void GX_SetTevColor(int slot,GXColor color){assert(slot>=0&&slot<4);tev_colors[slot]=color;}
+static void GX_SetTevColor(int slot,GXColor color){assert(slot>=0&&slot<4);tev_color_writes|=1u<<slot;tev_colors[slot]=color;}
 static void GX_SetTevKColorSel(u8 stage,int selection){assert(stage<16);color_commands[stage].konst=selection;}
 static void GX_SetTevAlphaIn(u8 stage,int a,int b,int c,int d){
     assert(stage<16);AlphaCommand *out=&alpha_commands[stage];
@@ -248,6 +250,7 @@ static void verify_alpha_footer(int first){
 }
 static void reset_shadow_recording(void){
     texgens=packed_texgen_source=texture_loads=shadow_loads=tev_order_writes=kalpha_writes=0;
+    configured_texgens=tev_color_writes=0;
     memset(tev_orders,0,sizeof(tev_orders));
     /* A preceding material can leave selectors in stages that use raster alpha. */
     for(int stage=0;stage<16;stage++)alpha_selection[stage]=GX_TEV_KASEL_K2_A;
@@ -278,8 +281,11 @@ static int color_channel(GXColor color,int channel){return channel==0?color.r:ch
 static int water_color_operand(int source,int channel,const int registers[4][4],int stage){
     if(source<=7)return registers[source/2][source&1?3:channel];
     if(source==GX_CC_ZERO)return 0;
+    if(source==GX_CC_ONE)return 255;
     assert(source==GX_CC_KONST);
-    int slot=color_commands[stage].konst-GX_TEV_KCSEL_K0;assert(slot>=0&&slot<4);
+    int selector=color_commands[stage].konst;
+    if(selector==GX_TEV_KCSEL_K0_A)return konst_colors[0].a;
+    int slot=selector-GX_TEV_KCSEL_K0;assert(slot>=0&&slot<4);
     return color_channel(konst_colors[slot],channel);
 }
 static int shadow_alpha_operand(int source,const int registers[4][4],int stage,int shadow,int light,int receiver){
@@ -513,8 +519,8 @@ static void native_shadow_combiner_checks(void){
     assert(footer_alpha_for_raster(0,0,0,254)==alpha_compare);
     shadow_page_missing=0;snow_test_ready=1;
     town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
-    assert(texture_format==GX_TF_I8&&texgens==7&&alpha_command_count==8);
-    assert(tev_orders[7].map==GX_TEXMAP4&&tev_orders[7].coord==GX_TEXCOORD6);
+    assert(texture_format==GX_TF_I8&&texgens==6&&alpha_command_count==8);
+    assert(tev_orders[7].map==GX_TEXMAP4&&tev_orders[7].coord==GX_TEXCOORD5);
     assert(fabsf(shadow_uv_scale-2.f*30/(32*8))<.000001f);
     assert(alpha_compare==254);
     assert(footer_alpha_for_raster(0,0,190,254)==alpha_compare);
@@ -531,14 +537,14 @@ static void native_shadow_combiner_checks(void){
     assert(footer_alpha_for_raster(0,0,0,255)!=254);
     path_test_ready=1;bindings=0;
     reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
-    assert(texgens==6&&alpha_command_count==6&&bindings==2);
+    assert(texgens==4&&alpha_command_count==6&&bindings==2);
     for(int level=0;level<16;level++){
         path_test_alpha=level*17;
         assert(footer_alpha_for_raster(0,0,0,254)==(level?0:254));
     }
     path_test_alpha=0;path_test_ready=0;shadow_test_mode=5;bindings=0;
     reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
-    assert(texgens==7&&alpha_command_count==8&&bindings==2);
+    assert(texgens==6&&alpha_command_count==8&&bindings==2);
     snow_test_local=1;shadow_test_mode=4;
     const float relief_z[]={0,-.3f,.3f};
     for(int strip=0;strip<=1;strip++){
@@ -559,7 +565,7 @@ static void native_shadow_combiner_checks(void){
     path_test_ready=1;bindings=0;
     reset_shadow_recording();town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
     assert(alpha_command_count==9&&texgens==7&&bindings==3);
-    assert(tev_orders[8].map==GX_TEXMAP3&&tev_orders[8].coord==GX_TEXCOORD5);
+    assert(tev_orders[8].map==GX_TEXMAP3&&tev_orders[8].coord==GX_TEXCOORD6);
     for(int gain=0;gain<=255;gain+=51){
         shadow_test_gain=gain;town_shadow_ground(triangle,NULL,3,NULL,&material,NULL,&bindings);
         assert(konst_colors[GX_KCOLOR2].a==(66*gain+127)/255);
