@@ -29,6 +29,53 @@ F = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(F)
 
 
+ASSERT_OWNED_PREFLIGHT_STOPPED = rb'''
+function Assert-OwnedPreflightStopped([int]$OwnedId){
+    if($IsLinux){
+        # Observe procfs directly instead of checking HasExited before the read.
+        try{
+            $stat=Get-Content -LiteralPath "/proc/$OwnedId/stat" -Raw -ErrorAction Stop
+            if($stat -match '^\d+ \(.*\) Z '){return}
+            throw 'Owned preflight process survived pipeline cancellation'
+        }catch [System.Management.Automation.ItemNotFoundException]{
+            # Reaped during observation, or the stat entry is unavailable.
+            # Only accept a missing entry when a fresh check confirms exit.
+        }
+    }
+    $owned=Get-Process -Id $OwnedId -ErrorAction SilentlyContinue
+    if($owned -and !$owned.HasExited){throw 'Owned preflight process survived pipeline cancellation'}
+}
+'''
+
+
+@unittest.skipUnless(sys.platform.startswith('linux'), 'requires Linux process states')
+class LinuxPreflightStateChecks(unittest.TestCase):
+    def test_running_zombie_and_reaped_children(self):
+        with tempfile.TemporaryDirectory() as root:
+            script = Path(root) / 'preflight-state.ps1'
+            F.write(script, b'''param([int]$OwnedId)
+$ErrorActionPreference='Stop'
+''' + ASSERT_OWNED_PREFLIGHT_STOPPED + b'Assert-OwnedPreflightStopped $OwnedId\n')
+            def inspect(pid):
+                return subprocess.run(['pwsh', '-NoLogo', '-NoProfile', '-File', str(script), str(pid)],
+                                      capture_output=True, timeout=10)
+            with subprocess.Popen([sys.executable, '-c', 'input()'], stdin=subprocess.PIPE) as child:
+                running = inspect(child.pid)
+                self.assertNotEqual(running.returncode, 0)
+                self.assertIn(b'Owned preflight process survived pipeline cancellation', running.stderr)
+                child.stdin.write(b'\n')
+                child.stdin.flush()
+                deadline = time.monotonic() + 5
+                while os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG) is None:
+                    self.assertLess(time.monotonic(), deadline, 'child did not exit')
+                    time.sleep(0.01)
+                zombie = inspect(child.pid)
+                self.assertEqual(zombie.returncode, 0, zombie.stderr)
+                self.assertEqual(child.wait(timeout=5), 0)
+                reaped = inspect(child.pid)
+                self.assertEqual(reaped.returncode, 0, reaped.stderr)
+
+
 class PublisherChecks(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -262,6 +309,7 @@ if($blocks.Count -ne 1){throw 'Expected one explicit optional guest preparation 
         F.write(script, b'''param($Wrapper,$Root,$Marker)
 $ErrorActionPreference='Stop'
 $env:GUARD_PREFLIGHT_MARKER=$Marker
+''' + ASSERT_OWNED_PREFLIGHT_STOPPED + b'''
 $pipeline=[PowerShell]::Create()
 try{
     [void]$pipeline.AddCommand($Wrapper).AddParameter('Root',$Root).AddParameter('GuardArguments',@('verify','--maximum-verification-seconds','30'))
@@ -274,11 +322,7 @@ try{
     if(!$stopping.AsyncWaitHandle.WaitOne(15000)){throw 'Pipeline cancellation failed to finish bounded cleanup'}
     $pipeline.EndStop($stopping)
     try{$null=$pipeline.EndInvoke($running)}catch{}
-    $owned=Get-Process -Id $ownedId -ErrorAction SilentlyContinue
-    if($owned -and !$owned.HasExited){
-        $zombie=$IsLinux -and (Get-Content -LiteralPath "/proc/$ownedId/stat" -Raw) -match '^\\d+ \\(.*\\) Z '
-        if(!$zombie){throw 'Owned preflight process survived pipeline cancellation'}
-    }
+    Assert-OwnedPreflightStopped $ownedId
 }finally{$pipeline.Dispose()}
 ''')
         result = subprocess.run(['pwsh', '-NoLogo', '-NoProfile', '-File', str(script),
