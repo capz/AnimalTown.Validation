@@ -1177,7 +1177,7 @@
     },
     {
       "path": "tests/resource-release-publish.py",
-      "sha256": "18c01fb995631e0e0125d9ae4aa7f9f8425bbe19640b98bcc70b3defc93c513a"
+      "sha256": "185b615bda501bc2e39ccb70fc7c4e5a9a75cda05d055013a7155cb7278c9e9e"
     },
     {
       "path": "tests/resource-release.py",
