@@ -61,7 +61,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/Program.cs",
-      "sha256": "0be29a75c1130f6d0602d5ea11ab6e1a3b3cf28be6ff67d95830a1642d74792a"
+      "sha256": "5733fd0742c170706eb0de4394e85850e5ff14a3dfa14dfebc8fb27e904d6034"
     },
     {
       "path": "tests/AnimalTown.CardChecks/VideoOptionsChecks.cs",
@@ -249,7 +249,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/OnboardingChecks.cs",
-      "sha256": "98d727087fa5696571a0b395c5a6dbe29247d2847a39edcfac0a3681fed4bf5f"
+      "sha256": "c325caa7e3a5dda32071c2164cda6b05e7a16442090cd1f0d27cd052f97554c0"
     },
     {
       "path": "tests/AnimalTown.Checks/OnlineCredentialChecks.cs",
@@ -349,7 +349,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/SplitSaveChecks.cs",
-      "sha256": "1537c6bb6a33c65d9c8751f335c423b8ec588602280b8f31ca98f43cb36fea79"
+      "sha256": "70ae25c25bca4415583a50bdcfd07eaa514fda6f65206701c4214978677e972a"
     },
     {
       "path": "tests/AnimalTown.Checks/TerrainEdgeChecks.cs",
