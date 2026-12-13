@@ -13,6 +13,14 @@ New-Item -ItemType Directory -Force -Path (Join-Path $temporary 'out')|Out-Null
 $checks=0
 function Check([bool]$Condition,[string]$Message){$script:checks++;if(!$Condition){throw $Message}}
 function Get-TestUtcNow {return $script:fixture.Utc}
+function Get-Random([int]$Minimum,[int]$Maximum){
+    Check ($Minimum -eq 0 -and $Maximum -eq 16) 'Provisioning jitter must stay within its bound'
+    return 7
+}
+function Test-RateLimited {
+    $script:fixture.Case -eq 'always-rate-limited' -or
+       ($script:fixture.Case -eq 'rate-limit-recovers' -and $script:fixture.Attempts -lt 3)
+}
 function Start-Sleep([int]$Milliseconds,[int]$Seconds){$script:fixture.Utc=$script:fixture.Utc.AddMilliseconds($Milliseconds+$Seconds*1000)}
 function Write-Host { $script:fixture.Diagnostics.Add(($args -join ' ')) }
 function docker {
@@ -20,11 +28,12 @@ function docker {
     switch($args[0]){
         'run'{
             Check ($args -notcontains '--rm') 'An exited tunnel must retain logs until the runner reads them'
-            $script:fixture.Attempts++;$script:fixture.LogReads=0;$script:fixture.Registered=$false
+            $script:fixture.Attempts++;$script:fixture.Starts.Add($script:fixture.Utc);$script:fixture.LogReads=0;$script:fixture.Registered=$false
             return 'disposable-fake-container'
         }
         'logs'{
             $script:fixture.LogReads++
+            if(Test-RateLimited){'ERR quick tunnel provisioning failed with status 429';return}
             if($script:fixture.Case -eq 'exits-early' -and $script:fixture.Attempts -eq 1){'Simulated tunnel registration exited';return}
             $label=if($script:fixture.Attempts -eq 1){'first-tunnel'}else{'second-tunnel'}
             "Visit https://$label.trycloudflare.com"
@@ -34,7 +43,7 @@ function docker {
                 'INF Registered tunnel connection connIndex=0 protocol=http2'
             }
         }
-        'inspect'{if($script:fixture.Case -eq 'exits-early' -and $script:fixture.Attempts -eq 1){'false'}else{'true'}}
+        'inspect'{if((Test-RateLimited) -or ($script:fixture.Case -eq 'exits-early' -and $script:fixture.Attempts -eq 1)){'false'}else{'true'}}
         'rm'{$script:fixture.Stops++}
         default{throw 'Unexpected Docker operation in the isolated bootstrap fixture'}
     }
@@ -52,14 +61,25 @@ function Invoke-WebRequest([string]$Uri,[int]$TimeoutSec,[switch]$SkipHttpErrorC
     return @{StatusCode=if($script:fixture.Case -eq 'unhealthy'){503}else{200}}
 }
 try{
-    foreach($case in @('retry-dns','never-register','delayed-dns','unhealthy','exits-early')){
+    foreach($case in @('retry-dns','never-register','delayed-dns','unhealthy','exits-early','rate-limit-recovers','always-rate-limited')){
         $start=[DateTime]::new(2026,11,27,12,0,0,[DateTimeKind]::Utc)
-        $script:fixture=@{Case=$case;Utc=$start;Attempts=0;LogReads=0;Registered=$false;RegisteredAt=$start;Stops=0;Probes=0;EarlyProbes=0;LastUri='';Diagnostics=[Collections.Generic.List[string]]::new()}
+        $script:fixture=@{Case=$case;Utc=$start;Attempts=0;LogReads=0;Registered=$false;RegisteredAt=$start;Stops=0;Probes=0;EarlyProbes=0;LastUri='';Starts=[Collections.Generic.List[datetime]]::new();Diagnostics=[Collections.Generic.List[string]]::new()}
         $serverRoot=$temporary;$ready=$false;$tunnelContainer=''
         . $bootstrap
         Check ($fixture.EarlyProbes -eq 0) 'A printed hostname must not be probed before a tunnel connection registers'
         Check (($fixture.Utc-$start).TotalSeconds -lt 320) 'Unreachable tunnels must consume only the bounded startup budget'
+        if($case -in @('rate-limit-recovers','always-rate-limited')){
+            Check ($fixture.Attempts -eq 3) 'Rate limits must have exactly the bounded three attempts'
+            Check (($fixture.Starts[1]-$fixture.Starts[0]).TotalSeconds -eq 52) 'First 429 needs the 45 second backoff plus jitter'
+            Check (($fixture.Starts[2]-$fixture.Starts[1]).TotalSeconds -eq 97) 'Second 429 needs the 90 second backoff plus jitter'
+        }
         switch($case){
+            'rate-limit-recovers'{
+                Check ($ready -and $fixture.Probes -eq 1 -and $fixture.Stops -eq 2) 'Only probe the healthy third tunnel after two provisioning limits'
+            }
+            'always-rate-limited'{
+                Check (!$ready -and $tunnelRateLimited -and $fixture.Probes -eq 0 -and $fixture.Stops -eq 3) 'A persistent provisioning limit must fail without binding a client'
+            }
             'retry-dns'{
                 Check ($ready -and $fixture.Attempts -eq 2 -and $fixture.Stops -eq 1) 'An unreachable fresh endpoint must stop before trying a second unbound endpoint'
                 Check ($origin -eq 'https://second-tunnel.trycloudflare.com' -and $fixture.LastUri -eq "$origin/health") 'Only the healthy endpoint may be handed to account and card setup'

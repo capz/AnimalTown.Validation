@@ -489,7 +489,7 @@ try {
     if($LASTEXITCODE){throw 'Production HTTP request-limit checks failed'}
     if($PublicTunnel){
         RestartBackend 'Public-route fixture server did not become ready'
-        $ready=$false
+        $ready=$false;$tunnelRateLimited=$false
         for($tunnelAttempt=1;$tunnelAttempt -le 3 -and !$ready;$tunnelAttempt++){
             $tunnelContainer='animaltown-public-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
             # Keep exited containers until their registration logs have been read.
@@ -527,9 +527,21 @@ try {
                 [IO.File]::AppendAllText((Join-Path $serverRoot 'out/online-tunnel-test.log'),$logs+"`n")
                 Write-Host (($logs -split "`n"|Select-Object -Last 40)-join "`n")
                 docker rm -f $tunnelContainer 2>&1|Out-Null;$tunnelContainer=''
-                if($tunnelAttempt -lt 3){Start-Sleep -Seconds (5*$tunnelAttempt)}
+                # A provisioning 429 comes from Cloudflare's control plane, not
+                # from the AnimalTown health route. Give it time to recover and
+                # spread concurrent runners out; never bypass public validation.
+                $tunnelRateLimited=$logs -match 'quick tunnel provisioning failed with status 429\b'
+                if($tunnelAttempt -lt 3){
+                    $retryDelay=5*$tunnelAttempt
+                    if($tunnelRateLimited){
+                        $retryDelay=45*$tunnelAttempt+(Get-Random -Minimum 0 -Maximum 16)
+                        Write-Host "Cloudflare Quick Tunnel provisioning returned HTTP 429; retrying in ${retryDelay}s."
+                    }
+                    Start-Sleep -Seconds $retryDelay
+                }
             }
         }
+        if(!$ready -and $tunnelRateLimited){throw 'Cloudflare Quick Tunnel provisioning still returned HTTP 429 after bounded retries; public gameplay was not tested'}
         Assert $ready 'Public test origin did not become ready'
         $emptyCaDirectory=Join-Path ([IO.Path]::GetTempPath()) ('animaltown-roots-'+[Guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $emptyCaDirectory|Out-Null
