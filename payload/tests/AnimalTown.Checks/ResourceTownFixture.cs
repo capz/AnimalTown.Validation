@@ -101,10 +101,10 @@ internal static class ResourceTownFixture
     }
     private static void FillEconomy(GameState state)
     {
-        var ledger=state.Town.Jobs;ledger.EnsureMail();string body=string.Concat(Enumerable.Repeat("\U0001f642",1000));
+        var ledger=state.Town.Jobs;ledger.EnsureMail();string body=string.Concat(Enumerable.Repeat("\U0001f642",JobRulesV1.LetterMaximumScalars));
         for(int p=0;p<4;p++)for(int n=0;n<128;n++){
             var letter=new JobMailRecord{Id=ledger.Allocate(),Owner=ledger.Player(p),Sender=ledger.Npc(0),Recipient=ledger.Player(p),State=JobMailState.Inbox,SentAt=ledger.Watermark-86400,DueAt=ledger.Watermark};
-            ledger.StoreBody(ref letter,JobTextBody.Pack(body,1000));ledger.Mail.Set(p*128+n,letter);state.Profiles[p].Mail[n]=JobContent.Letter;state.Profiles[p].MailCount=128;
+            ledger.StoreBody(ref letter,JobTextBody.Pack(body,JobRulesV1.LetterMaximumScalars));ledger.Mail.Set(p*128+n,letter);state.Profiles[p].Mail[n]=JobContent.Letter;state.Profiles[p].MailCount=128;
         }
         state.MailCount=128;Array.Fill(state.Mail,JobContent.Letter);JobMaximumFixture.Fill(state,body);
     }

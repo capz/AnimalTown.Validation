@@ -12,29 +12,37 @@ internal static class JobTextBodyChecks
         check(slots[31].State==JobMailState.Empty&&slots[32].State==JobMailState.Queued,"clearing one page preserves the neighbouring page and its envelopes");
         // Exercise every Unicode scalar, including every 21-bit word crossing.
         // Compare with the platform's independent UTF-8 implementation.
+        const int Limit=JobRulesV1.LetterMaximumScalars;
+        const int PackedWords=1+(Limit*21+31)/32;
         var text=new StringBuilder();int count=0;
         void RoundTrip(){
             string original=text.ToString();var packed=JobTextBody.Pack(original,count);JobTextBody.Validate(packed);
             string restored=JobTextBody.Unpack(packed);
             check(original==restored&&Encoding.UTF8.GetBytes(original).SequenceEqual(Encoding.UTF8.GetBytes(restored)),"packed text preserves every Unicode scalar and word boundary");
-            check(packed.Length*4<=2632,"every 1,000-scalar body stays within the retained body bound");text.Clear();count=0;
+            check(packed.Length<=PackedWords,"every maximum-length body stays within the retained body bound");text.Clear();count=0;
         }
         for(int cp=0;cp<=0x10ffff;cp++){
             if(cp>=0xd800&&cp<=0xdfff)continue;text.Append(char.ConvertFromUtf32(cp));
-            if(++count==1000)RoundTrip();
+            if(++count==Limit)RoundTrip();
         }
         if(count>0)RoundTrip();
-        string body=string.Concat(Enumerable.Range(0x10000,1000).Select(char.ConvertFromUtf32));var compact=JobTextBody.Pack(body,1000);
-        check(compact.Length==658,"1,000 distinct supplementary characters require 2,632 bytes without repeated-text deduplication");
-        var legacy=new int[751];legacy[0]=-1001;int at=0;
+        string body=string.Concat(Enumerable.Range(0x10000,Limit).Select(char.ConvertFromUtf32));var compact=JobTextBody.Pack(body,Limit);
+        check(compact.Length==PackedWords,"maximum distinct supplementary characters fit the packed bound without repeated-text deduplication");
+        var legacy=new int[1+(Limit*3+3)/4];legacy[0]=-1-Limit;int at=0;
         foreach(var rune in body.EnumerateRunes())for(int b=0;b<3;b++){legacy[1+at/4]|=(rune.Value>>(b*8)&255)<<(at%4*8);at++;}
         JobTextBody.Validate(legacy);check(JobTextBody.Unpack(legacy)==body&&JobTextBody.Compact(legacy).SequenceEqual(compact),"legacy three-byte scalar bodies compact losslessly");
         var sizing=new JobWireWriter();sizing.Text(body);var utf8=new int[sizing.Count];new JobWireWriter(utf8).Text(body);JobTextBody.Validate(utf8);
         check(JobTextBody.Compact(utf8).SequenceEqual(compact),"legacy four-byte UTF-8 compacts without materializing a UTF-16 string");
         check(JobTextBody.Pack("Thank you!",10)[0]==10,"ordinary ASCII letters retain the smaller UTF-8 representation");
+        string oversized=new string('a',Limit+1);
+        var oldUtf8Sizing=new JobWireWriter();oldUtf8Sizing.Text(oversized);
+        var oldUtf8=new int[oldUtf8Sizing.Count];new JobWireWriter(oldUtf8).Text(oversized);
+        bool oversizedRefused=false;
+        try{JobTextBody.Validate(oldUtf8);}catch(InvalidOperationException){oversizedRefused=true;}
+        check(oversizedRefused,"an oversized saved UTF-8 letter is rejected without truncation");
         foreach(var bad in new[]{new[]{int.MinValue},new[]{-2003},new[]{-1003,0xd800},new[]{-1003,0x110000},new[]{-1003,0x1fffff}}){
             bool refused=false;try{JobTextBody.Validate(bad);}catch(InvalidOperationException){refused=true;}check(refused,"corrupt scalar tags and invalid Unicode values are rejected");
         }
-        Console.WriteLine("Packed mail: all Unicode scalars, distinct maximum bodies, legacy UTF-8/24-bit migration and corrupt encodings passed; 2,632 retained bytes per maximum body.");
+        Console.WriteLine("Packed mail: all Unicode scalars, distinct maximum bodies, legacy UTF-8/24-bit migration and corrupt encodings passed; maximum encoded size verified.");
     }
 }

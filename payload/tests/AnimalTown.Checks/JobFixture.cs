@@ -29,10 +29,10 @@ internal static class JobFixture
             bool otherTown=mode.EndsWith("-destination");Write(output,otherTown?"destination":"base-travel");
             var fullDisk=ReadFixture(output);var fullRepository=new SaveRepository(fullDisk);var fullState=fullRepository.Load()!;var fullLedger=fullState.Town.Jobs;long fullNow=fullLedger.Watermark;
             for(int p=1;p<4;p++){fullState.SelectProfile(p);fullState.Tutorial=7;}fullState.SelectProfile(0);fullState.EnsureJobIdentities(fullLedger.TownId);fullLedger.EnsureMail();
-            string fullMailBody=string.Concat(Enumerable.Repeat("\U0001f642",1000));
+            string fullMailBody=string.Concat(Enumerable.Repeat("\U0001f642",JobRulesV1.LetterMaximumScalars));
             for(int p=0;p<4;p++)for(int n=0;n<128;n++){
                 var message=new JobMailRecord{Id=fullLedger.Allocate(),Owner=fullLedger.Player(p),Sender=fullLedger.Npc(0),Recipient=fullLedger.Player(p),State=JobMailState.Inbox,SentAt=fullNow-86400,DueAt=fullNow};
-                fullLedger.StoreBody(ref message,JobTextBody.Pack(fullMailBody,1000));fullLedger.Mail.Set(p*128+n,message);fullState.Profiles[p].Mail[n]=JobContent.Letter;fullState.Profiles[p].MailCount=128;
+                fullLedger.StoreBody(ref message,JobTextBody.Pack(fullMailBody,JobRulesV1.LetterMaximumScalars));fullLedger.Mail.Set(p*128+n,message);fullState.Profiles[p].Mail[n]=JobContent.Letter;fullState.Profiles[p].MailCount=128;
             }
             fullState.MailCount=128;Array.Fill(fullState.Mail,JobContent.Letter);JobMaximumFixture.Fill(fullState,fullMailBody);
             if(otherTown){int free=26;for(int i=OfflineJobLedger.InboxCount;i<fullLedger.Mail.Length&&free>0;i++){var message=fullLedger.Mail[i];int reward=fullLedger.FindReward(message.Reservation);if(reward<0)continue;fullLedger.Rewards[reward]=default;message.Reservation=default;message.Recipient=fullLedger.Player(1);fullLedger.Mail.Set(i,message);free--;}if(free!=0)throw new Exception("Maximum destination needs visitor reward space");}
@@ -105,11 +105,11 @@ internal static class JobFixture
             if(mode=="snowman"){l.ObjectDay=(int)(now/86400);for(int i=0;i<2;i++)l.World[i]=new JobWorldObject{Id=l.Allocate(),Builder=l.Player(0),Kind=JobWorldKind.Snowball,X=30,Z=42.5f+i*1.8f,Radius=.7f,CreatedAt=now,Acre=2*Town.ScreenColumns+1};}
         }
         if(mode=="mail"||mode=="maximum-mail"){
-            string body=mode=="mail"?"Dear Ari,\nThe town feels brighter with you here. Thank you for helping your neighbours!\nYour friend":string.Concat(Enumerable.Repeat("\U0001f642",1000));
+            string body=mode=="mail"?"Dear Ari,\nThe town feels brighter with you here. Thank you for helping your neighbours!\nYour friend":string.Concat(Enumerable.Repeat("\U0001f642",JobRulesV1.LetterMaximumScalars));
             int profiles=mode=="maximum-mail"?4:1,count=mode=="maximum-mail"?128:1;
             for(int p=1;p<profiles;p++){s.SelectProfile(p);s.Tutorial=7;}s.SelectProfile(0);s.EnsureJobIdentities(l.TownId);
             for(int p=0;p<profiles;p++){
-                for(int i=0;i<count;i++){l.EnsureMail();var m=new JobMailRecord{Id=l.Allocate(),Owner=l.Player(p),Sender=l.Npc(0),Recipient=l.Player(p),State=JobMailState.Inbox,Gift=i==0?Catalog.LeafShirt:0,SentAt=now-86400,DueAt=now};l.StoreBody(ref m,JobTextBody.Pack(body,mode=="mail"?body.Length:1000));l.Mail.Set(p*128+i,m);s.Profiles[p].Mail[i]=JobContent.Letter;}
+                for(int i=0;i<count;i++){l.EnsureMail();var m=new JobMailRecord{Id=l.Allocate(),Owner=l.Player(p),Sender=l.Npc(0),Recipient=l.Player(p),State=JobMailState.Inbox,Gift=i==0?Catalog.LeafShirt:0,SentAt=now-86400,DueAt=now};l.StoreBody(ref m,JobTextBody.Pack(body,mode=="mail"?body.Length:JobRulesV1.LetterMaximumScalars));l.Mail.Set(p*128+i,m);s.Profiles[p].Mail[i]=JobContent.Letter;}
                 s.Profiles[p].MailCount=count;
             }
             s.MailCount=count;for(int i=0;i<count;i++)s.Mail[i]=JobContent.Letter;
@@ -264,7 +264,7 @@ internal static class JobFixture
             if(!guest.Visiting||!guest.Town.Jobs.Job(99).Occupying||s.Town.Jobs.Trip.Phase!=OfflineTripPhase.Finished||!l.Job(19).Occupying||other==null||other.Town.Jobs.GuestProfile!=null)throw new Exception("The full visitor partition did not travel and return safely");
         }
         if(verify&&(mode=="maximum-mail"||mode=="maximum-economy"||mode=="maximum-recovery"||mode=="maximum-post-travel")){
-            string maximumBody=string.Concat(Enumerable.Repeat("\U0001f642",1000));
+            string maximumBody=string.Concat(Enumerable.Repeat("\U0001f642",JobRulesV1.LetterMaximumScalars));
             bool FullMail(GameState town)=>town.Sequence>=2&&Enumerable.Range(0,4).All(p=>town.Profiles[p].MailCount==128)&&Enumerable.Range(0,512).All(i=>{var m=town.Town.Jobs.Mail[i];return m.State==JobMailState.Inbox&&JobTextBody.Unpack(m.Body!,m.BodyOffset,m.BodyWords)==maximumBody;});
             if(!FullMail(s)||other!=null&&!FullMail(other))throw new Exception("Maximum Unicode mail did not survive the actual card checkpoint in both towns");
         }

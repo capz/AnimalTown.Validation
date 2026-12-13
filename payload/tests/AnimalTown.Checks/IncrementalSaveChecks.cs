@@ -126,7 +126,7 @@ internal static class IncrementalSaveChecks
         source.ResidentJobs.Enable(sourceTown,JobCalendar.At(2027,7,15,12));
         check(source.ResidentJobs.ReplaceResident(0,"Quinn","tails up",3,JobPersonality.Normal,Catalog.WorkShirt).Result==JobResult.Ok,"replacement supplies a saved resident with a non-default species and outfit");
         var ledger=source.Town.Jobs;ledger.EnsureMail();
-        JobMaximumFixture.Fill(source,string.Concat(Enumerable.Repeat("\U0001f642",1000)));
+        JobMaximumFixture.Fill(source,string.Concat(Enumerable.Repeat("\U0001f642",JobRulesV1.LetterMaximumScalars)));
         var disk=new Disk();var repo=new SaveRepository(disk);repo.Save(source);disk.Reset();
         var committed=disk.Copy();
         var visitors=repo.ReadVisitors(localTown);
@@ -233,7 +233,7 @@ internal static class IncrementalSaveChecks
     private static void OfflineClockMailTransactions(Action<bool,string> check)
     {
         var state=Town();state.Tutorial=7;long now=AnimalTown.Jobs.JobCalendar.At(2027,7,15,12);state.ResidentJobs.Enable(49321,now);
-        string body=string.Concat(Enumerable.Repeat("\U0001f642",1000));
+        string body=string.Concat(Enumerable.Repeat("\U0001f642",JobRulesV1.LetterMaximumScalars));
         for(int batch=0;batch<2;batch++){
             for(int i=0;i<64;i++){state.Receive(Catalog.WritingPaper);check(state.ResidentJobs.SendLetter(state.Town.Jobs.Player(0),body,state.Find(Catalog.WritingPaper),-1,state.ResidentJobs.NextCommandSequence).Result==AnimalTown.Jobs.JobResult.Ok,"clock fixture queues actual full-length mail");}
             state.ResidentJobs.AdvanceTo(now+=86400);

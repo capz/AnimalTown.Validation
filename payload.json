@@ -61,7 +61,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/Program.cs",
-      "sha256": "2f1eaa45aa75282a0b420834400ec7832851bf0a5f346fe944399fa6796090d5"
+      "sha256": "0be29a75c1130f6d0602d5ea11ab6e1a3b3cf28be6ff67d95830a1642d74792a"
     },
     {
       "path": "tests/AnimalTown.CardChecks/VideoOptionsChecks.cs",
@@ -181,23 +181,23 @@
     },
     {
       "path": "tests/AnimalTown.Checks/IncrementalSaveChecks.cs",
-      "sha256": "4a7c60ef909546e74a20eb7faaa71810b1d0873cee158916156bd7f6b5c1ab10"
+      "sha256": "46b972ba9f8041006ffbe6576881642fd856953eea8ee89faf90e49bb2b16937"
     },
     {
       "path": "tests/AnimalTown.Checks/JobFixture.cs",
-      "sha256": "01e6e68eeda3e018bb526cf0c2b7dbeedcfb7d3b4011713d839ac2b83f772dae"
+      "sha256": "51eeffe9c64f193cfbb0b94c87fafc7ba845816a82211f4dfbe81eaca1c3ab72"
     },
     {
       "path": "tests/AnimalTown.Checks/JobLetterChecks.cs",
-      "sha256": "fec4c046438ecb09e053a830853f9cc491d08c78646dd8b0eb37f3d4e4a90d99"
+      "sha256": "6ebb83fdff407f8fb2fdbef9aa0fad6c28083983b06a21edf91e114b93514295"
     },
     {
       "path": "tests/AnimalTown.Checks/JobMailboxCapacityChecks.cs",
-      "sha256": "281d7f98e2d1308d1056d792b1c76ffb32fa752f70f255ba53efecdd4dcccaa7"
+      "sha256": "33c22265e6d6b151598b3c7bb31aa548dd4d7d95341f21b603be2026381a293f"
     },
     {
       "path": "tests/AnimalTown.Checks/JobMailChecks.cs",
-      "sha256": "d7a08a154893d8f053b6ac9d2eb23098c95ce3a39f19e7760256cab222d23952"
+      "sha256": "75db5b3ea5270580d6b712a538aeac8f27af41e1b04f31ec552b00d981418842"
     },
     {
       "path": "tests/AnimalTown.Checks/JobRecoveryChecks.cs",
@@ -205,7 +205,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/JobTextBodyChecks.cs",
-      "sha256": "ee4c8c868f4839da09d70adea0e1ba04c04406aee7b3ab674ebfff2f2f6155aa"
+      "sha256": "7515cbf67e43d11855e6ff8634bab48445d9218f669b50b4cc4d8db0f8ac2477"
     },
     {
       "path": "tests/AnimalTown.Checks/JobTravelChecks.cs",
@@ -217,7 +217,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/MailUiChecks.cs",
-      "sha256": "bc22618c560131f88eae7ca4d80daf40240523beefdd55b5946f433f0feab6b8"
+      "sha256": "86ce447d65cee4d2c3ae7055915489d8b0c07c9317b17338b8f9ae24cf24af2b"
     },
     {
       "path": "tests/AnimalTown.Checks/MenuNavigationChecks.cs",
@@ -309,11 +309,11 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ResourceFixtureChecks.cs",
-      "sha256": "4ccf1a5fed8c226d3e9bf416b25798f161dbe03cb4fad515842b64435833948c"
+      "sha256": "57d206d748dba44d4a0c6abf0b88ecc52d9bafc8a439b1340f205bf7c238b7fd"
     },
     {
       "path": "tests/AnimalTown.Checks/ResourceTownFixture.cs",
-      "sha256": "14efd51d5f5d3020177a1bb02309c26c084bbd3d18168bac6f0505b0b4745f2c"
+      "sha256": "c4992cccaa766b893da861bd8e8e979915cdbe679a41f298aa2a2b9aba4cbaaa"
     },
     {
       "path": "tests/AnimalTown.Checks/RiverBankChecks.cs",
@@ -377,7 +377,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/TownChatChecks.cs",
-      "sha256": "3acacb9dabcd69d5ef2b7868228d900c78bca52bde149f366dcdd9e0f97507b6"
+      "sha256": "491a2edf83f261bfb4de7b2d4e59dcf0b8c37fcf84c9251d99531e2d830e7c65"
     },
     {
       "path": "tests/AnimalTown.Checks/TownDaylightChecks.cs",
@@ -505,7 +505,7 @@
     },
     {
       "path": "tests/AnimalTown.JobSmoke/Program.cs",
-      "sha256": "5c495c9c3fa5deaa912f13532c781106817a3ed0b9cabe82013927c46791a0cb"
+      "sha256": "4b7664b586ca1de30fa5ed83bfe3c063dc1e29574ba73eb6934cd3a39fdfe63e"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/AnimalTown.MemoryChecks.csproj",
@@ -625,7 +625,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedVisitChecks.cs",
-      "sha256": "ac8d1cfc5c70dad799916ae2cb5be25da696da835e6de6d718b1a73dfa736ca9"
+      "sha256": "0236909e387508b1aeb56d1c326a24983eab5b3484eebc3c8286bf6bbfe6fa0d"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/IdlePollingChecks.cs",
@@ -921,7 +921,7 @@
     },
     {
       "path": "tests/JobMaximumFixture.cs",
-      "sha256": "af7882fb41d30799c61c4708363099712b0fffa766a9b00111a3bc1b35893acc"
+      "sha256": "0a02ae9d758433d366ed58f16024ac00e45703baf907f994dce47326392d140d"
     },
     {
       "path": "tests/managed-compile-policy.py",
