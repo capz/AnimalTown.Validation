@@ -61,9 +61,9 @@ internal static partial class Program
         Require(JobSelection.RollMoney(new Draws(new[]{2000}),1000,600)==8360,"64-bit money arithmetic");
         Require(JobLetterGrader.TryGrade("Cafe\u0301!",false,out var grade)&&grade.NormalizedBody=="Caf\u00e9!"&&grade.Rank==3,"native Unicode normalization and grading");
         Require(JobLetterGrader.TryNormalize("\u1100\u1161\u11a8",out string hangul,out int scalars)&&hangul=="\uac01"&&scalars==1,"native algorithmic Hangul normalization");
-        var distinct=new char[2000];for(int i=0;i<1000;i++){int pair=i*997;distinct[i*2]=(char)(0xd800+(pair>>10));distinct[i*2+1]=(char)(0xdc00+(pair&1023));}
-        string distinctBody=new string(distinct);var scalarBits=JobTextBody.Pack(distinctBody,1000);JobTextBody.Validate(scalarBits);
-        Require(scalarBits.Length==658&&JobTextBody.Unpack(scalarBits)==distinctBody,"native 21-bit scalar shifts and word boundaries");
+        var distinct=new char[2*JobRulesV1.LetterMaximumScalars];for(int i=0;i<JobRulesV1.LetterMaximumScalars;i++){int pair=i*997;distinct[i*2]=(char)(0xd800+(pair>>10));distinct[i*2+1]=(char)(0xdc00+(pair&1023));}
+        string distinctBody=new string(distinct);var scalarBits=JobTextBody.Pack(distinctBody,JobRulesV1.LetterMaximumScalars);JobTextBody.Validate(scalarBits);
+        Require(scalarBits.Length==1+(JobRulesV1.LetterMaximumScalars*21+31)/32&&JobTextBody.Unpack(scalarBits)==distinctBody,"native 21-bit scalar shifts and word boundaries");
         var slots=new JobMailSlots(576);slots.Set(575,new JobMailRecord{State=JobMailState.Queued,Gift=4});var sharedSlots=slots.Share();
         var changed=slots[575];changed.Gift=25;slots.Set(575,changed);Require(sharedSlots[575].Gift==4,"native high-bit metadata page ownership isolates source writes");
         var nestedSlots=sharedSlots.Share();sharedSlots.Set(575,default);Require(nestedSlots[575].State==JobMailState.Queued&&slots[575].Gift==25,"native nested page snapshots isolate clearing and preserve managed references");
@@ -125,7 +125,7 @@ internal static partial class Program
         {
             var validated=new SaveRepository(inner).Load(memo);Require(validated!=null,"native legacy validation decodes the complete referenced town");
             NativeJobBlocks.Collect();var bytes=inner.Read("AT-Shops0");
-            Require(bytes.Length>1500000&&validated!.MailCount==128,"native legacy copying retains its validated snapshot and a maximum economic record");
+            Require(bytes.Length>512*(4+4*((JobRulesV1.LetterMaximumScalars*21+31)/32))&&validated!.MailCount==128,"native legacy copying retains its validated snapshot and a maximum economic record");
         }
         public void PrepareWrite(){if(!pending)return;NativeJobBlocks.Collect();ValidateMigration();NativeJobBlocks.Collect();pending=false;}
         public void Write(string name,byte[] bytes){Require(!pending,"prepare legacy storage before encoding/writing a new record");inner.Write(name,bytes);}
@@ -139,7 +139,7 @@ internal static partial class Program
     private static void Capacity()
     {
         var s=new GameState(720){Tutorial=7};for(int p=1;p<4;p++)s.SelectProfile(p);s.SelectProfile(0);long now=JobCalendar.At(2026,6,10,12);s.ResidentJobs.Enable(10003,now);
-        var chars=new char[2000];for(int i=0;i<1000;i++){chars[i*2]='\ud83d';chars[i*2+1]='\ude42';}string body=new string(chars);
+        var chars=new char[2*JobRulesV1.LetterMaximumScalars];for(int i=0;i<JobRulesV1.LetterMaximumScalars;i++){chars[i*2]='\ud83d';chars[i*2+1]='\ude42';}string body=new string(chars);
         for(int recipient=0;recipient<4;recipient++)for(int batch=0;batch<2;batch++){
             for(int n=0;n<64;n++){s.Receive(Catalog.WritingPaper);Require(s.ResidentJobs.SendLetter(s.Town.Jobs.Player(recipient),body,s.Find(Catalog.WritingPaper),-1,s.ResidentJobs.NextCommandSequence).Result==JobResult.Ok,"native full mailbox send");}
             now+=86400;s.ResidentJobs.AdvanceTo(now);
@@ -149,7 +149,7 @@ internal static partial class Program
     private static void BuildFullCard(int card,bool maximum=false)
     {
         var state=new GameState(730+card){Tutorial=7};for(int p=1;p<4;p++)state.SelectProfile(p);state.SelectProfile(0);state.Tutorial=7;
-        long now=JobCalendar.At(2026,6,10,12);state.ResidentJobs.Enable((ulong)(20000+card),now);var chars=new char[2000];for(int i=0;i<1000;i++){chars[i*2]='\ud83d';chars[i*2+1]=(char)(0xde00+card);}string body=new string(chars);
+        long now=JobCalendar.At(2026,6,10,12);state.ResidentJobs.Enable((ulong)(20000+card),now);var chars=new char[2*JobRulesV1.LetterMaximumScalars];for(int i=0;i<JobRulesV1.LetterMaximumScalars;i++){chars[i*2]='\ud83d';chars[i*2+1]=(char)(0xde00+card);}string body=new string(chars);
         for(int p=0;p<4;p++)for(int batch=0;batch<2;batch++){for(int n=0;n<64;n++){state.Receive(Catalog.WritingPaper);Require(state.ResidentJobs.SendLetter(state.Town.Jobs.Player(p),body,state.Find(Catalog.WritingPaper),-1,state.ResidentJobs.NextCommandSequence).Result==JobResult.Ok,"native maximum-card send");}now+=86400;state.ResidentJobs.AdvanceTo(now);}
         if(maximum){
             JobMaximumFixture.Fill(state,body);

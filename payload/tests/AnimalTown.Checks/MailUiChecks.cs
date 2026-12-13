@@ -96,7 +96,7 @@ internal sealed partial class TownGame
         var g=new TownGame(state);g.OpenLetterComposer(paper:0,gift:1);g.MailButton(ControllerButton.A);
         g.MailButton(ControllerButton.L);g.MailButton(ControllerButton.DPadRight);
         var entry=g.letterEntry!;
-        while(entry.Text.Length<1000)g.MailButton(ControllerButton.A);
+        while(entry.Text.Length<JobRulesV1.LetterMaximumScalars)g.MailButton(ControllerButton.A);
         g.MailButton(ControllerButton.A);
         string draft=g.letterDraft,warning=entry.Status;int[] pockets=(int[])state.Pockets.Clone();
         check(warning.Length>0&&entry.Selected==1&&entry.Uppercase,"send-failure regression starts with a real character-cap warning and a chosen gift");
@@ -110,7 +110,7 @@ internal sealed partial class TownGame
         check(g.screen=="letter-compose"&&g.letterStatus=="The outgoing post is full. Try after delivery.","the actual mail service rejects the capped draft when every outgoing slot is occupied");
         g.mailDrawText.Clear();g.DrawMailUi(Color32.White);
         check(g.screen=="letter-compose"&&g.mailDrawText.Contains("The outgoing post is full. Try after delivery.")&&!g.mailDrawText.Contains(warning),"a confirmed full-outbox failure replaces the stale cap warning in the actual letter drawing path");
-        check(ReferenceEquals(entry,g.letterEntry)&&entry.Text==draft&&g.letterDraft==draft&&entry.CountLabel=="1000 / 1000"&&entry.Selected==1&&entry.Uppercase&&g.letterGift==1&&g.letterPaper==0&&pockets.SequenceEqual(state.Pockets),"a full-outbox failure preserves the capped draft, keyboard state, selected paper and gift");
+        check(ReferenceEquals(entry,g.letterEntry)&&entry.Text==draft&&g.letterDraft==draft&&entry.CountLabel==$"{JobRulesV1.LetterMaximumScalars} / {JobRulesV1.LetterMaximumScalars}"&&entry.Selected==1&&entry.Uppercase&&g.letterGift==1&&g.letterPaper==0&&pockets.SequenceEqual(state.Pockets),"a full-outbox failure preserves the capped draft, keyboard state, selected paper and gift");
 
         g.MailButton(ControllerButton.A);state.Pockets[0]=0;
         ulong sequence=state.ResidentJobs.NextCommandSequence;
@@ -126,7 +126,7 @@ internal sealed partial class TownGame
         state.Pockets[0]=Catalog.WritingPaper;state.Pockets[1]=Catalog.Pear;
         var g=new TownGame(state);g.OpenLetterComposer(paper:0);g.MailButton(ControllerButton.A);
         var entry=g.letterEntry!;
-        check(g.screen=="letter-compose"&&entry.Selected==0&&!entry.Uppercase&&entry.CountLabel=="0 / 1000","the letter editor opens chat's lowercase QWERTY keyboard with the mail budget");
+        check(g.screen=="letter-compose"&&entry.Selected==0&&!entry.Uppercase&&entry.CountLabel==$"0 / {JobRulesV1.LetterMaximumScalars}","the letter editor opens chat's lowercase QWERTY keyboard with the mail budget");
         g.MailButton(ControllerButton.DPadLeft);g.MailButton(ControllerButton.A);
         g.MailButton(ControllerButton.DPadUp);g.MailButton(ControllerButton.A);
         g.MailButton(ControllerButton.DPadRight);g.MailButton(ControllerButton.A);
@@ -134,7 +134,7 @@ internal sealed partial class TownGame
         g.MailButton(ControllerButton.R);
         check(g.letterDraft=="p+\nQ "&&entry.Selected==0&&entry.Uppercase,"real letter controls share chat's row wrapping, case toggle and R-space, while NL preserves line breaks");
         g.MailButton(ControllerButton.X);g.MailButton(ControllerButton.DPadRight);g.MailButton(ControllerButton.A);
-        check(g.letterDraft=="p+\nQW"&&entry.CountLabel=="5 / 1000"&&entry.Selected==1,"erase and type use the same keyboard draft and counter");
+        check(g.letterDraft=="p+\nQW"&&entry.CountLabel==$"5 / {JobRulesV1.LetterMaximumScalars}"&&entry.Selected==1,"erase and type use the same keyboard draft and counter");
         g.MailButton(ControllerButton.Y);g.MailButton(ControllerButton.DPadDown);g.MailButton(ControllerButton.A);
         check(g.screen=="letter-compose"&&g.letterGift==1&&ReferenceEquals(entry,g.letterEntry)&&entry.Selected==1&&entry.Uppercase&&g.letterDraft=="p+\nQW","selecting a present preserves the draft, case and keyboard selection");
         g.MailButton(ControllerButton.B);g.MailButton(ControllerButton.A);
@@ -142,13 +142,13 @@ internal sealed partial class TownGame
         g.MailButton(ControllerButton.Start|ControllerButton.A);
         check(g.screen=="letter-confirm"&&g.letterDraft=="p+\nQW"&&state.Pockets[0]==Catalog.WritingPaper&&state.Pockets[1]==Catalog.Pear,"START takes priority over simultaneous typing and never consumes paper or a gift before confirmation");
         g.MailButton(ControllerButton.B);
-        while(entry.Text.Length<1000)g.MailButton(ControllerButton.A);
+        while(entry.Text.Length<JobRulesV1.LetterMaximumScalars)g.MailButton(ControllerButton.A);
         string full=g.letterDraft;g.MailButton(ControllerButton.A);
-        check(g.letterDraft==full&&entry.CountLabel=="1000 / 1000"&&entry.Status.Length>0,"the real letter controls stop at 1000 without silently truncating the draft");
+        check(g.letterDraft==full&&entry.CountLabel==$"{JobRulesV1.LetterMaximumScalars} / {JobRulesV1.LetterMaximumScalars}"&&entry.Status.Length>0,"the real letter controls stop at the mail limit without silently truncating the draft");
         g.MailButton(ControllerButton.X);g.MailButton(ControllerButton.R);
-        check(g.letterDraft.Length==1000&&g.letterDraft.EndsWith(" ")&&entry.Status.Length==0&&g.letterPreview.Split('\n').Length<=3,"editing recovers from a full draft and its preview fits the shared panel");
+        check(g.letterDraft.Length==JobRulesV1.LetterMaximumScalars&&g.letterDraft.EndsWith(" ")&&entry.Status.Length==0&&g.letterPreview.Split('\n').Length<=3,"editing recovers from a full draft and its preview fits the shared panel");
         g.MailButton(ControllerButton.B|ControllerButton.A);
-        check(g.screen=="letter-cancel"&&g.letterDraft.Length==1000,"B takes priority over typing and protects the draft with its existing confirmation");
+        check(g.screen=="letter-cancel"&&g.letterDraft.Length==JobRulesV1.LetterMaximumScalars,"B takes priority over typing and protects the draft with its existing confirmation");
         g.MailButton(ControllerButton.DPadDown);g.MailButton(ControllerButton.A);
         check(g.screen=="world"&&g.letterEntry==null&&g.letterDraft==""&&state.Pockets[0]==Catalog.WritingPaper&&state.Pockets[1]==Catalog.Pear,"discard releases the shared keyboard while preserving stationery and the present");
         g.OpenLetterComposer(paper:0);g.MailButton(ControllerButton.A);g.MailFrame();g.MailFrame(y:-.9f);

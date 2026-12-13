@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Text.Json;
 using AnimalTown;
+using AnimalTown.Jobs;
 using AnimalTown.Online;
 
 static partial class HostedVisitChecks
@@ -75,9 +76,11 @@ static partial class HostedVisitChecks
         var stolen=await other.Command(new(){Kind=OnlineCommandKind.AcceptJob,Entity=jobId,Revision=offered.Revision});
         check(stolen.Status==404,"A second human cannot claim another guest's personal job context");
         var mail=new OnlineCommand{Kind=OnlineCommandKind.SendMail,Entity=new(resident.Town,resident.Serial),A=2,B=-1,
-            Text="Hi! "+string.Concat(Enumerable.Repeat("\U0001f330",996))};
+            Text="Hi! "+string.Concat(Enumerable.Repeat("\U0001f330",JobRulesV1.LetterMaximumScalars-4))};
+        var oversized=await guest.Command(new(){Kind=OnlineCommandKind.SendMail,Entity=mail.Entity,A=2,B=-1,Text=mail.Text+"x"});
+        check(oversized.Status==400,"Online mail refuses one extra scalar before consuming stationery");
         var mailed=await guest.Command(mail);var mailRetry=await guest.Command(mail);
-        check(mailed.Status==200&&mailRetry.Status==200&&mailed.Revision==mailRetry.Revision,"Maximum-scalar Unicode resident mail is scheduled once across large-frame command retries");
+        check(mailed.Status==200&&mailRetry.Status==200&&mailed.Revision==mailRetry.Revision,"Maximum-scalar Unicode resident mail is scheduled once across command retries");
         var attached=await guest.Command(new(){Kind=OnlineCommandKind.SendMail,Entity=mail.Entity,A=2,B=3,Text=mail.Text});
         check(attached.Status==400,"Online mail rejects attachments before consuming stationery");
         var stranger=await other.Command(new(){Kind=OnlineCommandKind.SendMail,Entity=new(7,17),A=2,B=-1,Text=mail.Text});

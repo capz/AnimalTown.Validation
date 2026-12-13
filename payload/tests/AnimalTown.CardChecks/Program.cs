@@ -345,7 +345,7 @@ Check(new CardArchive(card,banner,icon,4).Read("options")[0]==7,"mail growth pre
 var largeState=new GameState(7461){Tutorial=7};
 for(int p=1;p<4;p++){largeState.SelectProfile(p);largeState.Tutorial=7;}largeState.SelectProfile(0);
 long mailNow=AnimalTown.Jobs.JobCalendar.At(2027,7,15,12);largeState.ResidentJobs.Enable(0x41544d41494cUL,mailNow);
-string fullBody=string.Concat(Enumerable.Repeat("\U0001f642",1000));
+string fullBody=string.Concat(Enumerable.Repeat("\U0001f642",AnimalTown.Jobs.JobRulesV1.LetterMaximumScalars));
 for(int p=0;p<4;p++)for(int batch=0;batch<2;batch++){
     for(int n=0;n<64;n++){largeState.Receive(Catalog.WritingPaper);Check(largeState.ResidentJobs.SendLetter(largeState.Town.Jobs.Player(p),fullBody,largeState.Find(Catalog.WritingPaper),-1,largeState.ResidentJobs.NextCommandSequence).Result==AnimalTown.Jobs.JobResult.Ok,"maximum legacy letter send");}
     largeState.ResidentJobs.AdvanceTo(mailNow+=86400);
@@ -357,7 +357,7 @@ int conversionCollections=0;var previousReclaim=AnimalTown.Jobs.JobMemory.Reclai
 try{AnimalTown.Jobs.JobMemory.ReclaimTemporaryText=()=>conversionCollections++;largeMigration.Write("options",new byte[]{3});}
 finally{AnimalTown.Jobs.JobMemory.ReclaimTemporaryText=previousReclaim;}
 Check(conversionCollections<64,"conversion reuses its own validated town bodies instead of retaining another 512-letter mailbox");
-Check(card.Files.Count==1&&card.Used>258,"maximum legacy town chooses adequate initial backing space");
+Check(card.Files.Count==1&&card.Used>34,"maximum legacy town chooses adequate initial backing space");
 int migrationWrites=card.Writes-legacyWrites;
 void VerifyMaximum(MemoryCard source){
     MemoryCard.Slots[4]=source;MemoryCard.Current=source;
@@ -385,7 +385,7 @@ try{new CardArchive(card,banner,icon,4,largeState).Write("options",new byte[]{3}
 Check(refusedIncomplete&&card.Files.Count==incompleteFiles&&card.Files.ContainsKey("AnimalTown"),"an unverified archive is never replaced when the remaining legacy town is incomplete");
 card=legacyMaximum.Copy();_ =new TownCardRecords(new NativeCardBlocks(4,true,banner,icon),true);
 new CardArchive(card,banner,icon,4,largeState).Write("options",new byte[]{3});VerifyMaximum(card);
-Check(card.Files.Count==1&&card.Used>258,"an unpublished undersized legacy copy is replaced while all original records remain authoritative");
+Check(card.Files.Count==1&&card.Used>34,"an unpublished undersized legacy copy is replaced while all original records remain authoritative");
 foreach(int cut in new[]{0,migrationWrites/2,migrationWrites-1}){
     card=legacyMaximum.Copy();card.FailBlockWrite=cut;bool stopped=false;
     try{new CardArchive(card,banner,icon,4,largeState).Write("options",new byte[]{3});}catch(IOException){stopped=true;}

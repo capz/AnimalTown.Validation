@@ -41,7 +41,10 @@ internal static class JobMailChecks
     }
     private static void PostBatch(Action<bool,string> check)
     {
-        var state=new GameState(931);var service=new VillagerJobService(state,new Draws(),new Draws());service.Enable(931001,start);string body=new string('a',1000);
+        var state=new GameState(931);var service=new VillagerJobService(state,new Draws(),new Draws());service.Enable(931001,start);string body=new string('a',JobRulesV1.LetterMaximumScalars);
+        state.Receive(Catalog.WritingPaper);int paper=state.Find(Catalog.WritingPaper);
+        var refused=service.SendLetter(state.Town.Jobs.Npc(0),body+"b",paper,-1,service.NextCommandSequence);
+        check(refused.Result==JobResult.InvalidLetter&&state.Pockets[paper]==Catalog.WritingPaper,"oversized mail is refused without spending stationery");
         for(int i=0;i<64;i++){state.Receive(Catalog.WritingPaper);check(service.SendLetter(state.Town.Jobs.Npc(0),body,state.Find(Catalog.WritingPaper),-1,service.NextCommandSequence).Result==JobResult.Ok,"maximum post batch queues actual full-length letters");}
         long before=GC.GetAllocatedBytesForCurrentThread();service.AdvanceTo(start+86400);long allocated=GC.GetAllocatedBytesForCurrentThread()-before;
         check(allocated==0,"a full scheduled post batch uses its saved grades without allocating or normalizing text again");

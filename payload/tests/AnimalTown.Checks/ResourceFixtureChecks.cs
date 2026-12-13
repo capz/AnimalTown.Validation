@@ -35,8 +35,8 @@ internal static class ResourceFixtureChecks
         PlayerMovement.Move(state,0,walk.x-state.X,state.Z-walk.z,0,false,out _,out _);
         check(state.X!=initialX||state.Z!=initialZ,"ordinary production movement advances from the fixture spawn");
         check(state.Town.Jobs.Jobs.Count(j=>j.Occupying)==86&&state.Town.Jobs.Rewards.Count(r=>r.State!=JobRewardState.Empty)==128&&state.Town.Jobs.Offers.Count(o=>o.Id.IsValid)==48,"existing maximum builder fills actual bounded job/reward/offer records");
-        check(Enumerable.Range(0,4).All(p=>state.Profiles[p].MailCount==128)&&state.ResidentJobs.ReadLetter(127)==string.Concat(Enumerable.Repeat("\U0001f642",1000)),"all four maximum Unicode mailboxes survive production save reload");
-        check(a.Checkpoint.Length>1024*1024&&a.Checkpoint.Length<=SaveCodec.MaximumBytes,"maximum economic checkpoint remains within the owning transport limit");
+        check(Enumerable.Range(0,4).All(p=>state.Profiles[p].MailCount==128)&&state.ResidentJobs.ReadLetter(127)==string.Concat(Enumerable.Repeat("\U0001f642",JobRulesV1.LetterMaximumScalars)),"all four maximum Unicode mailboxes survive production save reload");
+        check(a.Checkpoint.Length>512*(4+4*((JobRulesV1.LetterMaximumScalars*21+31)/32))&&a.Checkpoint.Length<=SaveCodec.MaximumBytes,"maximum economic checkpoint remains within the owning transport limit");
         check(a.Card.Files.Max(f=>f.Value.Length)+24<=26*65536,"largest real record plus SDK392 PPC array header preserves the existing save payload reserve");
         using(var download=new OnlineCheckpointDownload(a.Checkpoint.Length,ResourceTownFixture.Hash(a.Checkpoint).ToUpperInvariant())){
             for(int offset=0;offset<a.Checkpoint.Length;offset+=16384)download.Append(a.Checkpoint,offset,Math.Min(16384,a.Checkpoint.Length-offset));
