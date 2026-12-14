@@ -546,14 +546,9 @@ def player_chat():
         open_chat();tap('L');type_text('w'*120);capture('chat-long-draft.png');pages=send(0)
         if pages<2:raise AssertionError('Long speech did not paginate')
         capture('chat-long-message.png');close_speech(pages)
-        tap('START')
-        for _ in range(5):tap('D_DOWN')
-        count=runtime_log_text().count('ANIMALTOWN CHAT OPEN');tap('A')
-        if runtime_log_text().count('ANIMALTOWN CHAT OPEN')<=count:raise AssertionError('Settings did not open chat')
-        capture('chat-from-settings.png');tap('B');capture('chat-cancel-to-settings.png')
-        count=runtime_log_text().count('ANIMALTOWN CHAT OPEN');tap('A')
-        if runtime_log_text().count('ANIMALTOWN CHAT OPEN')<=count:raise AssertionError('Cancel did not restore the selected Settings entry')
-        tap('B');tap('B')
+        open_chat();capture('chat-reopened.png')
+        tap('B');capture('chat-cancel-to-world.png')
+        open_chat();tap('B')
         if committed_card_sequence(root/'MemoryCardA.USA.raw',details=True)!=initial:raise AssertionError('Chat altered committed town or player data')
         report['events']=events();report['town_unchanged']=True;report['passed']=True
     finally:
@@ -1649,7 +1644,7 @@ def debug_visibility_scenario(reload=False):
                     for y in range(131+i*24,151+i*24) for x in range(100,540,4)) for i in range(9)]
         if max(scores)<100 or scores.index(max(scores))!=expected:raise AssertionError(name+' selected a hidden or unexpected menu row')
     press('START')
-    for _ in range(7):press('D_DOWN')
+    for _ in range(3):press('D_DOWN')
     focus('debug-hidden-settings-wrap',0)
     press('R');screenshot('debug-hidden-tab-wrap-backpack.png');press('L');focus('debug-hidden-backpack-wrap-settings',0)
     set_debug_visibility(True);press('R');focus('debug-enabled-game-menu',0)
@@ -2378,8 +2373,8 @@ def testing_menu():
     if card_digest()!=before:raise AssertionError('Opening Settings wrote to the memory card')
     press('START');screenshot('testing-settings-no-save.png')
     # Enter through the visible Settings action, without a hidden shortcut.
-    for _ in range(7):press('D_DOWN')
-    label('testing-settings-debug-entry',7);press('A')
+    for _ in range(3):press('D_DOWN')
+    label('testing-settings-debug-entry',3);press('A')
     manual_only='--manual-save-only' in sys.argv
     previous=0
     # Include session weather, the staged previews, SDK overlay, and diagnostics.
@@ -2985,10 +2980,11 @@ def settings_navigation():
     focus('settings-initial',0)
     stick(.1);focus('settings-stick-down',1)
     press('D_DOWN');focus('settings-dpad-down',2)
-    press('D_DOWN');press('A');screenshot('settings-about.png');press('B');press('B');focus('settings-about-return',3)
-    press('D_UP');focus('settings-dpad-up',2)
-    press('A');screenshot('settings-controls.png');press('B');press('B');focus('settings-controls-return',2)
-    press('D_UP');press('D_UP');press('D_UP');focus('settings-wrap',7)
+    press('A');screenshot('settings-daylight.png');press('B');focus('settings-daylight-return',2)
+    press('D_UP');focus('settings-dpad-up',1)
+    press('A');screenshot('settings-quit.png');press('A');focus('settings-keep-playing',1)
+    press('A');press('B');focus('settings-quit-back',1)
+    press('D_UP');press('D_UP');focus('settings-wrap',3)
     press('R');focus('testing-entry',0)
     press('A');focus('testing-performance-on',0)
     press('A');focus('testing-performance-off',0)
