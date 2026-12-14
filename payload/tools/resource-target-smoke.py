@@ -708,7 +708,7 @@ def run(context):
                 else: driver.dense(name, extended if name == 'extended-dense' else steady)
         if role == 'online':
             menu_count = context['runtime_log_text']().count('ANIMALTOWN ONLINE MENU READY')
-            driver.press('START')
+            driver.press('Z')
             for _ in range(3): driver.press('D_DOWN')
             driver.press('A')
             driver.wait(lambda: driver.fixture_status().get('returned') is True, 'published and acknowledged returned card', 1200)
