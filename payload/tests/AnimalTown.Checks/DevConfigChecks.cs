@@ -24,7 +24,7 @@ internal static class DevConfigChecks
         check(previous.Values[DevConfig.RetiredTerrainCacheIndex]==0,"version-two files preserve the retired terrain padding");
         for(int row=0;row<DevConfig.Count;row++)if(DevConfig.IsSetting(row))defaults.Adjust(row,1);
         var encoded=defaults.Encode();var restored=DevConfig.Decode(encoded);
-        check(encoded[3]==9&&encoded.Length==48&&restored.Values[DevConfig.RetiredTerrainCacheIndex]==0&&restored.Values[DevConfig.GroundMipBandsIndex]==1&&restored.Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0,"active diagnostics persist while retired toggles stay unselectable");
+        check(encoded[3]==10&&encoded.Length==48&&restored.Values[DevConfig.RetiredTerrainCacheIndex]==0&&restored.Values[DevConfig.GroundMipBandsIndex]==1&&restored.Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0,"active diagnostics persist while retired toggles stay unselectable");
         check(new DevConfig().Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0&&legacy.Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0,"retired warm-prefetch byte stays readable on new and migrated cards");
         check(defaults.ProfilingMode==3&&restored.ProfilingMode==2&&encoded[4+DevConfig.ProfilingModeIndex]==0,"capture mode is session only; historic overlay preference still loads");
         check(defaults.Values.SequenceEqual(restored.Values),"all dev options survive their own save record");
@@ -121,9 +121,26 @@ internal static class DevConfigChecks
             rejected=false;try{DevConfig.Decode(invalid);}catch(IOException){rejected=true;}check(rejected,"valid checksums cannot admit out-of-range snow spread");
         }
         foreach(int padding in new[]{41,42,43}){
-            var invalid=spread.Encode();invalid[padding]=1;Rehash(invalid,44);
+            var invalid=spread.Encode();invalid[3]=9;invalid[41]=0;invalid[padding]=1;Rehash(invalid,44);
             rejected=false;try{DevConfig.Decode(invalid);}catch(IOException){rejected=true;}check(rejected,"version-nine padding stays strictly reserved");
         }
+        var v9=spread.Encode();v9[3]=9;v9[40]=0;v9[41]=0;Rehash(v9,44);
+        var master=DevConfig.Decode(v9);
+        check(master.SnowEnabled&&master.Values[36]==0,"old cards enable snow without resetting spread");
+        master.Adjust(DevConfig.SnowEnabledIndex,1);
+        check(!DevConfig.Decode(master.Encode()).SnowEnabled,"snow off survives a debug card round trip");
+        foreach(int offset in new[]{41,42,43}){
+            var invalid=master.Encode();invalid[offset]=(byte)(offset==41?2:1);Rehash(invalid,44);
+            rejected=false;try{DevConfig.Decode(invalid);}catch(IOException){rejected=true;}check(rejected,"reject invalid snow flags and reserved bytes");
+        }
+        var traffic=new TileTraffic();traffic.UpdateSnow(true,true);
+        var owner=traffic.Snow;
+        traffic.UpdateSnow(true,false);
+        check(!traffic.Winter&&owner!=null&&traffic.Snow==owner,"snow off suspends existing winter wear");
+        traffic.UpdateSnow(true,true);
+        check(traffic.Winter&&traffic.Snow==owner,"snow on resumes the same winter");
+        traffic.UpdateSnow(false,false);
+        check(traffic.Snow==null,"season changes still retire suspended winter wear");
         spread.Values[36]=-1;rejected=false;try{spread.Encode();}catch(InvalidOperationException){rejected=true;}check(rejected,"negative spread cannot be saved");
     }
     private static void UniformUiGrain(Action<bool,string> check)

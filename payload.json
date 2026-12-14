@@ -113,7 +113,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/DevConfigChecks.cs",
-      "sha256": "3526b1314bc14022d96c33360a06ec00abb2d76e62ee2103d41e8087db80b250"
+      "sha256": "bfc1f06d1c0d6aad324eb73658f3b9ce497ad1c0601c99e9a43e8b088cd587c9"
     },
     {
       "path": "tests/AnimalTown.Checks/DialogueVoiceChecks.cs",
