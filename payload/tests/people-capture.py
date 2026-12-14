@@ -37,7 +37,7 @@ class Scene:
     def press(self,button):
         self.buttons.append(button)
         counts={'world':1,'menu':4,'people':4,'person':4,'muted':3,'messages':2,'confirm':2,'reported':2}
-        if button=='START' and self.page=='world':self.transition('menu');return
+        if button=='Z' and self.page=='world':self.transition('menu');return
         if button=='D_DOWN':self.selected=(self.selected+1)%counts[self.page];return
         if button=='B':
             self.transition({'person':'people','muted':'people','people':'menu','menu':'world'}[self.page]);return

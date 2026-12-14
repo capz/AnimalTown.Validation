@@ -1129,7 +1129,7 @@
     },
     {
       "path": "tests/people-capture.py",
-      "sha256": "e87522ac8b3a0e8996aaa73f82971f91024d981ca4e1ff79229f2e79a2e66f60"
+      "sha256": "6e37a768ce09f0e064d0d67b255d6258e2b082503b0fb33c2c6efbc84d3a44f4"
     },
     {
       "path": "tests/PeopleCaptureTarget.ps1",
@@ -1261,7 +1261,7 @@
     },
     {
       "path": "tools/online-play-smoke.py",
-      "sha256": "0f4d79eb4ec5976c1f41a32c7d4a5c0edc05172ac0ae9f1adb19aac4147e1692"
+      "sha256": "cafde59d4f372bfb763d9a9c65ebb87a4a62d2c04efd3e71b5e0d42e3abdf445"
     },
     {
       "path": "tools/online-review-smoke.py",
@@ -1329,7 +1329,7 @@
     },
     {
       "path": "tools/resource-target-smoke.py",
-      "sha256": "4bd631a56659a3a7bf4e784f3d58001d2dde3284571b62c2d26117eecaf6b61b"
+      "sha256": "3d28ee1455d2c64e5591b6730c11367c7db4ca43624dc2edcd5e1f4cdcaad5ba"
     },
     {
       "path": "tools/verify-online-guests.py",
