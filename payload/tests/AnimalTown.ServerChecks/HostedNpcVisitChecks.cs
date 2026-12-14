@@ -26,10 +26,29 @@ internal static class HostedNpcVisitChecks
         var second = await Seed(connection, QualifiedHome(hostTown, day), "NPCSecond");
         var firstGuest = await Seed(connection, Identity(), "NPCGuest1");
         var nextGuest = await Seed(connection, Identity(), "NPCGuest2");
-        await Execute(connection, """
-            INSERT INTO friends(sender,recipient) VALUES
-            ($1,$2),($2,$1),($1,$3),($3,$1),($1,$4),($4,$1),($1,$5),($5,$1)
-            """, host.Id, source.Id, second.Id, firstGuest.Id, nextGuest.Id);
+        bool postcards;
+        await using (var capability = Sql(connection, "SELECT to_regclass('travel_postcards') IS NOT NULL"))
+            postcards = (bool)(await capability.ExecuteScalarAsync())!;
+        if (postcards)
+        {
+            // The complete integration suite opens other towns in this
+            // database. Isolate these two new origins without changing their
+            // gates, so their only eligible destination is the fixture host.
+            await Execute(connection, """
+                INSERT INTO blocks(blocker,blocked)
+                SELECT origin.id,g.host FROM (VALUES($1),($2)) origin(id) CROSS JOIN gates g
+                WHERE g.host<>origin.id AND g.host<>$3 ON CONFLICT DO NOTHING
+                """, source.Id, second.Id, host.Id);
+            await Execute(connection, "INSERT INTO friends(sender,recipient) VALUES ($1,$2),($2,$1),($1,$3),($3,$1)",
+                host.Id, firstGuest.Id, nextGuest.Id);
+        }
+        else
+        {
+            await Execute(connection, """
+                INSERT INTO friends(sender,recipient) VALUES
+                ($1,$2),($2,$1),($1,$3),($3,$1),($1,$4),($4,$1),($1,$5),($5,$1)
+                """, host.Id, source.Id, second.Id, firstGuest.Id, nextGuest.Id);
+        }
         await Send(http, host, HttpMethod.Post, "/v1/online/gate/open", HttpStatusCode.OK, new { });
 
         Guid authority = await Activate(http, source);
@@ -74,6 +93,8 @@ internal static class HostedNpcVisitChecks
         await Send(http, firstGuest, HttpMethod.Post, $"/v1/online/visits/{seat}/end", HttpStatusCode.OK, new { });
         await Send(http, nextGuest, HttpMethod.Post, $"/v1/online/visits/{freed.GetProperty("id").GetGuid()}/end", HttpStatusCode.OK, new { });
 
+        if (postcards) await CheckPostcards(connection, http, host, source, firstGuest, visit);
+
         Guid secondAuthority = await Activate(http, second);
         var secondArrival = await WaitUntil(async () =>
         {
@@ -104,6 +125,70 @@ internal static class HostedNpcVisitChecks
         await Send(http, nextGuest, HttpMethod.Post, "/v1/online/retire", HttpStatusCode.OK, new { id = Guid.NewGuid() });
         await Send(http, host, HttpMethod.Delete, "/v1/online/gate", HttpStatusCode.OK);
         Console.WriteLine("Hosted NPC checks passed: authority, shared seats, attended purchases and gifts, card return, recall and terminal retry.");
+    }
+
+    private static async Task CheckPostcards(NpgsqlConnection connection, HttpClient http, Player host,
+        Player source, Player other, Guid trip)
+    {
+        const string inbox = "/v1/online/postcards/0";
+        string route = $"{inbox}/{trip}/visit";
+        var first = (await Send(http, source, HttpMethod.Get, inbox, HttpStatusCode.OK))
+            .GetProperty("postcards").EnumerateArray().Single();
+        Check(first.GetProperty("id").GetGuid() == trip && first.GetProperty("town").GetString() == host.Town.Town.Name &&
+            first.GetProperty("text").GetString()!.Length > 0, "The completed visit did not produce its postcard");
+        int length = first.GetProperty("sceneBytes").GetInt32();
+        Check(length is > 0 and <= OnlineTownProjection.MaximumBytes, "Postcard scene length exceeded its bound");
+        const int pageSize = 8192;
+        var scene = new byte[length];
+        for (int offset = 0; offset < length; offset += pageSize)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{inbox}/{trip}/scene?offset={offset}");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", source.Token);
+            using var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            byte[] chunk = await response.Content.ReadAsByteArrayAsync();
+            Check(chunk.Length == Math.Min(pageSize, length - offset), "Postcard scene page exceeded its bound");
+            chunk.CopyTo(scene, offset);
+        }
+        var view = OnlineTownProjection.Read(scene, scene.Length);
+        Check(view.Town.Jobs.TownId == host.Town.Town.Jobs.TownId &&
+            view.Profiles.All(profile => profile.Name.Length == 0) && view.Town.StockCount == 0,
+            "The postcard scene must contain destination scenery without private profile or shop data");
+
+        await Send(http, source, HttpMethod.Post, "/v1/online/visits", HttpStatusCode.Forbidden, new { host = host.Id });
+        await Send(http, other, HttpMethod.Post, route, HttpStatusCode.NotFound, new { });
+        var reserved = await Send(http, source, HttpMethod.Post, route, HttpStatusCode.OK, new { });
+        Guid seat = reserved.GetProperty("id").GetGuid();
+        Check(reserved.GetProperty("host").GetGuid() == host.Id, "The postcard opened the wrong destination");
+        await Send(http, source, HttpMethod.Post, "/v1/gameplay/tickets", HttpStatusCode.OK, new { host = host.Id, visit = seat });
+        await Send(http, source, HttpMethod.Post, $"/v1/online/visits/{seat}/end", HttpStatusCode.OK, new { });
+        await Execute(connection, "INSERT INTO blocks(blocker,blocked) VALUES($1,$2)", host.Id, source.Id);
+        await Send(http, source, HttpMethod.Post, route, HttpStatusCode.Forbidden, new { });
+        await Execute(connection, "DELETE FROM blocks WHERE blocker=$1 AND blocked=$2", host.Id, source.Id);
+
+        var newer = new Guid[4];
+        for (int i = 0; i < newer.Length; i++)
+        {
+            newer[i] = Guid.NewGuid();
+            // The real return worker delivers these completed-outing fixtures.
+            // Their staggered times make the eviction order unambiguous.
+            await Execute(connection, """
+                INSERT INTO hosted_npc_visits(id,home,host,authority,gate,home_town,host_town,npc_slot,npc_town,npc_serial,
+                  name,catchphrase,species,outfit,departure,return_at,ended_at,ending_reason,postcard_scene)
+                SELECT $2,home,host,authority,gate,home_town,host_town,npc_slot,npc_town,npc_serial,name,catchphrase,
+                  species,outfit,departure,return_at,ended_at+make_interval(secs=>$3),'scheduled',postcard_scene
+                FROM hosted_npc_visits WHERE id=$1
+                """, trip, newer[i], (double)(i + 1));
+        }
+        var cards = await WaitUntil(async () =>
+        {
+            var received = (await Send(http, source, HttpMethod.Get, inbox, HttpStatusCode.OK)).GetProperty("postcards");
+            return received.GetArrayLength() == 4 && received[0].GetProperty("id").GetGuid() == newer[3] ? received : default;
+        }, "The postcard inbox did not replace its oldest entry");
+        for (int i = 0; i < newer.Length; i++)
+            Check(cards[i].GetProperty("id").GetGuid() == newer[3 - i], "Postcards are not ordered newest first");
+        await Send(http, source, HttpMethod.Post, route, HttpStatusCode.NotFound, new { });
+        Console.WriteLine("Travel postcards passed: non-friend visit, scene privacy, admission, blocks and oldest-first eviction.");
     }
 
     private static async Task CheckReturnedCheckpoint(HttpClient http, Player source, int slot)
