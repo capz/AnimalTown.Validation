@@ -17,7 +17,7 @@ internal static class EdgeSmoothingStorageChecks
             check(UserOptionsStorage.Save(loaded)&&UserOptions.Decode(card.ReadAllBytes(CardSettingsStorage.VideoFile)).EdgeSmoothing==enabled,"explicit video save publishes migrated AA in the normal config block");
             check(ReadDebug(card).SequenceEqual(debugBefore),"normal video save leaves debug data unchanged");
             var debug=DevConfigStorage.Load();debug.Values[DevConfig.GroundMipBandsIndex]=1;
-            check(DevConfigStorage.Save(debug)&&ReadDebug(card)[3]==9&&ReadDebug(card)[34]==0,"the next debug save retires the AA byte after video migration");
+            check(DevConfigStorage.Save(debug)&&ReadDebug(card)[3]==10&&ReadDebug(card)[34]==0&&DevConfigStorage.Load().SnowEnabled,"the next debug save retires the AA byte after video migration");
             check(UserOptionsStorage.Load().EdgeSmoothing==enabled&&DevConfigStorage.Load().Values[DevConfig.GroundMipBandsIndex]==1,"restarting retains AA in video settings and independent diagnostics");
         }
         foreach(bool enabled in new[]{false,true}){
@@ -61,7 +61,7 @@ internal static class EdgeSmoothingStorageChecks
             check(!DevConfigStorage.Save(DevConfigStorage.Load()),"interrupted AA migration reports the failed settings save");
             check(ReadDebug(card).SequenceEqual(oldDebug)&&!UserOptionsStorage.Load().EdgeSmoothing,"interruption preserves the disabled choice and its legacy fallback");
             card.FailSaveWrite=-1;
-            check(DevConfigStorage.Save(DevConfigStorage.Load())&&!UserOptionsStorage.Load().EdgeSmoothing&&ReadDebug(card)[3]==9,"retry completes AA migration without reverting the player's choice");
+            check(DevConfigStorage.Save(DevConfigStorage.Load())&&!UserOptionsStorage.Load().EdgeSmoothing&&ReadDebug(card)[3]==10,"retry completes AA migration without reverting the player's choice");
         }
         card=Fixture(0,null,LegacyDebug(6,false));byte[] before=ReadDebug(card);card.Capacity=card.Used;
         check(!DevConfigStorage.Save(DevConfigStorage.Load())&&ReadDebug(card).SequenceEqual(before)&&!UserOptionsStorage.Load().EdgeSmoothing,"a full card cannot retire AA before its replacement is durable");
