@@ -801,7 +801,7 @@
     },
     {
       "path": "tests/AnimalTown.ServerChecks/HostedNpcVisitChecks.cs",
-      "sha256": "442bd524ebc36f097a901f7ec2626ca7849179a606073204b05e65ea6d30b547"
+      "sha256": "687138a506b3e441877490e6ab0f15b4313d7de845680c762bee73b35842364f"
     },
     {
       "path": "tests/AnimalTown.ServerChecks/NpcFirstImportChecks.cs",

@@ -124,7 +124,73 @@ internal static class HostedNpcVisitChecks
         Check(abandonedReceipt.GetProperty("status").GetString() == "released", "An unmarked prepare blocked closure or lost its exact terminal receipt");
         await Send(http, nextGuest, HttpMethod.Post, "/v1/online/retire", HttpStatusCode.OK, new { id = Guid.NewGuid() });
         await Send(http, host, HttpMethod.Delete, "/v1/online/gate", HttpStatusCode.OK);
+        bool overnight;
+        await using (var capability = Sql(connection, "SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='hosted_npc_visits'::regclass AND attname='overnight_seat' AND NOT attisdropped)"))
+            overnight = (bool)(await capability.ExecuteScalarAsync())!;
+        if (overnight) await CheckOvernightDepartures(connection, http, offset);
         Console.WriteLine("Hosted NPC checks passed: authority, shared seats, attended purchases and gifts, card return, recall and terminal retry.");
+    }
+
+    private static async Task CheckOvernightDepartures(NpgsqlConnection connection, HttpClient http, int offsetMinutes)
+    {
+        var owner = await Seed(connection, Identity(), "NightHost");
+        var first = await Seed(connection, Identity(), "NightFirst");
+        var second = await Seed(connection, Identity(), "NightSecond");
+        var open = await Seed(connection, Identity(), "NightOpen");
+        await Execute(connection, "INSERT INTO friends(sender,recipient) VALUES ($1,$2),($2,$1),($1,$3),($3,$1)", owner.Id, first.Id, second.Id);
+        await Execute(connection, "INSERT INTO blocks(blocker,blocked) SELECT $1,host FROM gates WHERE host<>$1 ON CONFLICT DO NOTHING", owner.Id);
+        await Send(http, owner, HttpMethod.Post, "/v1/online/gate/open", HttpStatusCode.OK, new { });
+        async Task<Guid> Reserve(Player guest) => (await Send(http, guest, HttpMethod.Post, "/v1/online/visits", HttpStatusCode.OK, new { host = owner.Id }))
+            .GetProperty("id").GetGuid();
+        async Task<long> Count()
+        {
+            await using var q = Sql(connection, "SELECT count(*) FROM hosted_npc_visits WHERE home=$1 AND overnight_seat IS NOT NULL AND ended_at IS NULL", owner.Id);
+            return (long)(await q.ExecuteScalarAsync())!;
+        }
+        var visit = await Reserve(first);
+        Check(await Count() == 0, "A reservation alone sent a villager away");
+        using var joined = await ConnectPlayer(http, owner, first, visit);
+        Check(await Count() == 1, "First connected human did not send exactly one villager away");
+        Guid fallback;
+        await using (var row = Sql(connection, "SELECT id,host,gate,extract(epoch from return_at)::bigint FROM hosted_npc_visits WHERE home=$1 AND overnight_seat=1", owner.Id))
+        await using (var data = await row.ExecuteReaderAsync())
+        {
+            Check(await data.ReadAsync() && data.GetGuid(1) == first.Id && data.IsDBNull(2), "The closed guest town was not used for the fallback scene");
+            fallback = data.GetGuid(0);
+            long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            long offset = offsetMinutes * 60L;
+            Check(data.GetInt64(3) == ((now + offset) / 86400 + 1) * 86400 - offset, "Return was not set to the next day");
+        }
+        await Send(http, open, HttpMethod.Post, "/v1/online/gate/open", HttpStatusCode.OK, new { });
+        var secondVisit = await Reserve(second);
+        using var next = await ConnectPlayer(http, owner, second, secondVisit);
+        Check(await Count() == 2, "Two connected guests did not send two villagers away");
+        await using (var row = Sql(connection, "SELECT host FROM hosted_npc_visits WHERE home=$1 AND overnight_seat=2", owner.Id))
+            Check((Guid?)await row.ExecuteScalarAsync() == open.Id, "The eligible open destination was not preferred over fallback");
+        await using (var row = Sql(connection, "SELECT count(DISTINCT npc_slot) FROM hosted_npc_visits WHERE home=$1 AND overnight_seat IS NOT NULL", owner.Id))
+            Check((long)(await row.ExecuteScalarAsync())! == 2, "The two trips reused one villager");
+        using var reconnected = await ConnectPlayer(http, owner, first, visit);
+        Check(await Count() == 2, "Reconnect sent another villager away");
+        await Send(http, first, HttpMethod.Post, $"/v1/online/visits/{visit}/end", HttpStatusCode.OK, new { });
+        await Send(http, owner, HttpMethod.Delete, "/v1/online/gate", HttpStatusCode.OK);
+        Check(await Count() == 2, "Ending the visits early recalled an overnight villager");
+        const string inbox = "/v1/online/postcards/0";
+        Check((await Send(http, owner, HttpMethod.Get, inbox, HttpStatusCode.OK)).GetProperty("postcards").GetArrayLength() == 0,
+            "An overnight postcard arrived early");
+        await Execute(connection, "UPDATE hosted_npc_visits SET departure=clock_timestamp()-interval '2 hours', return_at=clock_timestamp()-interval '1 second' WHERE home=$1 AND overnight_seat IS NOT NULL", owner.Id);
+        await WaitUntil(async () =>
+        {
+            var cards = (await Send(http, owner, HttpMethod.Get, inbox, HttpStatusCode.OK)).GetProperty("postcards");
+            return cards.GetArrayLength() == 2 ? cards : default;
+        }, "Both next-day postcards did not arrive");
+        Check(await Count() == 0, "Both villagers did not return on schedule");
+        await Send(http, owner, HttpMethod.Post, $"{inbox}/{fallback}/visit", HttpStatusCode.Forbidden, new { });
+        await Send(http, first, HttpMethod.Post, "/v1/online/gate/open", HttpStatusCode.OK, new { });
+        var accepted = await Send(http, owner, HttpMethod.Post, $"{inbox}/{fallback}/visit", HttpStatusCode.OK, new { });
+        Check(accepted.GetProperty("host").GetGuid() == first.Id, "The fallback postcard could not admit its owner after the gate opened");
+        await Send(http, first, HttpMethod.Delete, "/v1/online/gate", HttpStatusCode.OK);
+        await Send(http, open, HttpMethod.Delete, "/v1/online/gate", HttpStatusCode.OK);
+        Console.WriteLine("Overnight checks passed: live arrivals, two distinct villagers, reconnect, next-day return and delivery, and closed-town fallback.");
     }
 
     private static async Task CheckPostcards(NpgsqlConnection connection, HttpClient http, Player host,
@@ -257,7 +323,7 @@ internal static class HostedNpcVisitChecks
             unattended.Town.Shop.NpcCount[slot] == originalCount && (await ReadTown(connection, host.Id)).Town.Stock[displaySlot] == purchase,
             "An admitted player without a live connection enabled NPC commerce");
 
-        using (var socket = await ConnectOwner(http, host))
+        using (var socket = await ConnectPlayer(http, host))
         {
             await StageDisplay();
             await WaitUntil(async () =>
@@ -324,10 +390,10 @@ internal static class HostedNpcVisitChecks
         }
     }
 
-    private static async Task<ClientWebSocket> ConnectOwner(HttpClient http, Player host)
+    private static async Task<ClientWebSocket> ConnectPlayer(HttpClient http, Player host, Player? guest = null, Guid visit = default)
     {
-        var ticket = await Send(http, host, HttpMethod.Post, "/v1/gameplay/tickets", HttpStatusCode.OK,
-            new { host = host.Id, visit = Guid.Empty });
+        var ticket = await Send(http, guest ?? host, HttpMethod.Post, "/v1/gameplay/tickets", HttpStatusCode.OK,
+            new { host = host.Id, visit });
         var uri = new UriBuilder(http.BaseAddress!) { Scheme = "ws", Path = "/v1/gameplay" }.Uri;
         var socket = new ClientWebSocket();
         socket.Options.AddSubProtocol("animaltown.v1");
@@ -341,7 +407,8 @@ internal static class HostedNpcVisitChecks
             await socket.SendAsync(frame.AsMemory(), WebSocketMessageType.Binary, true, timeout.Token);
             var greeting = await socket.ReceiveAsync(frame.AsMemory(), timeout.Token);
             Check(greeting.EndOfMessage && OnlineWire.TryReadHeader(frame, 0, greeting.Count, out var hello) &&
-                hello.Type == OnlineFrameType.Pong && hello.Sequence == 0, "The owner did not enter the destination over the gameplay transport");
+                hello.Type == OnlineFrameType.Pong && (guest == null ? hello.Sequence == 0 : hello.Sequence is 1 or 2),
+                "The player did not enter the destination over the gameplay transport");
             return socket;
         }
         catch { socket.Dispose(); throw; }
