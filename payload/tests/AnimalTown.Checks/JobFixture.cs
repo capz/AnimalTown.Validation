@@ -155,9 +155,9 @@ internal static class JobFixture
             else{
                 stage="commit-header";var reader=new SplitSaveCodec.Reader(commit,SplitSaveCodec.Commit);
                 result["identity"]=new{version=reader.Version,catalog=reader.CatalogVersion,sequence=reader.Sequence,seed=reader.Seed};
-                if(reader.Version==5){
+                if(reader.Version>=5){
                     stage="manifest";var manifest=IncrementalSaveCodec.Read(commit,bank);
-                    var wire=new byte[IncrementalSaveCodec.Count][];var references=new List<object>();var missing=new List<string>();
+                    var wire=new byte[manifest.Parts][];var references=new List<object>();var missing=new List<string>();
                     result["references"]=references;stage="references";
                     for(int part=0;part<wire.Length;part++){
                         var attempts=new List<object>();byte[]? selected=null;
@@ -175,7 +175,7 @@ internal static class JobFixture
                     stage="restore";var parts=IncrementalSaveCodec.Restore(manifest,wire,out bool hasClock,out long clock);
                     // Unlike save readback, a cold load must decode without a town
                     // snapshot or text memo. Keep production validation unchanged.
-                    stage="fresh-decode";state=SplitSaveCodec.Decode(parts,null,null,manifest.Sequences[2],hasClock,clock);
+                    stage="fresh-decode";state=SplitSaveCodec.DecodeProfiles(parts,null,null,manifest.Sequences[2],hasClock,clock,manifest.Parts==IncrementalSaveCodec.Count?wire:null);
                 }else{
                     stage="parts";byte[] town=DiagnosticRecord(disk,SplitSaveCodec.FileName(SplitSaveCodec.TownData,bank));
                     var parts=new byte[SplitSaveCodec.ReadVersion(town)>=4?SplitSaveCodec.PartCount:4][];parts[0]=town;

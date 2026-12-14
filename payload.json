@@ -61,7 +61,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/Program.cs",
-      "sha256": "0be29a75c1130f6d0602d5ea11ab6e1a3b3cf28be6ff67d95830a1642d74792a"
+      "sha256": "be0b1868a3dc77b8ca4f7369c7e544089ba91aa7570eeeec957c303c2b6d8b3c"
     },
     {
       "path": "tests/AnimalTown.CardChecks/VideoOptionsChecks.cs",
@@ -93,7 +93,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/CheckpointExportChecks.cs",
-      "sha256": "1577a90dae7ebb6a04e1d7c6b6355a3f6cd9850d5ab3e19547be14e7054a5a6a"
+      "sha256": "0ceab0921e2c33d90f01bf1f4cc3a24ba3037c01ffb22349b91b996e09219cda"
     },
     {
       "path": "tests/AnimalTown.Checks/CliffShadowChecks.cs",
@@ -181,11 +181,11 @@
     },
     {
       "path": "tests/AnimalTown.Checks/IncrementalSaveChecks.cs",
-      "sha256": "46b972ba9f8041006ffbe6576881642fd856953eea8ee89faf90e49bb2b16937"
+      "sha256": "11727aeabb2d57b08678a07e25631aaea4f1296cf2f9af6852bc4437ef5ff458"
     },
     {
       "path": "tests/AnimalTown.Checks/JobFixture.cs",
-      "sha256": "51eeffe9c64f193cfbb0b94c87fafc7ba845816a82211f4dfbe81eaca1c3ab72"
+      "sha256": "0d09be536c98575462ca8f098347b031e07cbd03f03d0c4fdf80f9e339c5ab1d"
     },
     {
       "path": "tests/AnimalTown.Checks/JobLetterChecks.cs",
@@ -249,7 +249,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/OnboardingChecks.cs",
-      "sha256": "98d727087fa5696571a0b395c5a6dbe29247d2847a39edcfac0a3681fed4bf5f"
+      "sha256": "ccb6dec5abb289b76513b39eddc3400af3cd689755ab048022f17425c6117022"
     },
     {
       "path": "tests/AnimalTown.Checks/OnlineCredentialChecks.cs",
@@ -409,7 +409,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/UserOptionsChecks.cs",
-      "sha256": "4b48c537615af0bbc7c55e97ed54fba7760aa94d9326e009a70996b7f8c718e2"
+      "sha256": "4e6f56bff4dccb497b1d7c0cf2591fe6fd4a8c8e349d3bb88fd145b526b7033a"
     },
     {
       "path": "tests/AnimalTown.Checks/VillagerCollisionChecks.cs",
@@ -505,7 +505,7 @@
     },
     {
       "path": "tests/AnimalTown.JobSmoke/Program.cs",
-      "sha256": "4b7664b586ca1de30fa5ed83bfe3c063dc1e29574ba73eb6934cd3a39fdfe63e"
+      "sha256": "73f3965f7392238f646b301f2ff25200bb42a83f844067878b0ec4a3ba84d603"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/AnimalTown.MemoryChecks.csproj",
@@ -1253,7 +1253,7 @@
     },
     {
       "path": "tools/iso-smoke.py",
-      "sha256": "416e3615a27b69b924b4c304a141d29d9dc22e4a7f77a5ec836d76857687841c"
+      "sha256": "210fc41a924c9ff2a16fe6631dffb26d840239ed469a83423ba939a8097b38bc"
     },
     {
       "path": "tools/jobs_smoke.py",
