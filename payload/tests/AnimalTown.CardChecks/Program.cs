@@ -28,6 +28,15 @@ using(var draft=NewVillager()){
     var loaded=repository.Load()!;
     Check(loaded.Name=="Emi"&&loaded.Species==0&&loaded.HousePlaced&&loaded.Profiles[0].Created,"a generated first villager saves and reloads with 40 free blocks");
     Check(card.Files.Count==2&&card.Files.ContainsKey("AnimalTown")&&card.Files.ContainsKey("AnimalTown-Villager1")&&card.Used==36&&card.Peak==39,"the town and first villager occupy separate browser entries and blocks");
+    var archive=new TownCardRecords(new NativeCardBlocks(4,false,banner,icon),false);
+    for(int bank=0;bank<2;bank++){
+        Check(archive.Read(SplitSaveCodec.FileName(SplitSaveCodec.HousePositions,bank)).Length==32+6*8,"only six NPC homes remain in the archive");
+        Check(!archive.Names().Contains(VillagerCardFiles.BankName(0,bank)),"occupied villager bank is external");
+        for(int slot=1;slot<GameState.ProfileCount;slot++){
+            var marker=archive.Read(VillagerCardFiles.BankName(slot,bank));
+            Check(marker.Length==36&&!SplitSaveCodec.IsCreatedProfileRecord(slot,marker),"vacancy carries no personal fields");
+        }
+    }
     foreach(var record in card.Metadata){
         Check(record.Value.Banner!.SequenceEqual(banner)&&record.Value.Icon!.SequenceEqual(icon),"both entries retain card artwork");
         Check(record.Value.Title=="AnimalTown","container retains browser identity");

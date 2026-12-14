@@ -41,6 +41,16 @@ internal static class SplitSaveChecks
         s.Town.Stock[0]=0;changed=SplitSaveCodec.Encode(s);check(parts[0].SequenceEqual(changed[0])&&parts[1].SequenceEqual(changed[1])&&!parts[2].SequenceEqual(changed[2])&&parts[3].SequenceEqual(changed[3]),"stock resides only in shop record");s.Town.Stock[0]=restored.Town.Stock[0];
         s.Town.Residents[0].HomeX++;changed=SplitSaveCodec.Encode(s);check(parts[0].SequenceEqual(changed[0])&&!parts[1].SequenceEqual(changed[1])&&parts[2].SequenceEqual(changed[2])&&parts[3].SequenceEqual(changed[3]),"house anchors reside only in house-position record");s.Town.Residents[0].HomeX--;
         s.Town.Tiles[0]=(byte)((s.Town.Tiles[0]+1)%8);changed=SplitSaveCodec.Encode(s);check(!parts[0].SequenceEqual(changed[0])&&parts[1].SequenceEqual(changed[1])&&parts[2].SequenceEqual(changed[2])&&parts[3].SequenceEqual(changed[3]),"terrain resides only in town record");s.Town.Tiles[0]=restored.Town.Tiles[0];
+        var town=new GameState(7319);
+        for(int slot=0;slot<GameState.ProfileCount;slot++){
+            town.SelectProfile(slot);
+            var before=SplitSaveCodec.Encode(town);
+            town.Town.HouseX++;
+            var moved=SplitSaveCodec.Encode(town);
+            for(int part=0;part<moved.Length;part++)
+                check(before[part].SequenceEqual(moved[part])==(part!=3+slot),"only the owning villager stores their plot");
+            check(SplitSaveCodec.Decode(moved).Town.HouseX==town.Town.HouseX,"the selected plot reloads from its villager");
+        }
         IncrementalSaveChecks.Run(check);
         VillagerJobSaveChecks.Run(check);
         Console.WriteLine("Split save records, ownership, corruption, interrupted-write fallback and legacy migration checks passed");
