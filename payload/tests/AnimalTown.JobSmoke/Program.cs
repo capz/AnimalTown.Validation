@@ -124,8 +124,8 @@ internal static partial class Program
         private void ValidateMigration()
         {
             var validated=new SaveRepository(inner).Load(memo);Require(validated!=null,"native legacy validation decodes the complete referenced town");
-            NativeJobBlocks.Collect();var bytes=inner.Read("AT-Shops0");
-            Require(bytes.Length>512*(4+4*((JobRulesV1.LetterMaximumScalars*21+31)/32))&&validated!.MailCount==128,"native legacy copying retains its validated snapshot and a maximum economic record");
+            NativeJobBlocks.Collect();var bytes=inner.Read("AT-Mail0");
+            Require(bytes.Length>512*(4+4*((JobRulesV1.LetterMaximumScalars*21+31)/32))&&validated!.MailCount==128,"native legacy copying retains its validated snapshot and a maximum mail record");
         }
         public void PrepareWrite(){if(!pending)return;NativeJobBlocks.Collect();ValidateMigration();NativeJobBlocks.Collect();pending=false;}
         public void Write(string name,byte[] bytes){Require(!pending,"prepare legacy storage before encoding/writing a new record");inner.Write(name,bytes);}

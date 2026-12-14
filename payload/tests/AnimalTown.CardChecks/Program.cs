@@ -47,17 +47,17 @@ using(var draft=NewVillager()){
     Console.WriteLine("Clock card writes: "+repository.LastWrittenRecords+" logical / "+repository.LastWrittenBytes+" encoded bytes / "+(card.Writes-writes)+" sectors");
     // Town schema 11 retains the fixed job-state extension even while pristine;
     // the extra encoded bytes still fit the same verified card sectors.
-    Check(repository.LastWrittenRecords==4&&repository.LastWrittenBytes==1336&&card.Writes-writes==8,"a pristine job clock writes four logical records and eight verified 8 KiB sectors");
+    Check(repository.LastWrittenRecords==4&&repository.LastWrittenBytes==1416&&card.Writes-writes==8,"a pristine job clock writes four logical records and eight verified 8 KiB sectors");
     loaded.ObserveJobAcre(0);repository.Save(loaded);writes=card.Writes;loaded.ResidentJobs.AdvanceTo(jobNow+2);repository.Save(loaded);
-    Check(repository.LastWrittenRecords==4&&repository.LastWrittenBytes==1336&&card.Writes-writes==8,"an active job clock writes four logical records and eight verified 8 KiB sectors, without an economic rewrite");
+    Check(repository.LastWrittenRecords==4&&repository.LastWrittenBytes==1416&&card.Writes-writes==8,"an active job clock writes four logical records and eight verified 8 KiB sectors, without an economic rewrite");
     var prefixMeter=new PrefixMeter(adapter);new SaveRepository(prefixMeter).VerifyRevision(loaded);
-    Check(prefixMeter.PrefixReads==1&&prefixMeter.EconomicReads==0,"travel verifies the entire economic checksum while retaining only a 732-byte identity prefix");
+    Check(prefixMeter.PrefixReads==1&&prefixMeter.EconomicReads==0,"travel verifies the entire economic checksum while retaining only a 100-byte identity prefix");
     prefixMeter.PrefixReads=prefixMeter.EconomicReads=0;var travelPreview=new SaveRepository(prefixMeter).ReadTravelPreview();
     Check(travelPreview.TownId==loaded.Town.Jobs.TownId&&travelPreview.Sequence==loaded.Sequence&&travelPreview.Seed==loaded.Town.Seed&&Enumerable.Range(0,6).All(i=>travelPreview.NpcName(i)==loaded.Town.Residents[i].Name),"travel preview reads the committed town identity, revision and six NPC names without constructing another town");
     Check(prefixMeter.PrefixReads==1&&prefixMeter.EconomicReads==0,"travel preview validates the full referenced economy while retaining only its small identity prefix");
     var badPrefix=card.Copy();var pages=badPrefix.RecordPages["AnimalTown"];var rootBytes=BitConverter.ToInt32(pages[0],8)>BitConverter.ToInt32(pages[1],8)?pages[0]:pages[1];
     for(int i=0;i<64;i++){
-        int at=32+i*48;string record=System.Text.Encoding.ASCII.GetString(rootBytes,at,32).TrimEnd('\0');if(!record.StartsWith("AT-Shops"))continue;
+        int at=32+i*48;string record=System.Text.Encoding.ASCII.GetString(rootBytes,at,32).TrimEnd('\0');if(!record.StartsWith("AT-Jobs"))continue;
         int page=BitConverter.ToInt32(rootBytes,at+32),offset=BitConverter.ToInt32(rootBytes,at+36),length=BitConverter.ToInt32(rootBytes,at+40);int altered=offset+length-8;
         pages[page+altered/8192][altered%8192]^=1;
     }
@@ -346,8 +346,8 @@ for(int cut=0;cut<relocationWrites;cut++){
 // Text mail grows the same browser item beyond the old 256-block ceiling.
 card=new MemoryCard{Capacity=2043};var mailArchive=new CardArchive(card,banner,icon,4);mailArchive.Write("options",new byte[]{7});
 var longMail=new byte[2200000];for(int i=0;i<longMail.Length;i++)longMail[i]=(byte)(i*13);
-mailArchive.Write("AT-Shops0",longMail);
-Check(card.Files.Count==1&&card.Used>258&&new CardArchive(card,banner,icon,4).Read("AT-Shops0").SequenceEqual(longMail),"large mail archives grow beyond 256 blocks while retaining one browser item");
+mailArchive.Write("AT-Mail0",longMail);
+Check(card.Files.Count==1&&card.Used>258&&new CardArchive(card,banner,icon,4).Read("AT-Mail0").SequenceEqual(longMail),"large mail archives grow beyond 256 blocks while retaining one browser item");
 Check(new CardArchive(card,banner,icon,4).Read("options")[0]==7,"mail growth preserves preferences");
 // A maximum real legacy mailbox must consolidate without a 32-block
 // intermediate or two full encoded copies during readback.
@@ -429,7 +429,7 @@ Console.WriteLine(checks+" card adapter checks passed: consolidated save/reload,
 sealed class PrefixMeter(CardSaveStorage inner) : ISaveStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage
 {
     internal int PrefixReads,EconomicReads,VerifiedReads;
-    public byte[] Read(string name){if(name.StartsWith("AT-Shops"))EconomicReads++;return inner.Read(name);}
+    public byte[] Read(string name){if(name.StartsWith("AT-Jobs"))EconomicReads++;return inner.Read(name);}
     public void Write(string name,byte[] bytes)=>inner.Write(name,bytes);
     public byte[] ReadVerifiedPrefix(string name,int count,int sequence,int length,uint checksum){PrefixReads++;return inner.ReadVerifiedPrefix(name,count,sequence,length,checksum);}
     public ISaveWordReader OpenVerifiedRecord(string name,int sequence,int length,uint checksum)

@@ -53,7 +53,7 @@ internal static class UserOptionsChecks
         town.SelectProfile(1);town.Name="Erase me too";town.Town.Residents[0].Friendship=99;
         new SaveRepository(files).Save(town);
         files.Data["AnimalTown0"]=SaveCodec.Encode(town);files.Data["AnimalTown1"]=SaveCodec.Encode(town);
-        for(int bank=0;bank<2;bank++)for(int kind=0;kind<9;kind++)files.Data.TryAdd(SplitSaveCodec.FileName(kind,bank),new byte[]{1,2,3});
+        for(int bank=0;bank<2;bank++)for(int kind=0;kind<=SplitSaveCodec.JobData;kind++)files.Data.TryAdd(SplitSaveCodec.FileName(kind,bank),new byte[]{1,2,3});
         foreach(string name in new[]{OnlineCredentialStore.Bank0,OnlineCredentialStore.Bank1,AnimalTown.Online.OnlineTravelStore.Bank0,AnimalTown.Online.OnlineTravelStore.Bank1})files.Data[name]=new byte[512];
         files.Data["options"]=new UserOptions{Resolution=2,Widescreen=true,ShowDebugMenus=true}.Encode();
         files.Data["dev_config"]=new DevConfig().Encode();files.Data["OtherGame"]=new byte[]{7,8,9};files.Mutations=0;return files;

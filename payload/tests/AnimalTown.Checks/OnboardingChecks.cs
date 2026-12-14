@@ -201,7 +201,7 @@ internal static class OnboardingChecks
             check(saved.ActiveProfile==3&&!saved.Profiles[0].Created&&saved.Profiles[3].Created&&saved.Town.Tiles.SequenceEqual(source.Town.Tiles),"onboarding preserves the empty slot-one save anchor and existing landscape");
         }
         var fresh=Town();fresh.DeleteProfile(1);fresh.DeleteProfile(0);using var first=Ready(fresh,false,0);var blankDisk=new Storage();var blankRepo=new SaveRepository(blankDisk);
-        first.Commit(blankRepo,false);check(blankRepo.Load()!.Name=="Alex"&&blankDisk.Writes==18,"a genuinely blank card supports the explicit first-town save");
+        first.Commit(blankRepo,false);check(blankRepo.Load()!.Name=="Alex"&&blankDisk.Writes==22,"a genuinely blank card supports the explicit first-town save");
         var occupied=new Storage();var occupiedRepo=new SaveRepository(occupied);var other=Town();occupiedRepo.Save(other);int writes=occupied.Writes;
         using var unexpected=Ready(fresh,false,0);check(Refuses(()=>unexpected.Commit(occupiedRepo,true))&&occupied.Writes==writes,"a first save never overwrites an unexpected existing valid town");
         var damaged=new Storage();damaged.Files[SplitSaveCodec.FileName(0,0)]=new byte[]{1,2,3};var damagedRepo=new SaveRepository(damaged);

@@ -39,7 +39,10 @@ internal static class IncrementalSaveChecks
         var wrongTown=new GameState(7320);var guardedPreparation=new PreparingDisk(preparedDisk,()=>throw new Exception("Must not prepare a changed town"));
         check(Fails(()=>new SaveRepository(guardedPreparation).Save(wrongTown))&&guardedPreparation.Preparations==0,"town identity is checked before storage preparation can write");
         var s=Town();var d=new Disk();var repo=new SaveRepository(d);repo.Save(s);
-        check(d.Names.Count==18&&s.Sequence==1,"first save publishes eight component pairs and two complete manifests");Same(s,repo.Load()!,check,"initial reference save restores the exact logical snapshot");
+        check(d.Names.Count==22&&s.Sequence==1,"first save publishes ten component pairs and two complete manifests");Same(s,repo.Load()!,check,"initial reference save restores the exact logical snapshot");
+        d.Reset();s.Mail[s.MailCount++]=-1;repo.Save(s);Only(d,"AT-Mail",check);
+        d.Reset();s.JobDay=2;repo.Save(s);Only(d,"AT-Jobs",check);
+        Same(s,repo.Load()!,check,"mail and job progress reload independently");
         var original=d.Files.ToDictionary(f=>f.Key,f=>(byte[])f.Value.Clone());d.Reset();int seq=s.Sequence;
         long start=GC.GetAllocatedBytesForCurrentThread();repo.Save(s);long allocated=GC.GetAllocatedBytesForCurrentThread()-start;
         check(d.Names.Count==0&&repo.LastWrittenRecords==0&&s.Sequence==seq&&original.All(f=>f.Value.SequenceEqual(d.Files[f.Key])),"healthy unchanged save is a true no-op, including publication sequence and every file byte");
@@ -82,7 +85,7 @@ internal static class IncrementalSaveChecks
         }
         // Both files for unchanged data may be shared by many manifests. Exact
         // mirrored revision checks recover a single damaged file without rollback.
-        for(int kind=0;kind<9;kind++)for(int bank=0;bank<2;bank++){
+        for(int kind=0;kind<=SplitSaveCodec.JobData;kind++)for(int bank=0;bank<2;bank++){
             var damaged=baseDisk.Copy();string name=SplitSaveCodec.FileName(kind,bank);damaged.Files[name][damaged.Files[name].Length/2]^=1;
             var recovered=new SaveRepository(damaged).Load();check(recovered!=null,"any one corrupt record or manifest retains its mirror");Same(baseline,recovered!,check,"single-file corruption preserves the latest complete save");
             damaged.Reset();new SaveRepository(damaged).Save(recovered!);check(damaged.Names.Count>0,"save repairs missing or damaged redundancy");Same(recovered!,new SaveRepository(damaged).Load()!,check,"repair retains exact logical state");
@@ -211,12 +214,12 @@ internal static class IncrementalSaveChecks
         var disk=new Disk();new SaveRepository(disk).Save(baseline);disk.Reset();
         var clockOnly=SaveCodec.Decode(SaveCodec.Encode(baseline));clockOnly.Town.JobState.Advance(100);
         new SaveRepository(disk).Save(clockOnly);Only(disk,"AT-Residents",check);
-        check(disk.Bytes==1312,"a cooldown checkpoint writes two 464-byte NPC records and two 192-byte manifests, without terrain");
+        check(disk.Bytes==1392,"a cooldown checkpoint writes two 464-byte NPC records and two 232-byte manifests, without terrain");
         var before=SaveCodec.Encode(clockOnly);var baseDisk=disk.Copy();
         void Change(GameState s){s.Wallet+=11;s.Town.JobState.Advance(234);s.Town.JobState.Offers.NextInt(17);s.Town.JobState.Rewards.NextInt(100);}
         var desired=SaveCodec.Decode(before);Change(desired);var measured=baseDisk.Copy();measured.Reset();new SaveRepository(measured).Save(desired);
         int writes=measured.Names.Count,publication=measured.Names.FindIndex(n=>Kind(n,"AT-Commit"))+1;
-        check(writes==6&&!measured.Names.Any(n=>Kind(n,"AT-Town")),"wallet and job RNG/counters share one transaction while the town record is reused");
+        check(writes==8&&!measured.Names.Any(n=>Kind(n,"AT-Town")),"wallet and job RNG/counters share one transaction while the town record is reused");
         for(int mode=0;mode<3;mode++)for(int cut=1;cut<=writes;cut++){
             var fault=baseDisk.Copy();fault.Reset();fault.Mode=mode;fault.CutAt=cut;var candidate=SaveCodec.Decode(before);Change(candidate);
             check(Fails(()=>new SaveRepository(new SaveReadCache(fault)).Save(candidate)),"interrupted job checkpoint reports failure");
@@ -226,10 +229,34 @@ internal static class IncrementalSaveChecks
             fault.CutAt=0;new SaveRepository(fault).Save(candidate);
             Same(desired,new SaveRepository(fault).Load()!,check,"retrying an interrupted job checkpoint preserves the exact RNG and economic revision");
         }
-        Console.WriteLine("Job clock save: 164-byte extension; 1,312 encoded bytes/checkpoint; zero terrain rewrites; all 18 write interruptions recovered atomically");
+        Console.WriteLine("Job clock save: 164-byte extension; 1,392 encoded bytes/checkpoint; zero terrain rewrites; all 24 write interruptions recovered atomically");
     }
     private static int ReferenceBank(Disk d,int sequence,int part)
     {var b=d.Files["AT-Commit0"];int at=28+part*20+4;return b[at]|b[at+1]<<8|b[at+2]<<16|b[at+3]<<24;}
+    private static void LegacyReferenceMigration(GameState source,Action<bool,string> check)
+    {
+        var state=SaveCodec.Decode(SaveCodec.Encode(source));state.Sequence=7;state.CaptureProfile();
+        var disk=new Disk();var commit=new SplitSaveCodec.Writer(state,SplitSaveCodec.Commit,192,5);
+        for(int i=0;i<8;i++){
+            int kind=SplitSaveCodec.RecordKind(i),bank=i%2;
+            var bytes=IncrementalSaveCodec.Encode(state,i,true);
+            disk.Files[SplitSaveCodec.FileName(kind,bank)]=bytes;
+            commit.Int(kind);commit.Int(bank);commit.Int(state.Sequence);commit.Int(bytes.Length);commit.Int((int)SaveCodec.Crc(bytes,0,bytes.Length-4));
+        }
+        disk.Files["AT-Commit0"]=commit.Finish();
+        var repo=new SaveRepository(disk);
+        Same(state,repo.Load()!,check,"schema 5 restores full Unicode mail from mixed banks");
+        var attempt=disk.Copy();new SaveRepository(attempt).Save(state);
+        Same(state,new SaveRepository(attempt).Load()!,check,"schema 6 preserves full schema 5 mail and jobs");
+        int publish=attempt.Names.FindIndex(n=>Kind(n,"AT-Commit"))+1;
+        foreach(int cut in new[]{publish,publish+1}){
+            var fault=disk.Copy();fault.Mode=1;fault.CutAt=cut;
+            var interrupted=new SaveRepository(fault);var candidate=interrupted.Load()!;
+            check(Fails(()=>interrupted.Save(candidate)),"torn migration stops at publication or mirror repair");
+            Same(cut==publish?candidate:state,interrupted.Load()!,check,"torn migration retains the correct complete snapshot");
+        }
+        attempt.Reset();new SaveRepository(attempt).Save(state);check(attempt.Names.Count==0,"migrated full inbox needs no further writes");
+    }
     private static void OfflineClockMailTransactions(Action<bool,string> check)
     {
         var state=Town();state.Tutorial=7;long now=AnimalTown.Jobs.JobCalendar.At(2027,7,15,12);state.ResidentJobs.Enable(49321,now);
@@ -238,13 +265,24 @@ internal static class IncrementalSaveChecks
             for(int i=0;i<64;i++){state.Receive(Catalog.WritingPaper);check(state.ResidentJobs.SendLetter(state.Town.Jobs.Player(0),body,state.Find(Catalog.WritingPaper),-1,state.ResidentJobs.NextCommandSequence).Result==AnimalTown.Jobs.JobResult.Ok,"clock fixture queues actual full-length mail");}
             state.ResidentJobs.AdvanceTo(now+=86400);
         }
+        LegacyReferenceMigration(state,check);
         var disk=new Disk();new SaveRepository(disk).Save(state);var before=SaveCodec.Encode(state);var original=disk.Copy();
-        var economic0=(byte[])disk.Files["AT-Shops0"].Clone();var economic1=(byte[])disk.Files["AT-Shops1"].Clone();
+        var economic0=(byte[])disk.Files["AT-Mail0"].Clone();var economic1=(byte[])disk.Files["AT-Mail1"].Clone();
         state.ResidentJobs.AdvanceTo(now+1);disk.Reset();new SaveRepository(disk).Save(state);Only(disk,"AT-Residents",check);
-        check(disk.Bytes<1400&&economic0.SequenceEqual(disk.Files["AT-Shops0"])&&economic1.SequenceEqual(disk.Files["AT-Shops1"]),"a dated-second checkpoint preserves both full-mail economic records byte for byte");
+        check(disk.Bytes==1416&&economic0.SequenceEqual(disk.Files["AT-Mail0"])&&economic1.SequenceEqual(disk.Files["AT-Mail1"]),"a dated-second checkpoint preserves both full-mail economic records byte for byte");
+        var shopOnly=disk.Copy();var purchase=SaveCodec.Decode(SaveCodec.Encode(state));purchase.Town.Spending++;
+        new SaveRepository(shopOnly).Save(purchase);Only(shopOnly,"AT-Shops",check);
+        Same(purchase,new SaveRepository(shopOnly).Load()!,check,"shop changes preserve the full inbox");
         var loaded=new SaveRepository(disk).Load()!;check(loaded.Town.Jobs.Watermark==now+1&&loaded.MailCount==128,"the independent dated-second watermark and full inbox reload together");
         loaded.ResidentJobs.Enable(loaded.Town.Jobs.TownId,now+1);check(loaded.ResidentJobs.ReadLetter(127)==body,"full Unicode mail remains exact after a clock-only save");
-        var split=SplitSaveCodec.Encode(state);split[2]=IncrementalSaveCodec.Encode(state,2);check(Fails(()=>SplitSaveCodec.Decode(split)),"a projected economy cannot be decoded without its committed clock record");
+        var readDisk=disk.Copy();new SaveRepository(readDisk).Save(loaded);
+        check(readDisk.Names.Count==6&&readDisk.Names.All(n=>Kind(n,"AT-Mail")||Kind(n,"AT-Jobs")||Kind(n,"AT-Commit")),
+            "reading a letter updates mail and ledger revision without rewriting profiles, shops or terrain");
+        Same(loaded,new SaveRepository(readDisk).Load()!,check,"letter read status and revision reload together");
+        readDisk.Files["AT-Commit0"]=disk.Files["AT-Commit0"];
+        readDisk.Reads=0;Same(loaded,new SaveRepository(readDisk).Load()!,check,"newer second head wins");
+        check(readDisk.Reads==14,"load reads two heads, ten components once and two legacy probes");
+        var split=SplitSaveCodec.Encode(state);split[2]=IncrementalSaveCodec.Encode(state,2,true);check(Fails(()=>SplitSaveCodec.Decode(split)),"a projected economy cannot be decoded without its committed clock record");
         for(int mode=0;mode<3;mode++)for(int cut=1;cut<=4;cut++){
             var fault=original.Copy();fault.Reset();fault.Mode=mode;fault.CutAt=cut;var candidate=SaveCodec.Decode(before);candidate.ResidentJobs.Enable(candidate.Town.Jobs.TownId,now+1);
             check(Fails(()=>new SaveRepository(fault).Save(candidate)),"dated-second checkpoint interruption reaches each actual write");
@@ -252,6 +290,6 @@ internal static class IncrementalSaveChecks
             Same(recovered,published?state:SaveCodec.Decode(before),check,"clock and mail recover as one complete old or new snapshot");
             fault.CutAt=0;new SaveRepository(fault).Save(candidate);check(new SaveRepository(fault).Load()!.Town.Jobs.Watermark==now+1,"dated-second checkpoint retry restores the exact watermark");
         }
-        Console.WriteLine("Offline job clock: 1,336 encoded bytes in four logical records/checkpoint with 128 full Unicode letters; zero economic/mail rewrites; every publication cut and retry passed.");
+        Console.WriteLine("Offline job clock: 1,416 encoded bytes in four logical records/checkpoint with 128 full Unicode letters; zero economic/mail rewrites; every publication cut and retry passed.");
     }
 }

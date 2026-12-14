@@ -2169,7 +2169,7 @@ def committed_card_sequence(path, expected_day=None, details=False):
         if len(payload)<32:raise ValueError('Short save record')
         magic,version,catalog,actual,sequence,seed,length=struct.unpack_from('<7I',payload)
         crc=struct.unpack_from('<I',payload,len(payload)-4)[0]
-        if magic!=0x50535441 or version<1 or version>11 or (version>=6 and kind!=0) or actual!=kind or length!=len(payload) or zlib.crc32(payload[:-4])!=crc:
+        if magic!=0x50535441 or version<1 or version>11 or (version>=6 and kind!=0 and (version,kind)!=(6,4)) or actual!=kind or length!=len(payload) or zlib.crc32(payload[:-4])!=crc:
             raise ValueError('Invalid save record')
         return version,catalog,sequence,seed,crc
     def v11_daylight(town,at,ground_at,ground_count,placed_count,runtime):
@@ -2277,9 +2277,9 @@ def committed_card_sequence(path, expected_day=None, details=False):
                         commit=files[commit_name];identity=record(commit,4)
                         if identity[0]>=4:names.extend(f'AT-Villager{slot}-{bank}' for slot in (2,3,4))
                         runtime=None
-                        if identity[0]==5:
-                            if len(commit)!=192:continue
-                            bases=['AT-Town','AT-Houses','AT-Shops','AT-Player','AT-Villager2-','AT-Villager3-','AT-Villager4-','AT-Residents']
+                        if identity[0] in (5,6):
+                            if len(commit)!=(232 if identity[0]==6 else 192):continue
+                            bases=['AT-Town','AT-Houses','AT-Shops','AT-Player','AT-Villager2-','AT-Villager3-','AT-Villager4-','AT-Residents']+(['AT-Mail','AT-Jobs'] if identity[0]==6 else [])
                             names=[]
                             for i,base in enumerate(bases):
                                 kind,copy,sequence,length,crc=struct.unpack_from('<5I',commit,28+i*20)
@@ -2294,7 +2294,7 @@ def committed_card_sequence(path, expected_day=None, details=False):
                                     except (KeyError,ValueError,struct.error):continue
                                 if selected is None:raise ValueError('Missing exact referenced revision')
                                 if i==7:runtime=files[selected]
-                                else:names.append(selected)
+                                elif i<7:names.append(selected)
                             town_version=struct.unpack_from('<I',files[names[0]],4)[0]
                             expected_runtime=300+(job_extension_bytes if town_version>=9 else 0)
                             has_job_clock=town_version>=7 and len(runtime)==expected_runtime+12

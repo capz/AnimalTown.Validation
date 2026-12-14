@@ -45,7 +45,7 @@ internal static class CheckpointExportChecks
         check(disk.Writes==writes,"Export leaves both save banks untouched");
         var streamed=new StreamingDisk(disk);
         using(var cursor=new SaveRepository(streamed).OpenCheckpointExport(state))
-            check(cursor.Length>canonicalCommit.Length&&streamed.Verifications==8,
+            check(cursor.Length>canonicalCommit.Length&&streamed.Verifications==IncrementalSaveCodec.Count,
                 "Card-capable storage verifies each referenced record without retaining a second record array");
 
         var legacy=new Disk();
