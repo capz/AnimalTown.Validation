@@ -546,14 +546,9 @@ def player_chat():
         open_chat();tap('L');type_text('w'*120);capture('chat-long-draft.png');pages=send(0)
         if pages<2:raise AssertionError('Long speech did not paginate')
         capture('chat-long-message.png');close_speech(pages)
-        tap('START')
-        for _ in range(5):tap('D_DOWN')
-        count=runtime_log_text().count('ANIMALTOWN CHAT OPEN');tap('A')
-        if runtime_log_text().count('ANIMALTOWN CHAT OPEN')<=count:raise AssertionError('Settings did not open chat')
-        capture('chat-from-settings.png');tap('B');capture('chat-cancel-to-settings.png')
-        count=runtime_log_text().count('ANIMALTOWN CHAT OPEN');tap('A')
-        if runtime_log_text().count('ANIMALTOWN CHAT OPEN')<=count:raise AssertionError('Cancel did not restore the selected Settings entry')
-        tap('B');tap('B')
+        open_chat();capture('chat-reopened.png')
+        tap('B');capture('chat-cancel-to-world.png')
+        open_chat();tap('B')
         if committed_card_sequence(root/'MemoryCardA.USA.raw',details=True)!=initial:raise AssertionError('Chat altered committed town or player data')
         report['events']=events();report['town_unchanged']=True;report['passed']=True
     finally:
@@ -1622,6 +1617,9 @@ def set_debug_visibility(visible):
     raise AssertionError('Triple Z did not persist debug-menu visibility'
                          +('; archive checkpoint remained unverified' if pending else '')) from pending
 
+def menu_focus_rows(testing):
+    return range(131,131+9*24,24) if testing else range(188,188+4*30,30)
+
 def debug_visibility_scenario(reload=False):
     wait_title()
     if reload:
@@ -1646,10 +1644,10 @@ def debug_visibility_scenario(reload=False):
     def focus(name,expected):
         screenshot(name+'.png');pixels=rgb(name+'.png')
         scores=[sum(fill_matches(pixels[(y*800+x)*3:(y*800+x)*3+3],(221,231,188))
-                    for y in range(131+i*24,151+i*24) for x in range(100,540,4)) for i in range(9)]
+                    for y in range(top,top+20) for x in range(190,450,4)) for top in menu_focus_rows(name=='debug-enabled-game-menu')]
         if max(scores)<100 or scores.index(max(scores))!=expected:raise AssertionError(name+' selected a hidden or unexpected menu row')
     press('START')
-    for _ in range(7):press('D_DOWN')
+    for _ in range(3):press('D_DOWN')
     focus('debug-hidden-settings-wrap',0)
     press('R');screenshot('debug-hidden-tab-wrap-backpack.png');press('L');focus('debug-hidden-backpack-wrap-settings',0)
     set_debug_visibility(True);press('R');focus('debug-enabled-game-menu',0)
@@ -2353,8 +2351,8 @@ def committed_card_sequence(path, expected_day=None, details=False):
 
 def testing_menu():
     set_debug_visibility(True)
-    def label(name,row):
-        y=131+(row%9)*24
+    def label(name,row,testing=True):
+        y=menu_focus_rows(testing)[row%9]
         for sample in range(90):
             screenshot(name+'.png')
             pixels=subprocess.check_output(['ffmpeg','-v','error','-i',str(root/(name+'.png')),
@@ -2378,8 +2376,8 @@ def testing_menu():
     if card_digest()!=before:raise AssertionError('Opening Settings wrote to the memory card')
     press('START');screenshot('testing-settings-no-save.png')
     # Enter through the visible Settings action, without a hidden shortcut.
-    for _ in range(7):press('D_DOWN')
-    label('testing-settings-debug-entry',7);press('A')
+    for _ in range(3):press('D_DOWN')
+    label('testing-settings-debug-entry',3,testing=False);press('A')
     manual_only='--manual-save-only' in sys.argv
     previous=0
     # Include session weather, the staged previews, SDK overlay, and diagnostics.
@@ -2429,7 +2427,7 @@ def testing_menu():
     else:
         screenshot('testing-save-failure.png')
         raise AssertionError('Explicit Save now did not commit a complete checksummed save generation')
-    label('testing-save-returned-to-settings',0)
+    label('testing-save-returned-to-settings',0,testing=False)
     screenshot('testing-explicit-save.png')
     if '--rtc-rollover' in sys.argv:
         expected_day=int((datetime(2027,month,15,6,tzinfo=timezone.utc).timestamp()-6*3600)//86400)
@@ -2455,7 +2453,7 @@ def building_save():
         screenshot('building-save-indoor.png')
         pixels=subprocess.check_output(['ffmpeg','-v','error','-i',str(root/'building-save-indoor.png'),'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-'])
         paper=sum(all(abs(pixels[(y*800+x)*3+c]-value)<=3 for c,value in enumerate((255,245,221)))
-                  for y in range(200,240,2) for x in range(530,550,2))
+                  for y in range(154,174,2) for x in range(387,427,2))
         if paper>150:
             print(f'Indoor save returned to settings after sample {sample}',flush=True);return
         if p.poll() is not None:raise RuntimeError('Game exited while saving indoors')
@@ -2974,7 +2972,7 @@ def settings_navigation():
         screenshot(name+'.png')
         pixels=subprocess.check_output(['ffmpeg','-v','error','-i',str(root/(name+'.png')),'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-'])
         scores=[sum(all(abs(pixels[(y*800+x)*3+c]-target)<=3 for c,target in enumerate((221,231,188)))
-                    for y in range(131+i*24,151+i*24) for x in range(100,540,4)) for i in range(9)]
+                    for y in range(top,top+20) for x in range(190,450,4)) for top in menu_focus_rows(name.startswith('testing-'))]
         return scores.index(max(scores)) if max(scores)>100 else -1
     def focus(name,expected):
         actual=read_focus(name)
@@ -2985,10 +2983,11 @@ def settings_navigation():
     focus('settings-initial',0)
     stick(.1);focus('settings-stick-down',1)
     press('D_DOWN');focus('settings-dpad-down',2)
-    press('D_DOWN');press('A');screenshot('settings-about.png');press('B');press('B');focus('settings-about-return',3)
-    press('D_UP');focus('settings-dpad-up',2)
-    press('A');screenshot('settings-controls.png');press('B');press('B');focus('settings-controls-return',2)
-    press('D_UP');press('D_UP');press('D_UP');focus('settings-wrap',7)
+    press('A');screenshot('settings-daylight.png');press('B');focus('settings-daylight-return',2)
+    press('D_UP');focus('settings-dpad-up',1)
+    press('A');screenshot('settings-quit.png');press('A');focus('settings-keep-playing',1)
+    press('A');press('B');focus('settings-quit-back',1)
+    press('D_UP');press('D_UP');focus('settings-wrap',3)
     press('R');focus('testing-entry',0)
     press('A');focus('testing-performance-on',0)
     press('A');focus('testing-performance-off',0)

@@ -89,7 +89,7 @@ def capture_people(c,clock,press,status,wait,shot):
     def capture(name):
         presented();shot('people-'+name);captures.append('online-play-people-'+name+'.png')
     state('initial',False,(0,0,0));cursor=observed()['selected_cursor']
-    press('START');press('D_DOWN');press('D_DOWN');press('A');capture('people')
+    press('Z');press('D_DOWN');press('D_DOWN');press('A');capture('people')
     # Current People keeps the self row selected and shows view-only feedback.
     press('A');capture('self-view-only')
     press('D_DOWN');press('A');capture('person')
@@ -667,7 +667,7 @@ def run_guest(c,fixture,mode,slot):
         # acknowledgement, ordinary home world and independent card oracle.
         returning_at=len(c['runtime_log_text']());returning_before=inputs.cursor()
         report['return_marker_start']=len(guest_markers(c['runtime_log_text']())[0])
-        press('START')
+        press('Z')
         for _ in range(3):press('D_DOWN')
         press('A')
         wait(lambda:status().get('returned') is True,'publication-and-server-ack',600)
@@ -818,7 +818,7 @@ def run(context):
         wait(lambda:status().get('fenced',False),'connection-fenced')
         wait(lambda:status().get('reconnected',False),'same-endpoint-reconnect',activate=True)
         world(3,'reconnected');report['same_endpoint_reconnect']=True
-        press('START')
+        press('Z')
         for _ in range(3):press('D_DOWN')
         press('A')
         wait(lambda:status().get('returned',False),'card-published-and-acknowledged',seconds=300)
