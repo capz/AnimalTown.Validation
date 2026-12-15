@@ -717,7 +717,7 @@
     },
     {
       "path": "tests/AnimalTown.RenderingChecks/ActorVisibilityChecks.cs",
-      "sha256": "b346241e576ad4590f315f244938c3ec18418138955c779b3b13e7b59d353dd0"
+      "sha256": "bec582f274b4266f02e02d716e31d5395a00d267ef10507358265204d298af4d"
     },
     {
       "path": "tests/AnimalTown.RenderingChecks/AnimalTown.RenderingChecks.csproj",
