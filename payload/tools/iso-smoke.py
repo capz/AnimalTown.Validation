@@ -2202,7 +2202,13 @@ def committed_card_sequence(path, expected_day=None, details=False):
         if magic!=0x50535441 or version<1 or version>13 or (version>=6 and kind!=0 and (version,kind)!=(6,4)) or actual!=kind or length!=len(payload) or zlib.crc32(payload[:-4])!=crc:
             raise ValueError('Invalid save record')
         return version,catalog,sequence,seed,crc
-    def v11_daylight(town,at,ground_at,ground_count,placed_count,runtime):
+    def part_versions(index,legacy):
+        if index==0:return town_versions
+        # The current house record contains only NPC homes. Each player's
+        # home is in their profile and empty slots are four-byte vacancies.
+        if index==1 or 3<=index<=6:return (4,5)
+        return (legacy,)
+    def town_settings(town,at,ground_at,ground_count,placed_count,runtime):
         # Split v11 has thirteen building types and appends police custody
         # after the job state. Locate daylight from the bounded wire layout,
         # never by subtracting a fixed suffix from the end of the record.
@@ -2274,7 +2280,7 @@ def committed_card_sequence(path, expected_day=None, details=False):
             length=words(1)[0]
             if not 1<=length<=16:raise ValueError('Invalid destination length')
             town_name=''.join(map(chr,words(length)))
-            if not town_name.strip() or town_name!=town_name.strip():raise ValueError('Invalid destination')
+            if not town_name.strip() or town_name!=town_name.strip() or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .!?' for c in town_name):raise ValueError('Invalid destination')
             bound=words(1)[0]
             if bound not in (0,1):raise ValueError('Invalid town binding flag')
         if bound:
@@ -2335,7 +2341,7 @@ def committed_card_sequence(path, expected_day=None, details=False):
                                     name=base+str(candidate)
                                     try:
                                         part=files[name];pi=record(part,kind)
-                                        if pi[0] not in (town_versions if i==0 else (4,)) or pi[1:4]!=(identity[1],sequence,identity[3]) or len(part)!=length or pi[4]!=crc:continue
+                                        if pi[0] not in part_versions(i,4) or pi[1:4]!=(identity[1],sequence,identity[3]) or len(part)!=length or pi[4]!=crc:continue
                                         selected=name;break
                                     except (KeyError,ValueError,struct.error):continue
                                 if selected is None:raise ValueError('Missing exact referenced revision')
@@ -2355,7 +2361,7 @@ def committed_card_sequence(path, expected_day=None, details=False):
                             for kind,name in enumerate(names):
                                 part=files[name];part_identity=record(part,kind if kind<4 else kind+1)
                                 expected_length,expected_crc=struct.unpack_from('<II',commit,28+kind*8)
-                                if part_identity[0] not in (town_versions if kind==0 else (identity[0],)) or part_identity[1:4]!=identity[1:4] or len(part)!=expected_length or part_identity[4]!=expected_crc:
+                                if part_identity[0] not in part_versions(kind,identity[0]) or part_identity[1:4]!=identity[1:4] or len(part)!=expected_length or part_identity[4]!=expected_crc:
                                     raise ValueError('Mixed save generation')
                         if identity[2]>best:
                             town=files[names[0]];town_day=struct.unpack_from('<i',town,40)[0];candidate_details=None
@@ -2370,19 +2376,32 @@ def committed_card_sequence(path, expected_day=None, details=False):
                                 town_version=struct.unpack_from('<I',town,4)[0]
                                 if town_version>=11:
                                     if active>3:raise ValueError('Invalid v11 active resident')
-                                    daylight,town_name=v11_daylight(town,at,ground_at,ground_count,placed_count,runtime)
+                                    daylight,town_name=town_settings(town,at,ground_at,ground_count,placed_count,runtime)
                                 else:
                                     town_name=None
                                     daylight_offset=len(town)-8-(job_extension_bytes if town_version>=9 else 0)
                                     daylight=struct.unpack_from('<I',town,daylight_offset)[0] if town_version>=8 else 0
+                                plots=[]
                                 for name in names[3:]:
-                                    part=files[name];length=struct.unpack_from('<I',part,160)[0]
+                                    part=files[name]
+                                    if struct.unpack_from('<I',part,4)[0]==5:
+                                        if len(part)!=36 or struct.unpack_from('<I',part,28)[0]:raise ValueError('Invalid vacant slot')
+                                        profiles.append({'created':0})
+                                        plots.append({'placed':0,'x':12,'z':22})
+                                        continue
+                                    x,z=struct.unpack_from('<2i',part,124)
+                                    plots.append({'placed':struct.unpack_from('<I',part,32)[0],'x':x,'z':z})
+                                    length=struct.unpack_from('<I',part,160)[0]
                                     label=''.join(chr(struct.unpack_from('<I',part,164+i*4)[0]) for i in range(length))
                                     pocket_at=164+length*4
                                     pocket_at+=4+struct.unpack_from('<I',part,pocket_at)[0]*4
                                     profiles.append({'name':label,'created':struct.unpack_from('<I',part,28)[0],'wallet':struct.unpack_from('<I',part,40)[0],'species':struct.unpack_from('<I',part,44)[0],
                                                      'savings':struct.unpack_from('<q',part,132)[0],'pockets':list(struct.unpack_from('<30i',part,pocket_at))})
-                                plots=[dict(zip(('placed','x','z'),struct.unpack_from('<3i',files[names[1]],28+i*12))) for i in range(4)]
+                                houses=files[names[1]]
+                                if struct.unpack_from('<I',houses,4)[0]==5:
+                                    if len(houses)!=80:raise ValueError('Invalid NPC home record')
+                                elif plots!=[dict(zip(('placed','x','z'),struct.unpack_from('<3i',houses,28+i*12))) for i in range(4)]:
+                                    raise ValueError('Inconsistent player home records')
                                 profile_hashes=[__import__('hashlib').sha256(files[name][28:-4]).hexdigest() for name in names[3:]]
                                 candidate_details={'sequence':identity[2],'dimensions':list(struct.unpack_from('<2I',town,28)),'active':active,'profiles':profiles,'profile_payload_sha256':profile_hashes,'plots':plots,'terrain_sha256':terrain_hash,'houses_sha256':__import__('hashlib').sha256(files[names[1]][28:-4]).hexdigest(),'daylight_location':daylight,'town_name':town_name}
                                 if runtime is not None:candidate_details['npc_spaces']=[struct.unpack_from('<i',runtime,128+i*28)[0] for i in range(6)]

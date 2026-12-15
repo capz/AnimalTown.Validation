@@ -1253,7 +1253,7 @@
     },
     {
       "path": "tools/iso-smoke.py",
-      "sha256": "55a5572ccdb41a42b4dbf0aec91784dac313cabb4a24e459dc1c945a0bc4ad33"
+      "sha256": "044b64d26735640f3df33cdf0e59b272de901583b86508d2b8bf06ebf26c3fa0"
     },
     {
       "path": "tools/jobs_smoke.py",
