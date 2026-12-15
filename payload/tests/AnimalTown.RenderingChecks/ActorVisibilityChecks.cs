@@ -29,6 +29,14 @@ internal static class ActorVisibilityChecks
         var farPoint=CylinderWorld.Surface(45,80,.9f);float pixels=VillagerLod.PixelHeight(farPoint.Y,farPoint.Z,80,0);
         check(pixels<VillagerLod.CoarsePixels&&view.GeometryLod[visitorActor]==(VillagerLod.CoarseAvailable(1)?1:0),"visitor geometry LOD follows its saved species rather than its position in the actor array");
         check(view.GeometryLod[visitorActor-1]==(VillagerLod.CoarseAvailable(3)?1:0)&&view.AnimationStride[visitorActor]==2&&view.AnimationStride[visitorActor-1]==2,"distinct visitor species share projection-based animation cadence while selecting their own available geometry");
+        view.Prepare(state,doors,camera,0,0,fullDetail:true);
+        check(view.Visible[0]&&view.Visible[1],"plot preview preserves the player and resident visibility");
+        for(int i=0;i<view.Visible.Length;i++){
+            check(view.TextureEdges[i]==(view.Visible[i]?128:0),"plot preview requests full textures only for visible actors");
+            if(view.Visible[i])check(view.GeometryLod[i]==0&&view.AnimationStride[i]==1,"plot preview uses full geometry and animation detail");
+        }
+        view.Prepare(state,doors,camera,0,0);
+        check(view.AnimationStride[visitorActor]==2,"normal outdoor detail resumes after preview");
         state.SetTownVisitors(Array.Empty<SavedVisitor>());view.Prepare(state,doors,camera,0,0);
         check(!view.Visible[visitorActor]&&view.GeometryLod[visitorActor]==0&&view.AnimationStride[visitorActor]==1,"a retired visitor slot clears visibility and LOD state before another NPC can occupy it");
         clock.Step(1,0,true);npc.PosX=0;view.Prepare(state,doors,camera,0,0);

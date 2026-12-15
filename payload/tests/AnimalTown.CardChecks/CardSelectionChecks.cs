@@ -61,8 +61,8 @@ internal static class CardSelectionChecks
         MemoryCard.Slots[5]=b;SaveCards.WithoutSaving();writesB=b.Writes;mounts=MemoryCard.Mounts;
         check(!UserOptionsStorage.Save(options)&&!DevConfigStorage.Save(config)&&!TownDataStorage.Delete()&&!TownDataStorage.Pending(),"temporary play blocks preference writes and destructive card operations");
         session=TownSession.Load();session.SelectProfile(0);var temporary=session.Draft!;
-        temporary.SetName("Clover");PlaceHome(temporary);
-        check(session.SaveOnboarding()&&session.Draft==null&&!session.Loaded&&session.State.Name=="Clover"&&session.State.Sequence==0,"onboarding finishes in memory without creating a save generation");
+        temporary.SetName("Clover");temporary.SetDestination("Meadow");PlaceHome(temporary);
+        check(session.SaveOnboarding()&&session.Draft==null&&!session.Loaded&&session.State.Name=="Clover"&&session.State.Town.Name=="Meadow"&&session.State.Sequence==0,"onboarding finishes in memory without creating a save generation");
         check(a.Writes==writesA&&b.Writes==writesB&&MemoryCard.Mounts==mounts,"temporary onboarding and settings never mount or write either card");
         check(SaveCards.DefaultChoice(SaveCards.Inspect(4),SaveCards.Inspect(5))==2,"rechecking cards retains an explicit choice to play without saving");
         SaveCards.Initialize();check(SaveCards.Device==4&&!SaveCards.Chosen,"a fresh boot returns to the first usable card");
@@ -79,7 +79,7 @@ internal static class CardSelectionChecks
     private static OnboardingDraft Draft(string name)
     {
         var source=new GameState(7319);source.Profiles[0].Created=false;
-        var draft=new OnboardingDraft(source,0,false);draft.SetName(name);PlaceHome(draft);return draft;
+        var draft=new OnboardingDraft(source,0,false);draft.SetName(name);draft.SetDestination("Brook");PlaceHome(draft);return draft;
     }
     private static void PlaceHome(OnboardingDraft draft)
     {

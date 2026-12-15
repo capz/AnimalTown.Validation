@@ -37,13 +37,50 @@ internal static class OnboardingChecks
     private static OnboardingDraft Ready(GameState source,bool savedTown=true,int profile=2)
     {
         var draft=new OnboardingDraft(source,profile,savedTown);
+        if(!savedTown&&!draft.SetDestination("Fern Glen"))throw new Exception("Onboarding fixture destination");
         if(!draft.SetName("Alex")||!draft.PlaceHome(60,80))throw new Exception("Onboarding fixture draft");
         draft.SetSpecies(5);return draft;
     }
     internal static void Run(Action<bool,string> check)
     {
-        DraftChecks(check);NewSpeciesChecks(check);PlotChecks(check);CommitChecks(check);FailureChecks(check);FreshFailureChecks(check);EmptyTownChecks(check);
+        InterviewChecks(check);DraftChecks(check);NewSpeciesChecks(check);PlotChecks(check);CommitChecks(check);FailureChecks(check);FreshFailureChecks(check);EmptyTownChecks(check);
         Console.WriteLine("Onboarding: private drafts, zero-allocation plot previews, discard, strict card guards, preserved profiles and every interrupted-write phase passed");
+    }
+    private static void InterviewChecks(Action<bool,string> check)
+    {
+        var keyboard=new NameKeyboard();keyboard.Erase();keyboard.Move(-1,0);
+        check(keyboard.Selected==39&&keyboard.Entry=="","keyboard wraps left and ignores erase while empty");
+        keyboard.Move(1,0);keyboard.Type();keyboard.Move(0,-1);keyboard.Move(0,1);keyboard.Type();
+        keyboard.Move(-4,0);keyboard.Type();keyboard.Move(4,0);keyboard.Type();
+        check(keyboard.Entry=="Aa A","the shared keyboard capitalizes each word");
+        for(int i=0;i<20;i++)keyboard.Type();
+        check(keyboard.Entry.Length==16,"keyboard enforces the name limit");keyboard.Erase();
+        check(keyboard.Entry.Length==15,"erase reopens space at the limit");
+
+        var source=Town();source.DeleteProfile(1);source.DeleteProfile(0);
+        string previous=source.Town.Name;
+        using var draft=new OnboardingDraft(source,0,false);
+        check(draft.FoundingTown&&draft.Destination==""&&draft.SetName("Alex")&&draft.PlaceHome(60,80),"first resident starts with an empty destination");
+        foreach(string value in new[]{"","   ","12345678901234567","Bad_name"})check(!draft.SetDestination(value),"invalid destinations cannot advance");
+        check(Refuses(draft.BeginWithoutSaving),"temporary towns also require a destination");
+        check(draft.SetDestination(" Fern Glen ")&&draft.State.Town.Name=="Fern Glen"&&draft.Restore().Town.Name==previous,"discard restores the original town name");
+        check(SaveCodec.Decode(SaveCodec.Encode(draft.State)).Town.Name=="Fern Glen","combined snapshots retain the shared town name");
+        var disk=new Storage();var repo=new SaveRepository(disk);
+        const string code="ABCDEF0123456789ABCDEF0123456789";
+        draft.State.Town.SetCardBinding(321,code);
+        draft.State.EnsureJobIdentities(56789);
+        draft.Commit(repo,false);
+        var saved=repo.Load()!;
+        check(saved.Town.Name=="Fern Glen"&&saved.Town.TownLinkCode==code,"bound first-town records restore the destination and binding");
+        saved.Wallet++;repo.Save(saved);saved=repo.Load()!;
+        check(saved.Town.Name=="Fern Glen","incremental saves preserve the destination");
+        var bytes=new byte[AnimalTown.Online.OnlineTownProjection.MaximumBytes];
+        int length=AnimalTown.Online.OnlineTownProjection.Write(saved,bytes);
+        check(AnimalTown.Online.OnlineTownProjection.Read(bytes,length).Town.Name=="Fern Glen","the public town uses the chosen name");
+        using var other=new OnboardingDraft(saved,1,true);
+        check(!other.FoundingTown&&!other.SetDestination("Elsewhere")&&other.State.Town.Name=="Fern Glen"&&other.State.Town.TownLinkCode==code,"a second resident inherits the name and binding");
+        using var legacy=new OnboardingDraft(source,0,true);
+        check(!legacy.SetDestination("Elsewhere")&&legacy.State.Town.Name==previous,"an empty saved town keeps its original seed name");
     }
     private static void DraftChecks(Action<bool,string> check)
     {
@@ -201,7 +238,7 @@ internal static class OnboardingChecks
             check(saved.ActiveProfile==3&&!saved.Profiles[0].Created&&saved.Profiles[3].Created&&saved.Town.Tiles.SequenceEqual(source.Town.Tiles),"onboarding preserves the empty slot-one save anchor and existing landscape");
         }
         var fresh=Town();fresh.DeleteProfile(1);fresh.DeleteProfile(0);using var first=Ready(fresh,false,0);var blankDisk=new Storage();var blankRepo=new SaveRepository(blankDisk);
-        first.Commit(blankRepo,false);check(blankRepo.Load()!.Name=="Alex"&&blankDisk.Writes==22,"a genuinely blank card supports the explicit first-town save");
+        first.Commit(blankRepo,false);check(blankRepo.Load()!.Town.Name=="Fern Glen"&&blankRepo.Load()!.Name=="Alex"&&blankDisk.Writes==22,"a genuinely blank card supports the explicit first-town save");
         var occupied=new Storage();var occupiedRepo=new SaveRepository(occupied);var other=Town();occupiedRepo.Save(other);int writes=occupied.Writes;
         using var unexpected=Ready(fresh,false,0);check(Refuses(()=>unexpected.Commit(occupiedRepo,true))&&occupied.Writes==writes,"a first save never overwrites an unexpected existing valid town");
         var damaged=new Storage();damaged.Files[SplitSaveCodec.FileName(0,0)]=new byte[]{1,2,3};var damagedRepo=new SaveRepository(damaged);

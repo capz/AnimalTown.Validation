@@ -178,11 +178,17 @@ def onboarding_signature(pixels,stage):
     # These are broad interior fill samples, so neither text rasterization nor
     # the animated backdrop affects the stage checks.
     cream=color_count(pixels,(255,245,221))
-    if stage=='name':
-        return (cream>70000 and region_color_count(pixels,(245,226,186),65,279,590,400)>23000
-                and region_color_count(pixels,(53,105,84),350,143,550,168)<1000)
-    if stage=='look':
-        return cream>70000 and region_color_count(pixels,(53,105,84),350,143,550,168)>3000
+    if stage in ('name','destination','arrival','look','farewell'):
+        import re
+        traces=re.findall(r'ANIMALTOWN INTERVIEW (\d+)',runtime_log_text())
+        if not traces or int(traces[-1])!={'name':0,'look':1,'destination':3,'arrival':4,'farewell':5}[stage]:return False
+        if stage in ('name','destination'):
+            return (region_color_count(pixels,(255,245,221),300,50,580,180)>18000
+                    and region_color_count(pixels,(245,226,186),65,279,590,400)>23000)
+        if stage=='look':
+            return cream>70000 and region_color_count(pixels,(53,105,84),125,84,510,117)>6000
+        card=region_color_count(pixels,(53,105,84),305,245,570,270)>3000
+        return region_color_count(pixels,(255,245,221),300,90,580,210)>17000 and card==(stage=='farewell')
     if stage=='review':
         return cream>70000 and region_color_count(pixels,(53,105,84),130,353,380,397)>7000
     if stage=='exit':
@@ -214,6 +220,12 @@ def wait_onboarding(stage,name=None):
         if p.poll() is not None:raise AssertionError('Emulator stopped before onboarding '+stage)
         screenshot(name);pixels=rgb(name)
         if color_count(pixels,(149,198,186))>150000 and color_count(pixels,(255,245,221))<100:loading=True
+        # A new build can open its release note before the first gameplay
+        # input. Only dismiss the wooden Notice board over its paper panel.
+        if (stage=='world' and region_color_count(pixels,(128,85,58),130,30,510,88)>14000
+                and region_color_count(pixels,(255,245,221),100,190,540,385)>68000):
+            press('B')
+            continue
         if onboarding_signature(pixels,stage):return loading
         time.sleep(1)
     context=[line for line in runtime_log_text().splitlines() if 'ANIMALTOWN' in line or 'TOWN LOAD ERROR' in line][-30:]
@@ -252,11 +264,23 @@ def run_jobs(context):
     finally:shutdown=stop_dolphin(context['p'],timeout_seconds=30)
     finish(context,report,shutdown)
 
+def enter_destination(prefix,check_blank=False):
+    wait_onboarding('destination',prefix+'-destination.png')
+    if check_blank:
+        press('START');wait_onboarding('destination',prefix+'-destination-required.png')
+    press('D_RIGHT');press('A');press('D_LEFT');press('A') # Ba, distinct from resident A
+    screenshot(prefix+'-destination-entered.png');press('START')
+    wait_onboarding('arrival',prefix+'-arrival.png');press('A')
+
+def accept_photo(prefix):
+    press('A');wait_onboarding('farewell',prefix+'-farewell.png');press('A')
+
 def finish_onboarding(prefix='new-villager',before=None):
-    """Complete an already selected empty slot via the actual four stages."""
+    """Complete an empty slot, naming the town only on its first save."""
     before=before if before is not None else committed_card_sequence(root/'MemoryCardA.USA.raw',details=True)
     wait_onboarding('name',prefix+'-name.png');press('A');press('START')
-    wait_onboarding('look',prefix+'-look.png');press('A')
+    if not before:enter_destination(prefix)
+    wait_onboarding('look',prefix+'-look.png');accept_photo(prefix)
     loading=wait_onboarding('home',prefix+'-home.png');press('A')
     wait_onboarding('review',prefix+'-review.png');press('A')
     after=wait_saved_after(before);wait_onboarding('world',prefix+'-game.png')
@@ -577,7 +601,7 @@ def daylight_location():
 
     wait_title();press('A');wait_profiles('daylight-picker.png');press('A')
     wait_onboarding('name');press('A');press('START')
-    wait_onboarding('look');press('A');wait_onboarding('home');press('A')
+    enter_destination('daylight');wait_onboarding('look');accept_photo('daylight');wait_onboarding('home');press('A')
     wait_onboarding('review','daylight-review-shortcut.png');original=card_digest()
     press('X');panel('daylight-classic.png',0);press('D_RIGHT')
     press('D_DOWN');press('D_DOWN');panel('daylight-first-town.png',2)
@@ -649,17 +673,28 @@ def onboarding():
     press('B');wait_onboarding('exit','onboarding-exit-default.png');press('A')
     wait_onboarding('name','onboarding-kept-editing.png');unchanged('Keep editing')
     press('A');screenshot('onboarding-name-entered.png');press('START')
+    if not before:enter_destination('onboarding',check_blank=True)
     wait_onboarding('look','onboarding-look-fox.png')
-    press('B');wait_onboarding('name','onboarding-back-to-name.png');press('START')
+    if 'ANIMALTOWN KOBAN DETAIL 128' not in runtime_log_text():raise AssertionError('The officer did not reach full texture detail')
+    press('B')
+    if not before:wait_onboarding('destination','onboarding-back-to-destination.png');press('B')
+    wait_onboarding('name','onboarding-back-to-name.png');press('START')
+    if not before:
+        wait_onboarding('destination');press('START');wait_onboarding('arrival');press('A')
     wait_onboarding('look');press('D_RIGHT');screenshot('onboarding-look-bunny.png');press('A')
+    wait_onboarding('farewell','onboarding-farewell.png');press('B');wait_onboarding('look')
+    accept_photo('onboarding-edited')
     loading=wait_onboarding('home','onboarding-home-first.png');unchanged('Home preview')
     # Discard after the real town renderer was constructed, exercising its
     # cleanup path as well as cancellation of the initial 2D identity screens.
     press('B');wait_onboarding('look','onboarding-back-to-look.png');press('B')
+    if not before:wait_onboarding('destination');press('B')
     wait_onboarding('name','onboarding-returned-name.png');press('B');wait_onboarding('exit')
     press('D_RIGHT');screenshot('onboarding-exit-discard.png');press('A')
     wait_title();screenshot('onboarding-discarded-to-title.png');unchanged('Discard after home preview')
-    choose();press('A');press('START');wait_onboarding('look');press('D_RIGHT');press('A')
+    choose();press('A');press('START')
+    if not before:enter_destination('onboarding-final')
+    wait_onboarding('look');press('D_RIGHT');accept_photo('onboarding-final')
     loading=wait_onboarding('home','onboarding-home.png') or loading;press('A')
     wait_onboarding('review','onboarding-review.png');unchanged('Review')
     press('B');wait_onboarding('home','onboarding-review-back-home.png');press('A')
@@ -667,6 +702,8 @@ def onboarding():
     press('A');after=wait_saved_after(before);wait_onboarding('world','onboarding-gameplay.png')
     if after['active']!=slot or not after['profiles'][slot]['created'] or not after['plots'][slot]['placed']:
         raise AssertionError('Save & begin did not activate the completed resident and home')
+    if after['town_name']!=(before['town_name'] if before else 'Ba'):
+        raise AssertionError('Saved destination differs from the original town or interview')
     if after['profiles'][slot]['name']!='A' or after['profiles'][slot]['species']!=1:
         raise AssertionError('Name/look choices were not retained through back navigation and save')
     if before:
@@ -679,7 +716,9 @@ def onboarding():
     # Reaching world also passes TownGame's hard cleanup invariant: no live
     # onboarding views, draft, picker portraits, or wordmark source bytes.
     report={'slot':slot,'before':before,'after':after,'default_keep_editing':True,'discard_to_title':True,
-            'blank_name_rejected':True,'back_navigation':['look-name','home-look','review-home'],'review_did_not_save':True,
+            'blank_name_rejected':True,'blank_destination_rejected':True if not before else None,
+            'back_navigation':(['look-name'] if before else ['look-destination','destination-name'])+
+                              ['farewell-look','home-look','review-home'],'review_did_not_save':True,
             'explicit_save_committed':True,'other_profiles_preserved':True,'loading_background_seen':loading,
             'gameplay_cleanup_invariant_passed':True,'gameplay_did_not_autosave':True}
     (root/'onboarding.json').write_text(json.dumps(report,indent=2))
@@ -1418,7 +1457,8 @@ def title_menu():
     press('A');wait_profiles('title-villager-picker.png')
     if creating:
         press('A');wait_onboarding('name','title-onboarding-name.png');press('A');press('START')
-        wait_onboarding('look','title-onboarding-look.png')
+        enter_destination('title-onboarding');wait_onboarding('look','title-onboarding-look.png')
+        press('A');wait_onboarding('farewell','title-onboarding-farewell.png')
     # Capture during loading, not after a multi-second press/release helper.
     os.write(controller,b'PRESS A\n');time.sleep(.2)
     os.write(controller,b'RELEASE A\n')
@@ -1800,7 +1840,7 @@ def memory_cards():
             'remembered_choice':chosen,'discovery_read_only':True,'passed':False}
     if mode in ('slot-b','without-saving'):
         press('A');wait_onboarding('name','memory-card-name.png');press('A');press('START')
-        wait_onboarding('look','memory-card-look.png')
+        enter_destination('memory-card');wait_onboarding('look','memory-card-look.png')
         # Exercise the approved second page and both wrap directions through
         # the real creation UI before saving/starting a new playable species.
         for index,name in enumerate(('tiger','chihuahua','wolf','horse')):
@@ -1809,7 +1849,7 @@ def memory_cards():
         select_onboarding_species(0,tap);screenshot('memory-card-look-wrapped-original.png')
         select_onboarding_species(9,tap);screenshot('memory-card-look-wrapped-horse.png')
         selected_species=6 if mode=='slot-b' else 7
-        select_onboarding_species(selected_species,tap);tap('A')
+        select_onboarding_species(selected_species,tap);accept_photo('memory-card')
         wait_onboarding('home','memory-card-home.png');press('A')
         wait_onboarding('review','memory-card-review.png');press('A')
         if mode=='slot-b':
@@ -2159,7 +2199,7 @@ def committed_card_sequence(path, expected_day=None, details=False):
     import zlib
     if not path.exists():return 0
     card=path.read_bytes();sector=8192
-    town_versions=(4,6,7,8,9,10,11)
+    town_versions=(4,6,7,8,9,10,11,12,13)
     job_extension_bytes=4*(40+1) # TownJobState words plus the encoded word count.
     if len(card)%sector:raise AssertionError('Truncated emulator memory card')
     def be16(at):return struct.unpack_from('>H',card,at)[0]
@@ -2167,10 +2207,16 @@ def committed_card_sequence(path, expected_day=None, details=False):
         if len(payload)<32:raise ValueError('Short save record')
         magic,version,catalog,actual,sequence,seed,length=struct.unpack_from('<7I',payload)
         crc=struct.unpack_from('<I',payload,len(payload)-4)[0]
-        if magic!=0x50535441 or version<1 or version>11 or (version>=6 and kind!=0 and (version,kind)!=(6,4)) or actual!=kind or length!=len(payload) or zlib.crc32(payload[:-4])!=crc:
+        if magic!=0x50535441 or version<1 or version>13 or (version>=6 and kind!=0 and (version,kind)!=(6,4)) or actual!=kind or length!=len(payload) or zlib.crc32(payload[:-4])!=crc:
             raise ValueError('Invalid save record')
         return version,catalog,sequence,seed,crc
-    def v11_daylight(town,at,ground_at,ground_count,placed_count,runtime):
+    def part_versions(index,legacy):
+        if index==0:return town_versions
+        # The current house record contains only NPC homes. Each player's
+        # home is in their profile and empty slots are four-byte vacancies.
+        if index==1 or 3<=index<=6:return (4,5)
+        return (legacy,)
+    def town_settings(town,at,ground_at,ground_count,placed_count,runtime):
         # Split v11 has thirteen building types and appends police custody
         # after the job state. Locate daylight from the bounded wire layout,
         # never by subtracting a fixed suffix from the end of the record.
@@ -2235,8 +2281,24 @@ def committed_card_sequence(path, expected_day=None, details=False):
             ground=struct.unpack_from('<6i',town,ground_at+index*24)
             if ground!=(item,x,z,custody_owner,day,4+8*wrapped):raise ValueError('Changed v11 custody item')
             indexes.add(index);ids.add(recovery_id)
-        if at!=end:raise ValueError('Trailing v11 town data')
-        return daylight
+        schema=struct.unpack_from('<I',town,4)[0]
+        town_name=None
+        bound=schema==12
+        if schema==13:
+            length=words(1)[0]
+            if not 1<=length<=16:raise ValueError('Invalid destination length')
+            town_name=''.join(map(chr,words(length)))
+            if not town_name.strip() or town_name!=town_name.strip() or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .!?' for c in town_name):raise ValueError('Invalid destination')
+            bound=words(1)[0]
+            if bound not in (0,1):raise ValueError('Invalid town binding flag')
+        if bound:
+            words(2)
+            if words(1)[0]!=32 or any(c not in b'0123456789ABCDEF' for c in words(32)):raise ValueError('Invalid town binding')
+            offline=words(1)[0]
+            if offline not in (0,1):raise ValueError('Invalid offline binding')
+            if offline:words(2)
+        if at!=end:raise ValueError('Trailing town data')
+        return daylight,town_name
     best=0;best_day=None;best_details=None
     for directory in (1,2):
         for bat in (3,4):
@@ -2287,7 +2349,7 @@ def committed_card_sequence(path, expected_day=None, details=False):
                                     name=base+str(candidate)
                                     try:
                                         part=files[name];pi=record(part,kind)
-                                        if pi[0] not in (town_versions if i==0 else (4,)) or pi[1:4]!=(identity[1],sequence,identity[3]) or len(part)!=length or pi[4]!=crc:continue
+                                        if pi[0] not in part_versions(i,4) or pi[1:4]!=(identity[1],sequence,identity[3]) or len(part)!=length or pi[4]!=crc:continue
                                         selected=name;break
                                     except (KeyError,ValueError,struct.error):continue
                                 if selected is None:raise ValueError('Missing exact referenced revision')
@@ -2307,7 +2369,7 @@ def committed_card_sequence(path, expected_day=None, details=False):
                             for kind,name in enumerate(names):
                                 part=files[name];part_identity=record(part,kind if kind<4 else kind+1)
                                 expected_length,expected_crc=struct.unpack_from('<II',commit,28+kind*8)
-                                if part_identity[0] not in (town_versions if kind==0 else (identity[0],)) or part_identity[1:4]!=identity[1:4] or len(part)!=expected_length or part_identity[4]!=expected_crc:
+                                if part_identity[0] not in part_versions(kind,identity[0]) or part_identity[1:4]!=identity[1:4] or len(part)!=expected_length or part_identity[4]!=expected_crc:
                                     raise ValueError('Mixed save generation')
                         if identity[2]>best:
                             town=files[names[0]];town_day=struct.unpack_from('<i',town,40)[0];candidate_details=None
@@ -2322,20 +2384,34 @@ def committed_card_sequence(path, expected_day=None, details=False):
                                 town_version=struct.unpack_from('<I',town,4)[0]
                                 if town_version>=11:
                                     if active>3:raise ValueError('Invalid v11 active resident')
-                                    daylight=v11_daylight(town,at,ground_at,ground_count,placed_count,runtime)
+                                    daylight,town_name=town_settings(town,at,ground_at,ground_count,placed_count,runtime)
                                 else:
+                                    town_name=None
                                     daylight_offset=len(town)-8-(job_extension_bytes if town_version>=9 else 0)
                                     daylight=struct.unpack_from('<I',town,daylight_offset)[0] if town_version>=8 else 0
+                                plots=[]
                                 for name in names[3:]:
-                                    part=files[name];length=struct.unpack_from('<I',part,160)[0]
+                                    part=files[name]
+                                    if struct.unpack_from('<I',part,4)[0]==5:
+                                        if len(part)!=36 or struct.unpack_from('<I',part,28)[0]:raise ValueError('Invalid vacant slot')
+                                        profiles.append({'created':0})
+                                        plots.append({'placed':0,'x':12,'z':22})
+                                        continue
+                                    x,z=struct.unpack_from('<2i',part,124)
+                                    plots.append({'placed':struct.unpack_from('<I',part,32)[0],'x':x,'z':z})
+                                    length=struct.unpack_from('<I',part,160)[0]
                                     label=''.join(chr(struct.unpack_from('<I',part,164+i*4)[0]) for i in range(length))
                                     pocket_at=164+length*4
                                     pocket_at+=4+struct.unpack_from('<I',part,pocket_at)[0]*4
                                     profiles.append({'name':label,'created':struct.unpack_from('<I',part,28)[0],'wallet':struct.unpack_from('<I',part,40)[0],'species':struct.unpack_from('<I',part,44)[0],
                                                      'savings':struct.unpack_from('<q',part,132)[0],'pockets':list(struct.unpack_from('<30i',part,pocket_at))})
-                                plots=[dict(zip(('placed','x','z'),struct.unpack_from('<3i',files[names[1]],28+i*12))) for i in range(4)]
+                                houses=files[names[1]]
+                                if struct.unpack_from('<I',houses,4)[0]==5:
+                                    if len(houses)!=80:raise ValueError('Invalid NPC home record')
+                                elif plots!=[dict(zip(('placed','x','z'),struct.unpack_from('<3i',houses,28+i*12))) for i in range(4)]:
+                                    raise ValueError('Inconsistent player home records')
                                 profile_hashes=[__import__('hashlib').sha256(files[name][28:-4]).hexdigest() for name in names[3:]]
-                                candidate_details={'sequence':identity[2],'dimensions':list(struct.unpack_from('<2I',town,28)),'active':active,'profiles':profiles,'profile_payload_sha256':profile_hashes,'plots':plots,'terrain_sha256':terrain_hash,'houses_sha256':__import__('hashlib').sha256(files[names[1]][28:-4]).hexdigest(),'daylight_location':daylight}
+                                candidate_details={'sequence':identity[2],'dimensions':list(struct.unpack_from('<2I',town,28)),'active':active,'profiles':profiles,'profile_payload_sha256':profile_hashes,'plots':plots,'terrain_sha256':terrain_hash,'houses_sha256':__import__('hashlib').sha256(files[names[1]][28:-4]).hexdigest(),'daylight_location':daylight,'town_name':town_name}
                                 if runtime is not None:candidate_details['npc_spaces']=[struct.unpack_from('<i',runtime,128+i*28)[0] for i in range(6)]
                                 shop=files[names[2]]
                                 if len(shop)==708 and struct.unpack_from('<I',shop,84)[0]==154:

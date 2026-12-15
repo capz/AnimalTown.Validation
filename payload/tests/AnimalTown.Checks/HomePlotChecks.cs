@@ -141,7 +141,7 @@ internal static class HomePlotChecks
         }
         var repo=new SaveRepository(new Storage());
         using(var draft=new OnboardingDraft(source,0,false)){
-            check(draft.PlaceHome(X,Z),"tree-clearing save fixture chooses a home");draft.Commit(repo,false,Array.Empty<string>());
+            check(draft.SetDestination("Bay")&&draft.PlaceHome(X,Z),"tree-clearing save fixture chooses a home");draft.Commit(repo,false,Array.Empty<string>());
             var saved=repo.Load()!;int recovered=saved.Town.LostAndFound.FindRecovery(recovery);
             check(saved.HousePlaced&&!At(saved,X+2,Z+1,3)&&At(saved,92,81,3)&&recovered>=0&&saved.Town.Ground[recovered].Item==10,"final onboarding commit persists only the confirmed tree clearing and retains shifted custody receipts");
             check(before.SequenceEqual(SaveCodec.Encode(source)),"saving confirmed tree clearing leaves the original source graph untouched");
