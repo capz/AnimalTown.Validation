@@ -16,7 +16,7 @@ Check(CardSaveError.Describe("save set",2028,-3,0,"write failed")=="Save failed 
 OnboardingDraft NewVillager()
 {
     var source=new GameState(7319);source.Profiles[0].Created=false;
-    var draft=new OnboardingDraft(source,0,false);draft.SetName("Emi");draft.SetSpecies(0);
+    var draft=new OnboardingDraft(source,0,false);draft.SetName("Emi");draft.SetDestination("Fern Glen");draft.SetSpecies(0);
     bool placed=false;
     for(int z=1;z<Town.Height-13&&!placed;z++)for(int x=1;x<Town.Width-15&&!placed;x++)placed=draft.PlaceHome(x,z);
     if(!placed)throw new Exception("Generated town needs a home");return draft;
@@ -26,7 +26,7 @@ var card=new MemoryCard();var adapter=new CardSaveStorage(card,banner,icon,4);va
 using(var draft=NewVillager()){
     draft.Commit(repository,false,new string[0]);
     var loaded=repository.Load()!;
-    Check(loaded.Name=="Emi"&&loaded.Species==0&&loaded.HousePlaced&&loaded.Profiles[0].Created,"a generated first villager saves and reloads with 40 free blocks");
+    Check(loaded.Town.Name=="Fern Glen"&&loaded.Name=="Emi"&&loaded.Species==0&&loaded.HousePlaced&&loaded.Profiles[0].Created,"a generated first villager saves and reloads with 40 free blocks");
     Check(card.Files.Count==2&&card.Files.ContainsKey("AnimalTown")&&card.Files.ContainsKey("AnimalTown-Villager1")&&card.Used==36&&card.Peak==39,"the town and first villager occupy separate browser entries and blocks");
     var archive=new TownCardRecords(new NativeCardBlocks(4,false,banner,icon),false);
     for(int bank=0;bank<2;bank++){

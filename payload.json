@@ -33,7 +33,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/CardSelectionChecks.cs",
-      "sha256": "2307be0389664a7b00045935b50a92ee8664feb65981431144377de5a734b706"
+      "sha256": "e41fd0f6072f66e5d2ee1b08f6da1fc0cace95d353305f31bb60e4aac7f6c9b3"
     },
     {
       "path": "tests/AnimalTown.CardChecks/EdgeSmoothingStorageChecks.cs",
@@ -61,7 +61,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/Program.cs",
-      "sha256": "0fefe2a04efa340f1c1b850dd05b2aa11f5f2913cd7170f6c7e31fcf31e82052"
+      "sha256": "bd1405ec2bbca831199acf6fc008330bc7471ad89a741f2346cd8e9b5c06e84c"
     },
     {
       "path": "tests/AnimalTown.CardChecks/VideoOptionsChecks.cs",
@@ -173,7 +173,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/HomePlotChecks.cs",
-      "sha256": "9bef6e78d0bebaa65b4297aa06c9fb501f7c7bc91ff1a38cba1b756474088133"
+      "sha256": "9afe10e17e076ee7fef442bbf27b2b05848fbe6a2d1c02429ae650e80920f895"
     },
     {
       "path": "tests/AnimalTown.Checks/ImminentInstancePreparationChecks.cs",
@@ -249,7 +249,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/OnboardingChecks.cs",
-      "sha256": "d6f18c72d39fc976e9bb9cdf606cf844f7bf11e8bdfca0fa32cdd4792d32fffc"
+      "sha256": "014d8cda3d6d264459c28acb80bfdcf4fcbbb2b16b52213cfd6a0388f06fe415"
     },
     {
       "path": "tests/AnimalTown.Checks/OnlineCredentialChecks.cs",
@@ -1253,7 +1253,7 @@
     },
     {
       "path": "tools/iso-smoke.py",
-      "sha256": "c422fe3feff7a797a65b0cb8c9cd783c4a102be85568688e2d4ddacc4236f526"
+      "sha256": "55a5572ccdb41a42b4dbf0aec91784dac313cabb4a24e459dc1c945a0bc4ad33"
     },
     {
       "path": "tools/jobs_smoke.py",
