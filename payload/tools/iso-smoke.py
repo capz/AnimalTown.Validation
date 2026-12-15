@@ -220,6 +220,12 @@ def wait_onboarding(stage,name=None):
         if p.poll() is not None:raise AssertionError('Emulator stopped before onboarding '+stage)
         screenshot(name);pixels=rgb(name)
         if color_count(pixels,(149,198,186))>150000 and color_count(pixels,(255,245,221))<100:loading=True
+        # A new build can open its release note before the first gameplay
+        # input. Only dismiss the wooden Notice board over its paper panel.
+        if (stage=='world' and region_color_count(pixels,(128,85,58),130,30,510,88)>14000
+                and region_color_count(pixels,(255,245,221),100,190,540,385)>68000):
+            press('B')
+            continue
         if onboarding_signature(pixels,stage):return loading
         time.sleep(1)
     context=[line for line in runtime_log_text().splitlines() if 'ANIMALTOWN' in line or 'TOWN LOAD ERROR' in line][-30:]
@@ -710,7 +716,9 @@ def onboarding():
     # Reaching world also passes TownGame's hard cleanup invariant: no live
     # onboarding views, draft, picker portraits, or wordmark source bytes.
     report={'slot':slot,'before':before,'after':after,'default_keep_editing':True,'discard_to_title':True,
-            'blank_name_rejected':True,'back_navigation':['look-name','home-look','review-home'],'review_did_not_save':True,
+            'blank_name_rejected':True,'blank_destination_rejected':True if not before else None,
+            'back_navigation':(['look-name'] if before else ['look-destination','destination-name'])+
+                              ['farewell-look','home-look','review-home'],'review_did_not_save':True,
             'explicit_save_committed':True,'other_profiles_preserved':True,'loading_background_seen':loading,
             'gameplay_cleanup_invariant_passed':True,'gameplay_did_not_autosave':True}
     (root/'onboarding.json').write_text(json.dumps(report,indent=2))
