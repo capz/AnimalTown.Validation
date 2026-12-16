@@ -4,10 +4,10 @@ internal static class UserOptionsChecks
 {
     internal static void Run(Action<bool,string> check)
     {
-        var defaults=new UserOptions();check(defaults.Resolution==0&&!defaults.Widescreen&&!defaults.ShowDebugMenus&&defaults.EdgeSmoothing,"new options default to smooth edges, 4:3 and hidden debug menus");
-        for(int resolution=0;resolution<=2;resolution++)foreach(bool wide in new[]{false,true})foreach(bool debug in new[]{false,true})foreach(bool smoothing in new[]{false,true}){
-            var expected=new UserOptions{Resolution=resolution,Widescreen=wide,ShowDebugMenus=debug,EdgeSmoothing=smoothing};byte[] bytes=expected.Encode();
-            var actual=UserOptions.Decode(bytes);check(actual.Resolution==resolution&&actual.Widescreen==wide&&actual.ShowDebugMenus==debug&&actual.EdgeSmoothing==smoothing&&actual.HasStoredEdgeSmoothing,"video, edge smoothing and debug visibility preferences round trip independently");
+        var defaults=new UserOptions();check(defaults.Resolution==0&&!defaults.Widescreen&&!defaults.ShowDebugMenus&&defaults.EdgeSmoothing&&!defaults.GroundTexture64,"new options default to smooth edges, 4:3, hidden debug menus and 32px ground");
+        for(int resolution=0;resolution<=2;resolution++)foreach(bool wide in new[]{false,true})foreach(bool debug in new[]{false,true})foreach(bool smoothing in new[]{false,true})foreach(bool ground64 in new[]{false,true}){
+            var expected=new UserOptions{Resolution=resolution,Widescreen=wide,ShowDebugMenus=debug,EdgeSmoothing=smoothing,GroundTexture64=ground64};byte[] bytes=expected.Encode();
+            var actual=UserOptions.Decode(bytes);check(bytes[3]==(ground64?4:3)&&actual.Resolution==resolution&&actual.Widescreen==wide&&actual.ShowDebugMenus==debug&&actual.EdgeSmoothing==smoothing&&actual.HasStoredEdgeSmoothing&&actual.GroundTexture64==ground64,"video and ground settings round trip independently using the oldest valid format");
             for(int i=0;i<bytes.Length;i++){
                 var damaged=(byte[])bytes.Clone();damaged[i]^=1;bool rejected=false;
                 try{UserOptions.Decode(damaged);}catch(IOException){rejected=true;}
@@ -29,6 +29,7 @@ internal static class UserOptionsChecks
         v2[7]=1;Rehash(v2);check(Rejected(v2),"v2 padding cannot masquerade as the new edge-smoothing field");
         var badFlag=defaults.Encode();badFlag[7]=2;Rehash(badFlag);check(Rejected(badFlag),"unknown edge-smoothing values are rejected even with a valid checksum");
         var badPadding=defaults.Encode();badPadding[8]=1;Rehash(badPadding);check(Rejected(badPadding),"new options preserve strict reserved-byte validation");
+        var badGround=new UserOptions{GroundTexture64=true}.Encode();badGround[8]=2;Rehash(badGround);check(Rejected(badGround),"unknown ground options are rejected even with a valid checksum");
         EraseChecks(check);
     }
     private static bool Rejected(byte[] bytes)
