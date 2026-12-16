@@ -43,17 +43,17 @@ Check(Dolphin.Diagnostics.DebugOverlay.Messages.Last().Contains("owned bytes 614
     "restoration reports the exact reloaded owner and source bytes");
 floor.Memory.Observe(8*1024*1024,0,0,0);
 Check(floor.Memory.ReservedBytes==0,"completed floor reservations retire on the next physical observation");
-Check(floor.NeutralPreview&&floor.Source(0)!.Pages[0].Wrap==TextureWrapMode.Repeat&&floor.Source(1)!.Pages[0].Wrap==TextureWrapMode.Mirror,
-    "restore uses the small neutral preview and preserves per-source addressing");
+Check(floor.SmallGround&&floor.Source(0)!.Pages[0].Wrap==TextureWrapMode.Repeat&&floor.Source(1)!.Pages[0].Wrap==TextureWrapMode.Mirror,
+    "restore uses the 32px neutral ground and preserves per-source addressing");
 
-floor=Fixture();floor.MarkPreviewVisible();
-Check(!floor.Upgrade()&&Dolphin.IO.File.Reads==1,"full ground detail begins as a byte-only optional read");
+floor=Fixture();floor.GroundTexture64=true;
+Check(!floor.Upgrade()&&Dolphin.IO.File.Reads==1,"selecting 64px ground begins as a byte-only optional read");
 floor.Suspend();
 Check(floor.Suspended&&TextureCache.Loads==0&&!Dolphin.IO.File.Requests[0].Task.IsCompleted,"suspending during a read does not wait for I/O");
-Dolphin.IO.File.CompleteNext();floor.Suspend();
-Check(TextureCache.Loads==0&&floor.PendingGround==false,"completed stale full-ground bytes are discarded without recreating indoor resources");
+floor.GroundTexture64=false;Dolphin.IO.File.CompleteNext();floor.Suspend();
+Check(TextureCache.Loads==0&&floor.PendingGround==false,"completed stale 64px ground bytes are discarded without recreating indoor resources");
 Restore(floor);
-Check(floor.NeutralPreview&&floor.AllBound,"a rapid exit restores the preview rather than adopting a stale upgrade");
+Check(floor.SmallGround&&floor.AllBound,"a rapid exit loads the newly selected 32px texture rather than adopting a stale 64px upgrade");
 
 floor=Fixture();floor.Suspend();floor.Resume(1000);
 Check(Dolphin.IO.File.Reads==1,"restoration owns one outstanding source read");
@@ -69,10 +69,10 @@ Check(floor.Suspended&&GraphicsDevice.Default.NativeBytes==0&&floor.NoBorrowers,
     "reversing after one source upload reclaims partial restoration instead of retaining it indoors");
 Restore(floor);Check(floor.AllBound,"a canceled partial restore remains retryable");
 
-floor=Fixture();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(8*1024*1024,0,0,0);floor.MarkPreviewVisible();
+floor=Fixture();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(8*1024*1024,0,0,0);floor.GroundTexture64=true;
 floor.Upgrade();Check(floor.Memory.ReservedBytes>0,"optional detail reserves its native peak before the read starts");
-floor.Memory.Observe(512*1024,0,0,1);floor.Upgrade();
-Check(floor.Memory.ReservedBytes==0&&floor.NeutralPreview,"pressure cancels an unadopted optional upgrade while retaining the drawable preview");
+floor.Memory.Observe(128*1024,0,0,1);floor.Upgrade();
+Check(floor.Memory.ReservedBytes==0&&floor.SmallGround,"low headroom cancels an unadopted 64px change while retaining the drawable 32px ground");
 Dolphin.IO.File.CompleteNext();floor.Upgrade();
 int reads=Dolphin.IO.File.Reads;
 for(int repeat=0;repeat<5;repeat++)floor.Upgrade();
@@ -89,10 +89,18 @@ floor.Memory.Observe(8*1024*1024,0,0,Clock.Timestamp);
 Restore(floor);
 Check(floor.AllBound&&!floor.Suspended,"floor allocation failure is recoverable after headroom and retry delay recover");
 
-floor=Fixture();floor.MarkPreviewVisible();var old=floor.Source(0)!;
+floor=Fixture();floor.GroundTexture64=true;var old=floor.Source(0)!;
 floor.Upgrade();Dolphin.IO.File.CompleteNext();
-Check(floor.Upgrade()&&floor.Source(0)!=old&&old.Pages[0].Disposed&&floor.AllBound,"successful upgrade atomically rebinds materials before disposing the preview");
+Check(floor.Upgrade()&&floor.Source(0)!=old&&old.Pages[0].Disposed&&floor.AllBound,"successful upgrade atomically rebinds materials before disposing the previous texture");
 Check(!floor.Mips.Contains(old.Pages[0]),"upgrading explicitly drops debug mip pages borrowing the previous source");
+Check(floor.Source(0)!.SourceWidth==64,"adoption binds the requested 64px package");
+floor.GroundTexture64=false;floor.Upgrade();
+floor.GroundTexture64=true;Dolphin.IO.File.CompleteNext();
+Check(!floor.Upgrade()&&floor.Source(0)!.SourceWidth==64,"reversing a pending change never adopts stale 32px data");
+floor.Suspend();Restore(floor);
+Check(floor.Source(0)!.SourceWidth==64,"restoring an outdoor scene immediately uses the selected 64px ground");
+floor.GroundTexture64=false;floor.Upgrade();Dolphin.IO.File.CompleteNext();
+Check(floor.Upgrade()&&floor.SmallGround,"switching back restores the original 32px package");
 GraphicsDevice.Default.IsFrameActive=true;bool rejected=false;
 try{floor.Suspend();}catch(InvalidOperationException){rejected=true;}
 Check(rejected,"floor retirement refuses to mutate native resources during a frame");
@@ -119,12 +127,12 @@ Dolphin.IO.File.CompleteNext();Restore(floor);
 Check(floor.Season==3&&floor.AllBound&&TextureCache.LoadedPaths.Last()=="floor-winter-1.dndtex"&&Dolphin.IO.File.MismatchedAdoptions==0,
     "bytes read for the old season cannot be adopted under the new season's source identity");
 
-floor=Fixture();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(8*1024*1024,0,0,0);floor.MarkPreviewVisible();floor.Upgrade();
-floor.ChangeSeason(3);
+floor=Fixture();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(8*1024*1024,0,0,0);floor.GroundTexture64=true;floor.Upgrade();
+floor.ChangeSeason(3);floor.GroundTexture64=false;
 Check(floor.Memory.ReservedBytes==0,"season changes cancel reservations for stale optional full-ground detail");
 Restore(floor);
-Check(floor.NeutralPreview&&!TextureCache.LoadedPaths.Contains("floor-outdoor-neutral.dndtex"),
-    "a completed stale full-ground task cannot upgrade the new season before it has presented its preview");
+Check(floor.SmallGround&&!TextureCache.LoadedPaths.Contains(FloorTexture.Outdoor64File),
+    "a completed stale ground task cannot replace the texture chosen for the new season");
 Console.WriteLine(checks+" floor residency checks passed using production texture lifecycle code");
 
 namespace Dolphin.Timing {internal static class Clock {internal static long Timestamp;}}
@@ -175,7 +183,7 @@ namespace Dolphin.IO
         internal static int Reads=>Requests.Count;
         internal static void Reset(){Requests.Clear();Paths.Clear();sources.Clear();MismatchedAdoptions=0;}
         internal static Task<byte[]> ReadAllBytesAsync(string path){var request=new TaskCompletionSource<byte[]>();Requests.Add(request);Paths.Add(path);return request.Task;}
-        internal static void CompleteNext(){for(int i=0;i<Requests.Count;i++)if(!Requests[i].Task.IsCompleted){var source=BitConverter.GetBytes(Paths[i].Contains("-64")?64:256);sources.Add(source,Paths[i]);Requests[i].SetResult(source);return;}}
+        internal static void CompleteNext(){for(int i=0;i<Requests.Count;i++)if(!Requests[i].Task.IsCompleted){var source=BitConverter.GetBytes(Paths[i]==FloorTexture.Outdoor64File?64:Paths[i]==FloorTexture.Outdoor32File?32:4);sources.Add(source,Paths[i]);Requests[i].SetResult(source);return;}}
         internal static void ValidateIdentity(string path,byte[] source){if(sources[source]!=path){MismatchedAdoptions++;throw new InvalidDataException("A stale read was adopted under a different source");}}
     }
 }
@@ -190,7 +198,11 @@ namespace AnimalTown
     }
     internal static class TerrainTiles {internal static string SeasonName(int season)=>season==0?"spring":"winter";}
     internal static class ContentPaths {internal static string Asset(string value)=>value;}
-    internal static class FloorTexture {internal const int Maximum=256;}
+    internal static class FloorTexture
+    {
+        internal const string Outdoor32File="floor-outdoor-neutral-32.dndtex",Outdoor64File="floor-outdoor-neutral-64.dndtex";
+        internal static int OutdoorEdge(bool sixtyFour)=>sixtyFour?64:32;
+    }
     internal static class TownPaths {internal const int Material=7;}
     internal static class TexturePixels
     {
@@ -203,7 +215,8 @@ internal sealed class CachedTexture
 {
     internal readonly Texture2D[] Pages;
     internal readonly string Source;
-    internal CachedTexture(int bytes){Pages=new[]{new Texture2D{Bytes=bytes}};GraphicsDevice.Default.NativeBytes+=bytes;Source=TextureCache.Track(this);}
+    internal readonly int SourceWidth;
+    internal CachedTexture(int bytes,int width){SourceWidth=width;Pages=new[]{new Texture2D{Bytes=bytes}};GraphicsDevice.Default.NativeBytes+=bytes;Source=TextureCache.Track(this);}
     internal int Bytes=>Pages[0].Bytes;
 }
 internal static class TextureCache
@@ -219,7 +232,8 @@ internal static class TextureCache
     {
         if(FailNext){FailNext=false;throw new OutOfMemoryException("Injected native texture rejection");}
         if(source!=null)Dolphin.IO.File.ValidateIdentity(path,source);
-        Loads++;LoadedPaths.Add(path);return new CachedTexture(path.Contains("-64")?2048:4096);
+        int width=TexturePixels.Width(source!);
+        Loads++;LoadedPaths.Add(path);return new CachedTexture(width==32?2048:4096,width);
     }
     internal static void Release(CachedTexture texture,bool evict=false)
     {
@@ -243,8 +257,6 @@ internal sealed partial class TerrainRenderer
     private readonly CachedTexture?[] textures=new CachedTexture?[4];
     private readonly GroundMipMaterials mipBands=new GroundMipMaterials();
     private readonly PathTextureResidency paths=new PathTextureResidency();
-    private enum GroundLoad {Unloaded,Preview,Visible,Reading,Complete,Failed}
-    private GroundLoad groundLoad=GroundLoad.Preview;
     private Task<byte[]>? pendingGround;
     private byte[] data=new byte[32];
     private int season=0,slots=3;
@@ -252,7 +264,7 @@ internal sealed partial class TerrainRenderer
     internal TerrainRenderer()
     {
         BitConverter.GetBytes(2).CopyTo(data,4);BitConverter.GetBytes(3).CopyTo(data,12);data[16]=data[17]=0;data[18]=1;floorGeometrySeason=season;
-        textures[0]=new CachedTexture(2048);textures[1]=new CachedTexture(1024);BindFloorSources();
+        textures[0]=new CachedTexture(2048,32);textures[1]=new CachedTexture(1024,4);BindFloorSources();
         materials[TownPaths.Material].Texture=textures[0]!.Pages[0];
         foreach(var texture in textures)if(texture!=null)mipBands.Add(texture.Pages[0]);
         foreach(var material in materials)material.SecondaryTexture=textures[0]!.Pages[0];
@@ -266,9 +278,8 @@ internal sealed partial class TerrainRenderer
     internal void Suspend()=>SuspendFloorTextures();
     internal bool Resume(long deadline)=>RestoreFloorTextures(deadline);
     internal bool Upgrade()=>AdvanceGroundTexture();
-    internal void MarkPreviewVisible()=>groundLoad=GroundLoad.Visible;
     internal bool Suspended=>floorTexturesSuspended;
-    internal bool NeutralPreview=>textures[0]?.Bytes==2048;
+    internal bool SmallGround=>textures[0]?.SourceWidth==32;
     internal bool PendingGround=>pendingGround!=null;
     internal bool AllBound=>Enumerable.Range(0,slots).All(slot=>materials[slot].Texture==textures[FloorStrips.TextureSlot(data,slot)]?.Pages[0]&&materials[slot].Texture!=null);
     internal bool NoBorrowers=>materials.All(material=>material.Texture==null&&material.SecondaryTexture==null);

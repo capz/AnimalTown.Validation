@@ -409,7 +409,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/UserOptionsChecks.cs",
-      "sha256": "4e6f56bff4dccb497b1d7c0cf2591fe6fd4a8c8e349d3bb88fd145b526b7033a"
+      "sha256": "0fcefb5258095f7dc42e867caea35e2379428d7730d2b346f0e933b740e9c9a1"
     },
     {
       "path": "tests/AnimalTown.Checks/VillagerCollisionChecks.cs",
@@ -489,7 +489,7 @@
     },
     {
       "path": "tests/AnimalTown.FloorResidencyChecks/Program.cs",
-      "sha256": "4b34b4cdaac05b6e65dfd70e25a466042426af3e9ef8914349097840c2521348"
+      "sha256": "aba0f7447f5ac2da0349a72d7e2016aeb1535a30ce7c7c91fc9b60e5a55f23a6"
     },
     {
       "path": "tests/AnimalTown.JobSmoke/AnimalTown.JobSmoke.csproj",
@@ -1253,7 +1253,7 @@
     },
     {
       "path": "tools/iso-smoke.py",
-      "sha256": "f682b24568971e1706f706a7d990394ba071177aeb56d36952500b81520446fb"
+      "sha256": "c6a9789012ecb0048921fbb3e5eec1427322fae7ef5a43136940b814367feda8"
     },
     {
       "path": "tools/jobs_smoke.py",

@@ -1601,9 +1601,9 @@ def wait_options_saved(resolution,wide,smoothing=None,after=None):
     while time.monotonic()<deadline:
         try:payload=options_card_files().get('options')
         except AssertionError:payload=None # First archive checkpoint may still be flushing.
-        if (payload and len(payload)==16 and payload[:3]==b'ATO' and payload[3] in (1,2,3)
+        if (payload and len(payload)==16 and payload[:3]==b'ATO' and payload[3] in (1,2,3,4)
                 and (resolution is None or payload[4]==resolution) and (wide is None or payload[5]==wide)
-                and (smoothing is None or payload[3]==3 and payload[7]==smoothing)):
+                and (smoothing is None or payload[3]>=3 and payload[7]==smoothing)):
             checksum=2166136261
             for value in payload[:12]:checksum=((checksum^value)*16777619)&0xffffffff
             completed=(after is None or
@@ -1629,7 +1629,7 @@ def debug_visibility(require_record=False):
     import struct
     try:payload=options_card_files().get('options')
     except AssertionError:return None if require_record else False
-    if not payload or len(payload)!=16 or payload[:3]!=b'ATO' or payload[3] not in (1,2,3):return None if require_record else False
+    if not payload or len(payload)!=16 or payload[:3]!=b'ATO' or payload[3] not in (1,2,3,4):return None if require_record else False
     checksum=2166136261
     for value in payload[:12]:checksum=((checksum^value)*16777619)&0xffffffff
     if checksum!=struct.unpack_from('<I',payload,12)[0]:return None if require_record else False
@@ -1658,7 +1658,7 @@ def set_debug_visibility(visible):
                          +('; archive checkpoint remained unverified' if pending else '')) from pending
 
 def menu_focus_rows(testing):
-    return range(131,131+9*24,24) if testing else range(188,188+4*30,30)
+    return range(131,131+9*24,24) if testing else range(188,188+5*30,30)
 
 def debug_visibility_scenario(reload=False):
     wait_title()
@@ -1687,7 +1687,7 @@ def debug_visibility_scenario(reload=False):
                     for y in range(top,top+20) for x in range(190,450,4)) for top in menu_focus_rows(name=='debug-enabled-game-menu')]
         if max(scores)<100 or scores.index(max(scores))!=expected:raise AssertionError(name+' selected a hidden or unexpected menu row')
     press('START')
-    for _ in range(3):press('D_DOWN')
+    for _ in range(4):press('D_DOWN')
     focus('debug-hidden-settings-wrap',0)
     press('R');screenshot('debug-hidden-tab-wrap-backpack.png');press('L');focus('debug-hidden-backpack-wrap-settings',0)
     set_debug_visibility(True);press('R');focus('debug-enabled-game-menu',0)
@@ -2452,8 +2452,8 @@ def testing_menu():
     if card_digest()!=before:raise AssertionError('Opening Settings wrote to the memory card')
     press('START');screenshot('testing-settings-no-save.png')
     # Enter through the visible Settings action, without a hidden shortcut.
-    for _ in range(3):press('D_DOWN')
-    label('testing-settings-debug-entry',3,testing=False);press('A')
+    for _ in range(4):press('D_DOWN')
+    label('testing-settings-debug-entry',4,testing=False);press('A')
     manual_only='--manual-save-only' in sys.argv
     previous=0
     # Include session weather, the staged previews, SDK overlay, and diagnostics.
@@ -3063,7 +3063,7 @@ def settings_navigation():
     press('D_UP');focus('settings-dpad-up',1)
     press('A');screenshot('settings-quit.png');press('A');focus('settings-keep-playing',1)
     press('A');press('B');focus('settings-quit-back',1)
-    press('D_UP');press('D_UP');focus('settings-wrap',3)
+    press('D_UP');press('D_UP');focus('settings-wrap',4)
     press('R');focus('testing-entry',0)
     press('A');focus('testing-performance-on',0)
     press('A');focus('testing-performance-off',0)
