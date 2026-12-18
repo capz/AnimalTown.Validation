@@ -269,7 +269,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/PathChecks.cs",
-      "sha256": "a0bcee70770667011e3571515b9f5f0c441b5202d2a5806868520558051430fb"
+      "sha256": "e2fb14c28fb538171c61fa867f555bda835dfe33826c2f9fb145a34dfd2a6c96"
     },
     {
       "path": "tests/AnimalTown.Checks/PathFixture.cs",
