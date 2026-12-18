@@ -217,42 +217,75 @@ internal static class PathChecks
     }
     private static void SnowCoverage(Action<bool,string> check)
     {
-        var town=Flat().Town;var pages=new SnowGroundVisibility();
+        var state=Flat();var town=state.Town;var pages=new SnowGroundVisibility();var edges=new SnowEdges();
+        var data=new byte[FloorStrips.Records];
+        static void Put(byte[] bytes,int at,int value){for(int i=0;i<4;i++)bytes[at+i]=(byte)((uint)value>>(i*8));}
+        for(int surface=0;surface<TerrainTiles.SurfaceCount;surface++){Put(data,20+surface*20,1);Put(data,24+surface*20,surface);}
+        const ulong snowMaterials=1UL<<TerrainTiles.Grass;
+        void Refresh(){if(town.Traffic.Winter){edges.Prepare(state,data,snowMaterials);pages.Prepare(town,edges);}else pages.Prepare(town);}
         int section=TerrainArchivePlan.Index(8,40);
         bool Buried()=>SnowVisibility.Buried(town,10.25f,42.25f,.5f,.5f,.05f);
-        pages.Prepare(town);
+        Refresh();
         check(!Buried()&&!pages.Covered(section),"summer keeps small objects and the base ground visible");
-        town.Traffic.SetWinter(true);var snow=town.Traffic.Snow!;pages.Prepare(town);
+        town.Traffic.SetWinter(true);var snow=town.Traffic.Snow!;
+        pages.Prepare(town);
+        check(Buried()&&!pages.Covered(section)&&!pages.CoveredStreamCell(8,40),"logical snow without published receiver coverage never hides base geometry");
+        Refresh();
         check(Buried()&&pages.Covered(section),"unbroken level snow hides buried seeds and the underlying ground page");
+        check(pages.CoveredStreamCell(8,40)&&pages.CoveredStreamCell(8,44)&&pages.CoveredStreamCell(15,47),
+            "both aligned stream halves share complete receiver proof with the archived page");
+        check(!pages.CoveredStreamCell(-1,40)&&!pages.CoveredStreamCell(0,40)&&!pages.CoveredStreamCell(Town.Width-1,40),
+            "outside and world-edge stream sections cannot prove opacity");
+        int proofRevision=pages.Revision;Refresh();
+        check(pages.Revision==proofRevision&&pages.Covered(section),"unchanged snow receiver and wear revisions reuse the positive cache");
+        var other=Flat();other.Town.Traffic.SetWinter(true);
+        pages.Prepare(other.Town,edges);
+        check(!pages.Covered(section)&&!pages.CoveredStreamCell(8,40),"a matching-looking coverage field from another town cannot authorize culling");
+        Refresh();
+        town.SetTerrain(10,52,Terrain.Camp);pages.Prepare(town,edges);
+        check(!pages.Covered(section)&&!pages.CoveredStreamCell(8,40),"a receiver field prepared before a terrain change fails open even outside the affected section");
+        Refresh();
+        check(!pages.Covered(section)&&pages.CoveredStreamCell(8,40)&&!pages.CoveredStreamCell(8,44),
+            "a cutout in the lower half's halo keeps its base and the archive page, but not the independently proven upper stream half");
+        town.SetTerrain(10,52,Terrain.Grass);Refresh();
+        check(pages.Covered(section)&&pages.CoveredStreamCell(8,44),"restoring a halo tile invalidates negative cached proofs");
+        var flatData=data;data=new byte[FloorStrips.Records+28];Array.Copy(flatData,data,flatData.Length);
+        Put(data,280,1);Put(data,284,TerrainTiles.Dirt);Put(data,288,TerrainTiles.Grass);
+        Put(data,292,16);Put(data,296,41);Put(data,300,3);Put(data,304,3);Put(data,308,1);
+        Refresh();
+        check(town.At(16,42)==(int)Terrain.Grass&&!edges.Covered(16,42)&&!pages.Covered(section)&&!pages.CoveredStreamCell(8,40),
+            "material-only grass override inside the extended halo keeps the underlying geometry");
+        data=flatData;Refresh();
+        check(pages.Covered(section)&&pages.CoveredStreamCell(8,40),"restoring the receiver material invalidates the excluded-geometry proof");
         check(!SnowVisibility.Buried(town,10.25f,42.25f,.5f,.5f,.27f)&&
             !SnowVisibility.Buried(town,10.25f,42.25f,.5f,.5f,DroppedItemPlan.Size),"flowers and dropped billboards protruding through snow stay visible");
         check(!SnowVisibility.Buried(town,float.NaN,42,.5f,.5f,.05f)&&
             !SnowVisibility.Buried(town,10,42,0,.5f,.05f),"invalid and empty footprints never disappear");
         check(!SnowVisibility.CoveredGround(town,0,40,8,8)&&
             !SnowVisibility.CoveredGround(town,120,40,8,8),"outer snow edges keep their base ground");
-        town.Paths.Set(9,42,1);pages.Prepare(town);
+        town.Paths.Set(9,42,1);Refresh();
         check(!Buried()&&!pages.Covered(section),"a path touching the footprint halo preserves objects and the ground beneath cutouts");
-        town.Paths.Clear();pages.Prepare(town);
+        town.Paths.Clear();Refresh();
         check(Buried()&&pages.Covered(section),"clearing the path restores complete snow coverage");
-        town.Traffic.Enter(town,9,42);pages.Prepare(town);
+        town.Traffic.Enter(town,9,42);Refresh();
         check(!Buried()&&!pages.Covered(section),"even a shallow adjacent dent preserves the base and potentially exposed objects");
         for(int i=0;i<SnowWear.RecoverySeconds*30;i++)snow.TickSnowfall(true);
-        pages.Prepare(town);
+        Refresh();
         check(!Buried()&&!pages.Covered(section)&&snow.VisitCount(9,42)==1,
             "settled shallow footprints conservatively preserve affected ground and object geometry");
-        snow.ResetForTownEntry();pages.Prepare(town);
+        snow.ResetForTownEntry();Refresh();
         check(Buried()&&pages.Covered(section),"town entry clears the footprint and restores full coverage without camera movement");
-        town.SetTerrain(7,42,Terrain.Camp);pages.Prepare(town);
+        town.SetTerrain(7,42,Terrain.Camp);Refresh();
         check(!pages.Covered(section)&&Buried(),"page-edge dirt preserves its base without invalidating distant buried objects");
-        town.SetTerrain(7,42,Terrain.Grass);pages.Prepare(town);
-        town.Elevation[42*Town.Width+10]=TerrainElevation.Block;town.NotifyTerrainChanged();pages.Prepare(town);
+        town.SetTerrain(7,42,Terrain.Grass);Refresh();
+        town.Elevation[42*Town.Width+10]=TerrainElevation.Block;town.NotifyTerrainChanged();Refresh();
         check(!Buried()&&!pages.Covered(section),"raised cells and exposed vertical silhouettes keep complete geometry");
-        town.Elevation[42*Town.Width+10]=TerrainElevation.RampNorth;town.NotifyTerrainChanged();pages.Prepare(town);
+        town.Elevation[42*Town.Width+10]=TerrainElevation.RampNorth;town.NotifyTerrainChanged();Refresh();
         check(!Buried()&&!pages.Covered(section),"sloped snow never culls ground or objects using a flat-height estimate");
         town.Elevation[42*Town.Width+10]=0;town.NotifyTerrainChanged();
-        town.SetTerrain(10,42,Terrain.Plaza);pages.Prepare(town);
+        town.SetTerrain(10,42,Terrain.Plaza);Refresh();
         check(!Buried()&&!pages.Covered(section),"non-snow material cutouts stay visible");
-        town.SetTerrain(10,42,Terrain.Grass);snow.SetWinter(false);pages.Prepare(town);
+        town.SetTerrain(10,42,Terrain.Grass);snow.SetWinter(false);Refresh();
         check(!Buried()&&!pages.Covered(section),"leaving winter restores geometry independently of camera and dent revisions");
     }
     private static void SparseSnowRecovery(Action<bool,string> check)
