@@ -17,8 +17,8 @@ internal static class TerrainRegionChecks
         }
         for(int frame=0;frame<10000&&!archive.InitialReady;frame++){Pump(true);Clock.Timestamp+=16667;}
         check(archive.InitialReady&&archive.RegionsBuilt>0&&archive.RegionsBuilt<TerrainArchivePlan.Count/3,"initial play prepares only the view and nearby margin, not the full map");
-        check(NativeTerrain.BoundViews==Math.Min(256,archive.GuardCount*2)&&NativeTerrain.CacheBytes==1024*1024,
-            "the movement margin uses otherwise idle fixed view slots without increasing the one-MiB cache");
+        check(NativeTerrain.BoundViews==Math.Min(256,archive.GuardCount*2)&&NativeTerrain.CacheBytes==512*1024,
+            "the movement margin uses otherwise idle fixed view slots without increasing the 512 KiB cache");
         int prepared=archive.RegionsBuilt,steps=archive.RegionWorkSteps;
         long allocated=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<1000;i++)Pump();
@@ -97,7 +97,7 @@ internal static class TerrainRegionChecks
                     "expired residency grants perform neither generation nor DMA in either order");
                 check(GC.GetAllocatedBytesForCurrentThread()==allocated,"an expired grant has no allocation cost");
             }
-            check(NativeTerrain.CacheBytes==cache&&cache==1024*1024&&NativeTerrain.CreatedViews==views&&NativeTerrain.AramBytes==aram&&NativeTerrain.ResidentRegions<=192,
+            check(NativeTerrain.CacheBytes==cache&&cache==512*1024&&NativeTerrain.CreatedViews==views&&NativeTerrain.AramBytes==aram&&NativeTerrain.ResidentRegions<=192,
                 "alternating work order preserves all fixed cache, view and regional archive bounds");
         }finally{
             NativeTerrain.BindStepCostUs=previousBindCost;TerrainSection.StageCostUs=previousStageCost;
@@ -176,7 +176,7 @@ internal static class TerrainRegionChecks
             check(archive.InitialReady&&!archive.RequiredBindingsPending,"chunked multipart reads and writes eventually publish the complete required view");
             check(NativeTerrain.ReadChunksCompleted>readChunks+1&&NativeTerrain.WriteChunksCompleted>writeChunks+1,
                 "the scheduler fixture executes multiple read and write chunks through the real archive owner");
-            check(NativeTerrain.ResidentRegions<=192&&NativeTerrain.CacheBytes==1024*1024&&NativeTerrain.BoundViews<=256,
+            check(NativeTerrain.ResidentRegions<=192&&NativeTerrain.CacheBytes==512*1024&&NativeTerrain.BoundViews<=256,
                 "scenery budget reuse preserves the regional, cache-byte and view bounds");
             check(archive.Suspend()&&!archive.RequiredBindingsPending,"suspending the archive clears required binding demand");
             while(!archive.TryReset()){}

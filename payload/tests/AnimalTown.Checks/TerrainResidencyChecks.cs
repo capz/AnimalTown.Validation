@@ -101,7 +101,7 @@ internal static class NativeTerrain
         ResetCalls++;
         if(pending!=0)throw new InvalidOperationException("Reset lost an active DMA hold.");
         if(sections!=0&&FailReset)return -2;
-        regional=false;CacheBytes=sections==0?0:1048576;AramBytes=sections*96;
+        regional=false;CacheBytes=sections==0?0:524288;AramBytes=sections*96;
         return 1;
     }
     internal static int View(){int token=++CreatedViews;entries[token]=-1;return token;}
@@ -112,11 +112,14 @@ internal static class NativeTerrain
     }
     internal static int Unbind(int token){if(pending==token)return -1;entries[token]=-1;return 1;}
     internal static int Bind(int token,int value){if(CacheBytes==0)throw new InvalidOperationException("Bound a cold cache.");BindCalls++;entries[token]=value;return 1;}
+    internal static int MinimumCache;
+    internal static int Grow(){if(CacheBytes>=1024*1024)return -2;CacheBytes+=256*1024;return 1;}
     internal static int BindStep(int token,int value)
     {
         if(regional&&!regions[value/2])throw new Exception("Unpublished region read");
         Clock.Timestamp+=BindStepCostUs;
         StepCalls++;
+        if(CacheBytes<MinimumCache)return -2;
         if(PauseTransfers)return 0;
         if(FailStep){FailStep=false;pending=0;return -3;}
         if(pending==0){pending=token;entry=value;remaining=PollsPerTransfer;readChunk=0;cancelRemaining=2;return 0;}
@@ -130,7 +133,7 @@ internal static class NativeTerrain
         for(int i=1;i<=CreatedViews;i++)if(entries[i]>=0)throw new InvalidOperationException("Freed a cache with a published alias.");
         CacheBytes=0;workspace=false;return 1;
     }
-    internal static int Resume(){ResumeCalls++;if(ThrowResume)throw new InvalidOperationException("Injected resume exception");if(FailResume)return -2;CacheBytes=1048576;return 1;}
+    internal static int Resume(){ResumeCalls++;if(ThrowResume)throw new InvalidOperationException("Injected resume exception");if(FailResume)return -2;CacheBytes=524288;return 1;}
     internal static int Cache(int enabled)=>enabled==1?Resume():Suspend();
     internal static int Info(int section,int kind)=>regional&&kind==3?(regions[section]?1:0):kind==0?section*2:kind==1?(Empty?0:2):kind==2?(Empty?0:4):-1;
     internal static int Kind(int value)=>value%2==1?104:(value/2)%4;
@@ -164,7 +167,7 @@ internal static class TerrainResidencyChecks
         check(views==256&&archive.Suspend()&&archive.CacheSuspended&&!archive.Presentable,"suspension drops only the fixed cache and invalidates drawable state");
         check(NativeTerrain.CacheBytes==0&&NativeTerrain.AramBytes==aram&&archive.Ready&&archive.Suspend(),"suspension preserves the archive and is idempotent");
         check(Dolphin.Diagnostics.DebugOverlay.TerrainSuspensions==1&&Dolphin.Diagnostics.DebugOverlay.LastTerrainSuspension==
-            "ANIMALTOWN TERRAIN CACHE SUSPENDED cache bytes 0 reclaimed bytes 1048576 archive bytes "+aram,"suspension logs the actual payload delta only once");
+            "ANIMALTOWN TERRAIN CACHE SUSPENDED cache bytes 0 reclaimed bytes 524288 archive bytes "+aram,"suspension logs the actual payload delta only once");
         int resumes=NativeTerrain.ResumeCalls;
         check(!archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp)&&NativeTerrain.ResumeCalls==resumes,"an expired work budget does not allocate a cache");
         NativeTerrain.FailResume=true;
@@ -177,7 +180,7 @@ internal static class TerrainResidencyChecks
         check(Dolphin.Memory.Aram.WakeCalls>wakes,"pending terrain DMA wakes the shared background broker");
         check(Finish(archive,30,50,owner.Rows)&&archive.Presentable&&NativeTerrain.AramBytes==aram,"resumption publishes only the completed destination");
         check(Dolphin.Diagnostics.DebugOverlay.TerrainRestorations==1&&Dolphin.Diagnostics.DebugOverlay.LastTerrainRestoration==
-            "ANIMALTOWN TERRAIN CACHE READY cache bytes 1048576 archive bytes "+aram,"readiness logs only a completed restored selection");
+            "ANIMALTOWN TERRAIN CACHE READY cache bytes 524288 archive bytes "+aram,"readiness logs only a completed restored selection");
         check(ReferenceEquals(identity,archive.Mesh(0))&&NativeTerrain.CreatedViews==views,"resumption retains every mesh view identity");
         check(AnimalTown.GameCube.NativeTexturePages.Collections==collections,"suspension and resumption introduce no collections");
         int suspensions=Dolphin.Diagnostics.DebugOverlay.TerrainSuspensions,restorations=Dolphin.Diagnostics.DebugOverlay.TerrainRestorations;
@@ -394,13 +397,13 @@ internal static class TerrainResidencyChecks
         check(memory.TryReserve(700*1024,Clock.Timestamp,true,out other),"another owner may hold headroom while terrain stays cold");
         int resumes=NativeTerrain.ResumeCalls;
         check(!archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp+1000)&&archive.CacheSuspended&&NativeTerrain.ResumeCalls==resumes,
-            "cold terrain restoration requires global headroom before allocating its one-megabyte cache");
+            "cold terrain restoration requires global headroom before allocating its 512 KiB cache");
         memory.Cancel(other);NativeTerrain.FailResume=true;
         check(!archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp+1000)&&memory.ReservedBytes==0&&archive.CacheSuspended,
             "failed native cache restoration cancels its ticket without publishing geometry");
         resumes=NativeTerrain.ResumeCalls;
         archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp+1000);
-        check(NativeTerrain.ResumeCalls==resumes,"global failure backoff suppresses repeated one-megabyte restoration attempts");
+        check(NativeTerrain.ResumeCalls==resumes,"global failure backoff suppresses repeated 512 KiB restoration attempts");
         NativeTerrain.FailResume=false;Clock.Timestamp+=VisualMemoryPressure.FailureBackoffUs+1;
         memory.Observe(free,0,0,Clock.Timestamp);
         archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp+1000);
@@ -408,6 +411,19 @@ internal static class TerrainResidencyChecks
             "successful cache restore remains charged until the allocator sample includes the new cache");
         memory.Observe(free-TerrainArchive.CachePeakBytes,0,0,Clock.Timestamp);
         check(memory.ReservedBytes==0&&Finish(archive,30,50,owner.Rows),"fresh headroom sampling allows bounded geometry restoration to complete");
+        NativeTerrain.MinimumCache=768*1024;
+        memory.Observe(VisualMemoryPressure.SafetyBytes+128*1024,0,0,Clock.Timestamp);
+        for(int i=0;i<100&&archive.ResidencyError==0;i++)archive.PrepareAsync(80,50,owner.Rows,Clock.Timestamp+1000);
+        check(archive.ResidencyError==-2&&NativeTerrain.CacheBytes==512*1024&&memory.ReservedBytes==0&&
+            memory.WaitingPeakBytes==256*1024+TerrainArchive.AllocationGuardBytes,
+            "cache growth waits for headroom without changing capacity or leaking an admission ticket");
+        Clock.Timestamp+=250001;
+        memory.Observe(3*1024*1024,0,0,Clock.Timestamp);
+        check(Finish(archive,80,50,owner.Rows)&&NativeTerrain.CacheBytes==768*1024&&
+            memory.ReservedBytes==256*1024+TerrainArchive.AllocationGuardBytes,
+            "a visible cache miss admits exactly one extra chunk and retries the transfer");
+        NativeTerrain.MinimumCache=0;
+        memory.Observe(3*1024*1024,0,0,Clock.Timestamp);
         check(archive.SuspendForSave(),"save path releases cache under the shared-pressure fixture");
         resumes=NativeTerrain.ResumeCalls;archive.ResumeAfterSave();
         check(archive.CacheSuspended&&NativeTerrain.ResumeCalls==resumes,"save cleanup defers cache allocation to the same ticketed restore path");
