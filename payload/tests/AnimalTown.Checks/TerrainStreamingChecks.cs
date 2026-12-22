@@ -4,6 +4,7 @@ internal static class TerrainStreamingChecks
 {
     internal static void Run(Action<bool,string> check)
     {
+        check(TerrainStream.InitialCapacity==128&&TerrainStream.Capacity==256,"stream starts with half its former retention allowance");
         var cachedRows=new CylinderRows();
         RowVisibility(check,cachedRows);
         ArchiveVisibility(check,cachedRows);
@@ -60,6 +61,7 @@ internal static class TerrainStreamingChecks
                     if(--stages[slot]==0){stream.Complete();stream.Prepare(x,z);}
                 }
                 for(;step<budget&&stream.BuildSlot>=0;step++)Advance();
+                check(stream.Count<=Math.Max(TerrainStream.InitialCapacity,maximum),"walking only expands retained slots for concurrent terrain demand");
                 int urgent=0,limit=stream.RepairStages;while(stream.Presentable&&stream.MissingVisible>0&&urgent<limit&&stream.BuildSlot>=0){Advance();urgent++;}
                 if(urgent>0){if(starved)starvedRepairs++;else repairs++;}if(!starved)frames++;
             }
@@ -90,6 +92,7 @@ internal static class TerrainStreamingChecks
             stream.Prepare(Town.Width-1,Town.Height-1);check(!stream.Presentable,"a genuine cold teleport still prepares its destination safely");
             stream.Reset();check(!stream.Presentable,"changing towns explicitly starts initial preparation");
         }
+        check(maximum>TerrainStream.InitialCapacity&&maximum<TerrainStream.Capacity,"route exercises growth without filling spare slots");
         check(repairs*100<frames,"bounded visible repairs are exceptional, rather than the normal streaming budget");
         Console.WriteLine("Seamless stream: max "+maximum+" / "+TerrainStream.Capacity+" slots; coverage misses "+misses+"; bounded repair frames "+repairs+" / "+frames+" under eight fine-stage/stalled-frame budgets; "+starvedRepairs+" recovery frames during 720 fully starved diagonal frames");
     }

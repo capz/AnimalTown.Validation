@@ -158,7 +158,7 @@ static void residency_checks(DndArray *vertices,DndArray *indices){
     assert(!find(view,MESH)->data&&ta_live==0&&ta_part(0)->cache==-1&&!ta_request);
     /* External cache retirement is outside the private owner's normal API.
      * Repair that owner's bookkeeping only for this defensive lifetime probe. */
-    ta_cache=0;ta_bytes-=TA_CACHE;
+    ta_cache=ta_capacity=0;ta_bytes-=TA_CACHE;
     assert(animaltown_terrain_resume()==1&&finish_bind(view,0)==1);
     assert(!memcmp(find(view,MESH)->data,expected,sizeof(expected)));
     assert(animaltown_terrain_unbind(view)==1&&animaltown_terrain_suspend()==1&&animaltown_terrain_resume()==1);
@@ -166,7 +166,7 @@ static void residency_checks(DndArray *vertices,DndArray *indices){
     assert(dnd_draw_release(view)==0); /* Ticket hold prevents stale-handle reuse. */
     finish_cancel();assert(!find(view,MESH));
     assert(animaltown_terrain_suspend()==1&&animaltown_terrain_reset(0)==1&&dnd_draw_live()==0&&dnd_aram_stat(4)==0);
-    puts("Terrain residency: exact 1 MiB release, retained ARAM, alias/GPU guards, budget rollback, owned DMA contention, cancellation and repeated resume passed");
+    puts("Terrain residency: exact 512 KiB release, retained ARAM, alias/GPU guards, budget rollback, owned DMA contention, cancellation and repeated resume passed");
 }
 static void fragmented_archive_checks(void){
     const int spaniel_bytes=244544,hamster_bytes=323200;
@@ -214,7 +214,7 @@ static void fragmented_cache_checks(void){
     assert(dnd_draw_live()==0);
     denied_resource_size=TA_CACHE+31u;
     /* Every partial fallback must roll back both cache and archive owners. */
-    for(int i=0;i<4;i++){
+    for(int i=0;i<2;i++){
         chunk_fail_after=i;chunk_allocations=0;
         assert(animaltown_terrain_reset(20)==-2);
         assert(!ta_cache&&!ta_stage&&!ta_bytes&&dnd_draw_live()==0&&dnd_aram_stat(1)==0);
@@ -222,11 +222,11 @@ static void fragmented_cache_checks(void){
     }
     chunk_fail_after=-1;
     assert(animaltown_terrain_reset(20)==1&&ta_cache_span==TA_CACHE_CHUNK);
-    assert(ta_bytes==TA_CACHE&&ta_stage==ta_cache&&dnd_draw_live()==4);
-    int chunks[4];for(int i=0;i<4;i++)chunks[i]=ta_cache_token(i*TA_CACHE_CHUNK);
-    /* Warm rebuilds retain all four allocations, including the scratch lease. */
+    assert(ta_bytes==TA_CACHE&&ta_stage==ta_cache&&dnd_draw_live()==2);
+    int chunks[4];for(int i=0;i<2;i++)chunks[i]=ta_cache_token(i*TA_CACHE_CHUNK);
+    /* Warm rebuilds retain both allocations, including the scratch lease. */
     assert(animaltown_terrain_reset(20)==1);
-    for(int i=0;i<4;i++)assert(chunks[i]==ta_cache_token(i*TA_CACHE_CHUNK));
+    for(int i=0;i<2;i++)assert(chunks[i]==ta_cache_token(i*TA_CACHE_CHUNK));
     enum {VERTICES=1818}; /* 65,448 bytes: four rounded meshes per chunk. */
     DndArray *v=array(VERTICES,36);int mesh=dnd_mesh_create_range(v,VERTICES,NULL,0,2,0);assert(mesh);
     int payload=VERTICES*36;
@@ -236,30 +236,44 @@ static void fragmented_cache_checks(void){
         assert(animaltown_terrain_complete(i)==1);
     }
     assert(dnd_draw_release(mesh)==0&&!ta_stage&&animaltown_terrain_stat(11)==TA_CACHE_CHUNK);
+    active=true;assert(animaltown_terrain_grow()==-1);active=false;
     int views[17];for(int i=0;i<17;i++)views[i]=animaltown_terrain_view();
     for(int i=0;i<16;i++){
+        if(i==8||i==12){
+            int before=total_bytes;
+            assert(animaltown_terrain_bind_step(views[i],i)==-2&&!ta_pending_view);
+            chunk_fail_after=chunk_allocations=0;
+            assert(animaltown_terrain_grow()==-2&&total_bytes==before&&ta_capacity==i*TA_STAGE);
+            chunk_fail_after=-1;
+            assert(animaltown_terrain_grow()==1&&total_bytes==before+TA_CACHE_CHUNK);
+            chunks[i/4]=ta_cache_token(i*TA_STAGE);
+            assert(animaltown_terrain_stat(8)==(i+4)*TA_STAGE&&animaltown_terrain_stat(11)==TA_CACHE_CHUNK);
+        }
         assert((i<8?animaltown_terrain_bind(views[i],i):finish_bind(views[i],i))==1);
         Resource *view=find(views[i],MESH);assert(view->terrain_parent==chunks[i/4]);
         for(int j=0;j<payload;j++)assert(view->data[j]==i+1);
     }
-    assert(ta_live==TA_CACHE&&animaltown_terrain_stat(11)==0);
+    assert(ta_live==TA_CACHE_LIMIT&&animaltown_terrain_grow()==-2&&animaltown_terrain_stat(11)==0);
     assert(animaltown_terrain_bind(views[16],16)==-2&&ta_part(16)->cache==-1);
     /* A view on the final chunk alone still prevents cache disposal. */
     for(int i=0;i<15;i++)assert(animaltown_terrain_unbind(views[i])==1);
     assert(animaltown_terrain_suspend()==-1);
     int resident=total_bytes,aram=dnd_aram_stat(1);
     assert(animaltown_terrain_unbind(views[15])==1&&animaltown_terrain_suspend()==1);
-    assert(total_bytes==resident-TA_CACHE&&dnd_aram_stat(1)==aram);
+    assert(total_bytes==resident-TA_CACHE_LIMIT&&dnd_aram_stat(1)==aram);
     for(int i=0;i<4;i++)assert(!find(chunks[i],BUFFER));
     /* The uninitialized resume path also rolls back a partially built cache. */
-    for(int i=0;i<4;i++){
+    for(int i=0;i<2;i++){
         chunk_fail_after=i;chunk_allocations=0;
-        assert(animaltown_terrain_resume()==-2&&!ta_cache&&total_bytes==resident-TA_CACHE);
+        assert(animaltown_terrain_resume()==-2&&!ta_cache&&total_bytes==resident-TA_CACHE_LIMIT);
     }
     chunk_fail_after=-1;
-    assert(animaltown_terrain_resume()==1&&ta_cache_span==TA_CACHE_CHUNK&&total_bytes==resident);
+    assert(animaltown_terrain_resume()==1&&ta_cache_span==TA_CACHE_CHUNK&&total_bytes==resident-TA_CACHE);
+    assert(animaltown_terrain_grow()==1);
     for(int i=0;i<12;i++)assert(finish_bind(views[i],i)==1);
+    assert(animaltown_terrain_grow()==1&&total_bytes==resident);
     assert(animaltown_terrain_bind_step(views[12],12)==0);
+    assert(animaltown_terrain_grow()==-1); /* Pending transfer owns its destination. */
     for(int i=0;i<1000&&ta_pending_bytes==0;i++)assert(animaltown_terrain_bind_step(views[12],12)==0);
     assert(ta_pending_bytes>0); /* Split ARAM transfer into the final MEM1 chunk. */
     finish_cancel();assert(ta_part(12)->cache==-1&&!find(views[12],MESH)->data);
@@ -390,7 +404,7 @@ int main(void){
     assert(dnd_draw_release(page)==0&&r->data!=NULL); // Parent remains pinned through pending disposal.
     assert(dnd_draw_release(view)==0);assert(!find(page,BUFFER));
     // Simulate external buffer retirement only for this lifetime probe.
-    ta_cache=0;assert(animaltown_terrain_reset(0)==1);assert(dnd_draw_release(plain)==0&&dnd_draw_live()==0);
+    ta_cache=ta_capacity=0;assert(animaltown_terrain_reset(0)==1);assert(dnd_draw_release(plain)==0&&dnd_draw_live()==0);
     // Adjacent halves: exact indexed attributes, triangle order and rebasing.
     assert(animaltown_terrain_reset(1)==1);indexed=dnd_mesh_create_range(v,12,ix,12,2,0);plain=dnd_mesh_create_range(v,12,NULL,0,2,0);
     assert(animaltown_terrain_append(0,3,indexed,0)==1);
@@ -420,15 +434,27 @@ int main(void){
     for(int i=0;i<17;i++)assert(animaltown_terrain_append(0,104,plain,1818)==i+1);
     assert(animaltown_terrain_complete(0)==1&&dnd_draw_release(plain)==0);
     int pool[17];for(int i=0;i<17;i++){pool[i]=animaltown_terrain_view();assert(pool[i]);}
-    for(int i=0;i<16;i++)assert(animaltown_terrain_bind(pool[i],i)==1);
+    assert(TA_CACHE==512*1024&&TA_CACHE_LIMIT==1024*1024&&TA_CACHE_CHUNK==256*1024);
+    for(int i=0;i<16;i++){
+        if(i==8||i==12){
+            assert(animaltown_terrain_bind(pool[i],i)==-2);
+            int before=total_bytes;
+            int filler=dnd_buffer_create(BUDGET-before-TA_CACHE_CHUNK+32,32);assert(filler);
+            assert(animaltown_terrain_grow()==-2&&animaltown_terrain_stat(8)==i*TA_STAGE);
+            assert(dnd_draw_release(filler)==0&&total_bytes==before);
+            assert(animaltown_terrain_grow()==1);
+        }
+        assert(animaltown_terrain_bind(pool[i],i)==1);
+    }
     unsigned char saved[36];memcpy(saved,find(pool[0],MESH)->data,sizeof(saved));int resident=animaltown_terrain_stat(0);
     assert(animaltown_terrain_bind(pool[16],16)==-2&&!memcmp(saved,find(pool[0],MESH)->data,sizeof(saved)));
-    assert(animaltown_terrain_stat(0)==resident&&animaltown_terrain_stat(7)==TA_CACHE);
+    assert(animaltown_terrain_stat(0)==resident&&animaltown_terrain_stat(7)==TA_CACHE_LIMIT);
     assert(animaltown_terrain_unbind(pool[0])==1&&animaltown_terrain_bind(pool[16],16)==1);
     assert(animaltown_terrain_cache(0)==-1); /* Never drop live GX aliases. */
     for(int i=0;i<17;i++)assert(dnd_draw_release(pool[i])==0);
     resident=animaltown_terrain_stat(0);int aram=dnd_aram_stat(4);
-    assert(animaltown_terrain_cache(0)==1&&animaltown_terrain_stat(0)==resident-TA_CACHE&&dnd_aram_stat(4)==aram);
+    assert(animaltown_terrain_cache(0)==1&&animaltown_terrain_stat(0)==resident-TA_CACHE_LIMIT&&dnd_aram_stat(4)==aram);
+    resident-=TA_CACHE_LIMIT-TA_CACHE;
     assert(animaltown_terrain_cache(0)==1&&animaltown_terrain_cache(1)==1&&animaltown_terrain_stat(0)==resident);
     int restored=animaltown_terrain_view();assert(restored&&animaltown_terrain_bind(restored,0)==1);
     assert(!memcmp(saved,find(restored,MESH)->data,sizeof(saved)));
@@ -438,6 +464,10 @@ int main(void){
     for(int cycle=0;cycle<32;cycle++)assert(animaltown_terrain_cache(0)==1&&animaltown_terrain_cache(1)==1);
     assert(animaltown_terrain_stat(0)==resident&&dnd_aram_stat(4)==aram);
 
+    int original=ta_cache;
+    assert(animaltown_terrain_grow()==1&&animaltown_terrain_grow()==1);
+    assert(animaltown_terrain_reset(1)==1&&ta_cache==original&&ta_capacity==TA_CACHE);
+    assert(ta_bytes==TA_CACHE&&total_bytes==TA_CACHE&&dnd_draw_live()==1);
     assert(animaltown_terrain_reset(0)==1&&dnd_draw_live()==0&&dnd_aram_stat(4)==0);free(big);
     assert(animaltown_terrain_reset(1)==1);
     plain=dnd_mesh_create_range(v,12,NULL,0,2,0);assert(plain>0);

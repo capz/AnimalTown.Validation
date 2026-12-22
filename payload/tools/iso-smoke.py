@@ -2668,8 +2668,8 @@ def terrain_residency_cycles(text,after=0):
         offset=begin+event.start()
         if event[1] is not None:
             entry={'offset':offset,'cache_bytes':int(event[1]),'reclaimed_bytes':int(event[2]),'archive_bytes':int(event[3])}
-            if entry['cache_bytes']!=0 or entry['reclaimed_bytes']!=1048576 or entry['archive_bytes']<=0:
-                raise AssertionError('Terrain suspension did not physically reclaim exactly 1 MiB while retaining its archive')
+            if entry['cache_bytes']!=0 or entry['reclaimed_bytes'] not in (524288,786432,1048576) or entry['archive_bytes']<=0:
+                raise AssertionError('Terrain suspension did not physically reclaim a valid adaptive cache size while retaining its archive')
             if cache is not None:
                 if cache['archive_bytes']!=entry['archive_bytes']:raise AssertionError('Interrupted terrain restore changed its retained archive')
                 cancelled+=1
@@ -2689,8 +2689,8 @@ def terrain_residency_cycles(text,after=0):
         else:
             if cache is None:raise AssertionError('Terrain cache restore has no matching suspension in the observed route')
             ready={'offset':offset,'cache_bytes':int(event[4]),'archive_bytes':int(event[5])}
-            if ready['cache_bytes']!=1048576 or ready['archive_bytes']!=cache['archive_bytes']:
-                raise AssertionError('Terrain cache restore changed the retained archive or failed to allocate exactly 1 MiB')
+            if ready['cache_bytes'] not in (524288,786432,1048576) or ready['archive_bytes']!=cache['archive_bytes']:
+                raise AssertionError('Terrain cache restore changed the retained archive or failed to allocate a valid adaptive cache size')
             if floor is None or restored_floor is None or restored_floor['offset']>=offset:
                 raise AssertionError('Terrain cache became ready before its floor sources were restored')
             cycles.append({'suspended':cache,'floor_suspended':floor,'floor_restored':restored_floor,'restored':ready})

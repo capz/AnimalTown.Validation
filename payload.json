@@ -361,15 +361,15 @@
     },
     {
       "path": "tests/AnimalTown.Checks/TerrainRegionChecks.cs",
-      "sha256": "253ccd972d087dc7445709e939df898f54af68db1d5f71b1fa91e6dac48cc062"
+      "sha256": "40f52f281588d2e1ac0ab5bf8ca2afa2d6f332c1b7c4d1759b49d3430460ae41"
     },
     {
       "path": "tests/AnimalTown.Checks/TerrainResidencyChecks.cs",
-      "sha256": "262e058873950b543c62622036846da60f1a87bdc4bce82685c19a19d510f74b"
+      "sha256": "3407ca82226cabc28d3c25f81e48e1bce6607a0a71222b2028cfd910f4671909"
     },
     {
       "path": "tests/AnimalTown.Checks/TerrainStreamingChecks.cs",
-      "sha256": "0891ac69b16618463dee00be219311f74d7225d136911b0f144aac39f44544e1"
+      "sha256": "df30681b9a43230882f4c5e41fc1313c37e5e6d069fa47cbab74dccc92ea11a2"
     },
     {
       "path": "tests/AnimalTown.Checks/TextureAtlasStreamChecks.cs",
@@ -1081,7 +1081,7 @@
     },
     {
       "path": "tests/native-terrain-archive.c",
-      "sha256": "32a8db2496f4bbbb759be374e8389c45270789c8188848e9014139e750719fe5"
+      "sha256": "26df98d382ff6340f4bc9a54de091593a783c0d217ce4376f782d24855979e20"
     },
     {
       "path": "tests/native-terrain-recycle.c",
@@ -1253,7 +1253,7 @@
     },
     {
       "path": "tools/iso-smoke.py",
-      "sha256": "c6a9789012ecb0048921fbb3e5eec1427322fae7ef5a43136940b814367feda8"
+      "sha256": "4f61307c9ac7e886e37b997fac273eeb96ce7c9616c98b7bb0418ed8cfcd912d"
     },
     {
       "path": "tools/jobs_smoke.py",
