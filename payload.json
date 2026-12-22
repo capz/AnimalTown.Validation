@@ -369,7 +369,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/TerrainStreamingChecks.cs",
-      "sha256": "0891ac69b16618463dee00be219311f74d7225d136911b0f144aac39f44544e1"
+      "sha256": "df30681b9a43230882f4c5e41fc1313c37e5e6d069fa47cbab74dccc92ea11a2"
     },
     {
       "path": "tests/AnimalTown.Checks/TextureAtlasStreamChecks.cs",
