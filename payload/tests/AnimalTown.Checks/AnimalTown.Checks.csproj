@@ -9,6 +9,7 @@
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TownGame.MailUi.cs" Link="TownGame.MailUi.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TownGame.TextEntry.cs" Link="TownGame.TextEntry.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/DialogueVoice.cs" Link="DialogueVoice.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TownMusic.cs" Link="TownMusic.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainArchive.cs" Link="TerrainArchive.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainArchive.Regions.cs" Link="TerrainArchive.Regions.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainRenderer.Streaming.cs" Link="TerrainRenderer.Streaming.cs" /></ItemGroup>

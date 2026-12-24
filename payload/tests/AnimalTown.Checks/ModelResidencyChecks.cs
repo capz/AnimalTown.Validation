@@ -16,7 +16,7 @@ namespace Dolphin.Memory
         public int LargestFreeBlockBytes=>Aram.LargestFreeBlockBytes;
         public int AllocationCount=>Aram.AllocationCount;
     }
-    public static class Aram
+    public static partial class Aram
     {
         public static bool IsAvailable=true;
         public static int FreeBytes,LargestFreeBlockBytes,AllocationCount;

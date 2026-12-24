@@ -26,6 +26,7 @@ namespace Dolphin.IO
     public static class File
     {
         internal static Func<string,FileStream> Open=null!;
+        public static bool Exists(string path)=>Open!=null;
         public static FileStream OpenRead(string path)=>Open(path);
     }
 }
