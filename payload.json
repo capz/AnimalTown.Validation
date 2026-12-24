@@ -69,7 +69,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/AnimalTown.Checks.csproj",
-      "sha256": "c762bd96b52ac552849a02117d272f86b92f511e7bff10986d56c286ef2e22df"
+      "sha256": "c6de3b291646695e3e7be4173a666171b5e53b57dcfba9ebad72429cd792ce69"
     },
     {
       "path": "tests/AnimalTown.Checks/AutomaticRunChecks.cs",
@@ -117,7 +117,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/DialogueVoiceChecks.cs",
-      "sha256": "995d225bc9cd297683bfa1f570e1053a81f36849bb800d935b8137cd27aa55d1"
+      "sha256": "bbc5fded36432645c66d7b1df622ea011213c352f7c96842af7c9cf5f5e93663"
     },
     {
       "path": "tests/AnimalTown.Checks/Fixtures/jobs-pr136-v14-catalog2.bin",
@@ -225,7 +225,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ModelResidencyChecks.cs",
-      "sha256": "e4065718cd214a6b58f081d1a25cd3eee39b7f1e41d55d0625beeee370d74ac2"
+      "sha256": "f8d734944e81b3a401f242fc9210110463414e4597d3f467b43bd37139b1de52"
     },
     {
       "path": "tests/AnimalTown.Checks/ModelResidencyDemandChecks.cs",
@@ -233,7 +233,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ModelTextureResidencyChecks.cs",
-      "sha256": "0219cd6e790e7f6668e972c186154de8f8d01a22d0eb50acddc910be532e80b4"
+      "sha256": "e6ea3e1a1572fab4d714765f5018c68487e353d993dc27454584343b90bccacb"
     },
     {
       "path": "tests/AnimalTown.Checks/NpcVisitChecks.cs",
@@ -301,7 +301,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/Program.cs",
-      "sha256": "8e07878436a700fb074f799e5f0711bc928481c0e3cbdaf41c15a6ba26c17485"
+      "sha256": "f7f8ca1229edc388028fdb0b9a78e79a64c3a6c38fdf018540a9536da76019ba"
     },
     {
       "path": "tests/AnimalTown.Checks/RenderDebugChecks.cs",
@@ -390,6 +390,10 @@
     {
       "path": "tests/AnimalTown.Checks/TownItemPermissionChecks.cs",
       "sha256": "6719e81f6da50ec7afccf6f4622f6fa4cc971180f841c99b2e3cb1a5e79f5bda"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/TownMusicChecks.cs",
+      "sha256": "b6a3b276d1e7acd59aacc307cbc96192dbd79b609b3aa7e779ac5af1e311ad95"
     },
     {
       "path": "tests/AnimalTown.Checks/TownTrimChecks.cs",
@@ -1137,7 +1141,7 @@
     },
     {
       "path": "tests/profile-capture-size.py",
-      "sha256": "e872348b9510eb199a108cbdeaac8c0b3d3d4da4ce2e8bc487f110535e2d44c1"
+      "sha256": "739b111f058c87db08d085d5081a98bd63a0633db27ebd3c682b9f383d07314a"
     },
     {
       "path": "tests/profile-qualification.py",

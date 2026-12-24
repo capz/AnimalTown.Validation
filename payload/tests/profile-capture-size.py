@@ -45,7 +45,8 @@ def main():
     root, native, output = (x.resolve() for x in (args.source_root, args.native_root, args.output))
     sdk_version = json.loads((root / 'global.json').read_text())['msbuild-sdks']['DolphinDotNet.Sdk']
     reviewed_sdks = {'0.1.0-preview.392.1', '0.1.0-preview.398.1', '0.1.0-preview.416.1',
-                     '0.1.0-preview.419.1', '0.1.0-preview.424.1', '0.1.0-preview.426.1'}
+                     '0.1.0-preview.419.1', '0.1.0-preview.424.1', '0.1.0-preview.426.1',
+                     '0.1.0-preview.431.1', '0.1.0-preview.433.1'}
     if sdk_version not in reviewed_sdks:
         raise RuntimeError(f'Review the capture footprint proof before changing to SDK {sdk_version}')
     if output == native or native in output.parents:

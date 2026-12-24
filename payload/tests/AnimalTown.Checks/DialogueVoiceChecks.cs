@@ -19,6 +19,8 @@ internal static class DialogueVoiceChecks
 {
     internal static void Run(Action<bool,string> check)
     {
+        var silent=new DialogueVoice(null);
+        silent.Begin();check(!silent.Available&&!silent.Pulse(),"dialogue continues when an ARAM voice is unavailable");
         var unbounded=new Dolphin.Audio.Sound();for(int i=0;i<32;i++)unbounded.Play();
         bool exhausted=false;try{unbounded.Play();}catch(InvalidOperationException){exhausted=true;}
         check(exhausted,"old fire-and-forget syllables exhaust a backend without completion callbacks");
