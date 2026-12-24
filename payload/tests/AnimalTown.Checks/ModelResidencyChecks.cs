@@ -241,6 +241,7 @@ internal static class ModelResidencyChecks
         PressureChecks(check);
         OnlineHumanChecks(check);
         PressureBoundaryChecks(check);
+        WalkingHeadroomChecks(check);
         WaitingHeadroomChecks(check);
         StartupChecks(check);
         WaterInspectionChecks(check);
@@ -340,6 +341,51 @@ internal static class ModelResidencyChecks
         memory.Observe(VisualMemoryPressure.SafetyBytes+manager.RestorePeak(2)-1,0,0,Clock.Timestamp);manager.Require(state,doors,Clock.Timestamp);Pump(manager,false);
         check(memory.WaitingPeakBytes>=manager.RestorePeak(2)&&manager.PendingSpecies==1&&manager.Ready(0)&&!models[2].IsResident,
             "an essential restore waiting for real headroom bypasses optional grace while preserving current and player demand");
+        manager.Stop();
+    }
+    private static void WalkingHeadroomChecks(Action<bool,string> check)
+    {
+        var manager=Setup(out var models,out var state,out var doors);
+        const int request=433*1024,free=VisualMemoryPressure.SafetyBytes+323*1024;
+        manager.RecordWarmPeak(2,request-models[2].NativeBytes-ModelMemoryPlan.LoadGuardBytes);
+        state.Space=0;manager.BackgroundNpcRestores=true;manager.SceneryReady=true;
+        var memory=new VisualMemoryPressure();manager.Memory=memory;
+        memory.Observe(4*1024*1024,0,0,Clock.Timestamp);
+        manager.VisibleActors=1;manager.LookaheadActors=manager.ImminentActors=127;
+        manager.Require(state,doors,Clock.Timestamp);
+        check(manager.RequiredSpeciesCount==6,"all six imminent species remain requested on a walk");
+        manager.ImminentActors=1|4;
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager,true);
+        check(manager.RequiredSpeciesCount==2&&manager.Required(1)&&manager.PendingSpecies<0,
+            "outer-only species lose their pins but can survive a rapid reversal");
+        Clock.Timestamp+=1000001;manager.Require(state,doors,Clock.Timestamp);Pump(manager,true);
+        check(manager.PendingSpecies==2,"ordinary walking retires a distant species before low memory");
+        Drain(manager);
+        long allocated=GC.GetAllocatedBytesForCurrentThread();
+        for(int i=0;i<10000;i++)manager.Require(state,doors,Clock.Timestamp);
+        check(GC.GetAllocatedBytesForCurrentThread()==allocated&&!manager.Ready(2),
+            "stable walking demand does not allocate or restore the outer band");
+        manager.OnlineSpeciesMask=1<<3;manager.VisibleActors=1|4;manager.Require(state,doors,Clock.Timestamp);
+        check(manager.Required(3)&&manager.Required(1),"online and visible models retain priority");
+        memory.Observe(free,0,0,Clock.Timestamp);
+        manager.VisibleActors=127;
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        check(memory.BlockedBytes(Clock.Timestamp)==request&&memory.SpendableBytes==323*1024&&
+            manager.PendingSpecies<0&&memory.ReservedBytes==0&&manager.Demotions==1,
+            "a 433 KiB visible restore waits safely at 323 KiB when all other models are pinned");
+        int before=models.Sum(m=>m.NativeBytes);
+        manager.VisibleActors&=~(1<<5);
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        check(manager.PendingSpecies==4,"a newly hidden species can retire immediately for a visible restore");
+        for(int step=0;step<10&&manager.Demotions<2;step++)Pump(manager);
+        memory.Observe(free+before-models.Sum(m=>m.NativeBytes),0,0,Clock.Timestamp);
+        check(manager.Ready(0)&&manager.Ready(1)&&manager.Ready(3)&&memory.SpendableBytes>=request,
+            "reclaiming a distant package preserves player, visible and online owners");
+        manager.Require(state,doors,Clock.Timestamp);Pump(manager);
+        check(manager.PendingSpecies==2&&memory.ReservedBytes==request,"recovered space admits the previously denied peak");
+        Drain(manager);
+        memory.Observe(free+before-models.Sum(m=>m.NativeBytes),0,0,Clock.Timestamp);
+        check(manager.ReadyForScene&&memory.ReservedBytes==0&&manager.Restores==1,"the waiting scene recovers after publication");
         manager.Stop();
     }
     private static void WaitingHeadroomChecks(Action<bool,string> check)

@@ -49,6 +49,20 @@ internal static class BuildingLookaheadChecks
             }
             check(Model.Live==0&&ModelInstance.Live==0&&pressure.ReservedBytes==0,"drained lookahead owners have exact teardown");
 
+            state=Fixture();pressure=new VisualMemoryPressure();pressure.Observe(1024*1024,0,0,Clock.Timestamp);
+            using(var renderer=new BuildingRenderer(new Transform()){Memory=pressure}){
+                renderer.PrepareDemand(state,doors,Clock.Timestamp,true);
+                renderer.PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,true,allowOptional:true);
+                renderer.PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,true,allowOptional:false);
+                pressure.Observe(VisualMemoryPressure.SafetyBytes+323*1024,0,0,Clock.Timestamp);
+                pressure.TryReserve(433*1024,Clock.Timestamp,true,out _);
+                check(renderer.ResidentBytes>0&&renderer.ReleaseUnused(state,doors,Clock.Timestamp,true,true)&&renderer.ResidentBytes==0,
+                    "an actual wait can reclaim an already prepared guard-only shell without camera movement");
+                int loads=Model.Loads;
+                renderer.PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,true,allowOptional:true);
+                check(Model.Loads==loads&&pressure.ReservedBytes==0,"waiting blocks immediate guard reload");
+            }
+
             state=Fixture();pressure=new VisualMemoryPressure();
             using(var renderer=new BuildingRenderer(new Transform()){Memory=pressure}){
                 renderer.PrepareDemand(state,doors,Clock.Timestamp,false);int loads=Model.Loads;

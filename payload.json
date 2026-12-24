@@ -225,7 +225,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ModelResidencyChecks.cs",
-      "sha256": "f8d734944e81b3a401f242fc9210110463414e4597d3f467b43bd37139b1de52"
+      "sha256": "4d1c1a2b12689674f8360513b78b533d6f2e892cbf711136a6e5520a6fa65fd5"
     },
     {
       "path": "tests/AnimalTown.Checks/ModelResidencyDemandChecks.cs",
@@ -517,7 +517,7 @@
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/BuildingLookaheadChecks.cs",
-      "sha256": "3930d3b4144b811f6f518df0473b32f452fc865ea07d06d9fa04d6729e6678f7"
+      "sha256": "d6b3bfdf80fef413dd6888fdc2e5e76985590f3c5de918ab1c00a8829d089a48"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/CompletedReservationChecks.cs",
