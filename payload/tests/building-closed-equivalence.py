@@ -59,6 +59,15 @@ def check(cooked, repo):
         body, body_sections, body_material = read_model(cooked / f"{prefix}-exterior-tex128.dndmodel")
         door, door_sections, door_material = read_model(cooked / f"{prefix}-door-tex128.dndmodel")
         closed, closed_sections, closed_material = read_model(cooked / f"{prefix}-exterior-closed-tex128.dndmodel")
+        if building["id"] == "indigo_tent":
+            # The entry flap is sewn into the shell. Its separate cottage door
+            # belongs to the interior kit and must never appear outside.
+            assert prefix == "tent" and len(body) == 696 * 3
+            assert closed == body and closed_material == body_material, "tent flap geometry changed"
+            for kind in (3, 4):
+                assert closed_sections[kind] == body_sections[kind], "tent material or atlas changed"
+            total += len(closed) // 3
+            continue
         translated = []
         for vertex in door:
             x, y, z = struct.unpack_from(">3f", vertex)

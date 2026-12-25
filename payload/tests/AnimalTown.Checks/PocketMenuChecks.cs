@@ -46,6 +46,8 @@ internal static class PocketMenuChecks
         check(PocketMenu.Perform(actions,0,PocketMenu.At(22,1,0),0,0,0,1)&&actions.Wallet==1100&&actions.Pockets[0]==0,"filtered indoor money-bag action credits its actual value");
         check(!PocketMenu.Perform(actions,-1,PocketAction.Equip,0,0,0,0)&&!PocketMenu.Perform(actions,actions.Capacity,PocketAction.Equip,0,0,0,0),"invalid pocket slots are rejected");
 
+        int[] camp={Catalog.Bedroll,Catalog.BraidedRug,Catalog.CampCrate,Catalog.CampLantern};
+        check(camp.SequenceEqual(new[]{45,46,47,48})&&camp.All(id=>Catalog.Has(id,ItemFlags.Place)&&!Catalog.Has(id,ItemFlags.Outdoor)),"camp items append four indoor furniture IDs");
         int[] entries=Enumerable.Range(0,Catalog.EntryCount).Select(Catalog.EntryAt).ToArray();
         check(entries.SequenceEqual(Enumerable.Range(1,Catalog.Items.Length-1).Where(id=>id!=Catalog.LegacyWateringCan&&id!=22&&id!=23&&id!=24)),"catalog skips currency and the retired watering can without shifting item identities");
         check(Catalog.EntryAt(7)==Catalog.Axe&&Catalog.EntryAt(-1)==0&&Catalog.EntryAt(Catalog.EntryCount)==0,"catalog row lookup stays bounded across the retired ID gap");
@@ -211,7 +213,7 @@ internal static class PocketMenuChecks
             bool bury=PocketMenu.Perform(ground,0,PocketAction.Bury,31,40,0,0);
             check(id==Catalog.LegacyAcorns50000?!bury&&ground.Pockets[0]==id:bury&&ground.Pockets[0]==0&&ground.Town.Ground[ground.Town.GroundCount-1].Item==id&&ground.Town.Ground[ground.Town.GroundCount-1].Kind==1,"only supported GameCube bags can create new buried money");
         }
-        check(Catalog.EntryAt(21)==Catalog.CherrySapling&&Catalog.EntryAt(Catalog.EntryCount-1)==Catalog.GlassesCase&&Catalog.EntryAt(Catalog.EntryCount)==0,"catalog indices retain the cherry sapling and new job content after currency rows are removed");
+        check(Catalog.EntryAt(21)==Catalog.CherrySapling&&Catalog.EntryAt(39)==Catalog.GlassesCase&&Catalog.EntryAt(Catalog.EntryCount)==0,"catalog indices retain the cherry sapling and new job content after currency rows are removed");
         var profiles=new GameState(73){Wallet=17};profiles.Pockets[0]=Catalog.Acorns1000;
         check(PocketMenu.Perform(profiles,0,PocketAction.OpenMoneyBag,0,0,0,0)&&profiles.Wallet==1017,"first villager redeems their own bag");
         profiles.SelectProfile(1);profiles.Wallet=23;profiles.Pockets[0]=Catalog.Acorns10000;profiles.SelectProfile(0);
