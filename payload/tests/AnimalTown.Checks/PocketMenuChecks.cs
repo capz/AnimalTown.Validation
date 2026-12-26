@@ -73,7 +73,33 @@ internal static class PocketMenuChecks
         Money(check);
         JobItems(check);
         Placement(check);
+        TentInterior(check);
     }
+    private static void TentInterior(Action<bool,string> check)
+    {
+        var s=new GameState(73);
+        check(s.PlaceHouse(12,22,false),"Tent test plot");
+        s.Space=1;s.X=2;s.Z=3.35f;
+        s.FurnishStarterTent();s.FurnishStarterTent();
+        check(s.Town.PlacedCount==4&&BuildingWorld.CanStand(s,1,2,2),"One kit with a walkable rug");
+        check(!BuildingWorld.CanStand(s,1,.5f,1.5f),"Bedroll blocks its footprint");
+        var demand=new BuildingGraphicsDemand();
+        demand.Prepare(s,null,null,0,false,false);
+        check(demand.Parts[BuildingCatalog.StarterTentType]==124,"Tent floor and walls without a cottage door");
+        s=SplitSaveCodec.Decode(SplitSaveCodec.Encode(s));
+        check(s.PickupCampItem(3,0,out _)&&s.Find(Catalog.CampLantern)>=0,"Lift lantern before crate");
+        check(PocketMenu.Perform(s,s.Find(Catalog.CampLantern),PocketAction.Place,3,0,1,1),"Restack lantern");
+        check(s.PickupCampItem(0,2,out _)&&PocketMenu.Perform(s,s.Find(Catalog.Bedroll),PocketAction.Place,0,0,2,1),"Move bedroll");
+        check(s.PickupCampItem(1,1,out _),"Take rug");
+        s=SplitSaveCodec.Decode(SplitSaveCodec.Encode(s));s.FurnishStarterTent();
+        check(s.Town.PlacedCount==3&&s.Find(Catalog.BraidedRug)>=0,"No duplicate after saving");
+        Array.Fill(s.Pockets,1);
+        check(!s.PickupCampItem(3,0,out bool full)&&full&&s.Town.PlacedCount==3,"Full pockets leave stack intact");
+        s.HouseTier=1;
+        demand.Prepare(s,null,null,0,false,false);
+        check(demand.Parts[0]==126&&demand.Parts[BuildingCatalog.StarterTentType]==0,"Expanded home uses cottage room");
+    }
+
     private static void Placement(Action<bool,string> check)
     {
         var state=new GameState(73);

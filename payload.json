@@ -281,7 +281,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/PocketMenuChecks.cs",
-      "sha256": "2b56fb4a8941556b31551222ccf5518e04f99ff64777440508890e5a1ec85515"
+      "sha256": "ed6ebac591f9acd5b2677a0b466d36a5cfa796b4bc51b96c47d4ae94a43fa642"
     },
     {
       "path": "tests/AnimalTown.Checks/PortalResourceWaitChecks.cs",
