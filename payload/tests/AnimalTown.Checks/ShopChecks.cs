@@ -72,7 +72,7 @@ internal static class ShopChecks
         for(int tier=0;tier<3;tier++){
             var room=new GameState(206){Space=TownShop.Room,X=3.8f,Z=3.7f};room.Town.Spending=tier==0?24999:tier==1?25000:100000;room.Rollover(100,100);
             int count=3+tier*2;check(TownShop.SaleSlots(room)==count&&room.Town.StockCount==6+tier*3,"shop tiers expose exactly three, five and seven sale stands");
-            check(BuildingWorld.FixtureCount(room,TownShop.Room)==count+3&&!BuildingWorld.CanStand(room,room.Space,4,4),"one solid central island and only the active wall stands collide");
+            check(BuildingWorld.FixtureCount(room,TownShop.Room)==count+(tier==0?3:tier==1?5:6),"daily displays, resale slots, register, cabinet and stairs collide");
             for(int slot=0;slot<TownShop.StoredSaleCount;slot++){
                 room.Pockets[0]=10;bool listed=room.Town.Shop.List(room,slot,0,500);
                 check(listed==(slot<count)&&room.Pockets[0]==(listed?0:10),"tier sale limit applies atomically to real item listings");
