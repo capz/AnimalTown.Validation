@@ -337,7 +337,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ShopChecks.cs",
-      "sha256": "319e369948777e30f500dc47573626d44539663a314c48f9747460aba771c519"
+      "sha256": "09dbf6e53b7c5fb0e3aae3b3da2c46e8111ef8a4ff07d7087bad28714fe05f43"
     },
     {
       "path": "tests/AnimalTown.Checks/SnowEdgesChecks.cs",
