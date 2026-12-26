@@ -46,6 +46,8 @@ internal static class PocketMenuChecks
         check(PocketMenu.Perform(actions,0,PocketMenu.At(22,1,0),0,0,0,1)&&actions.Wallet==1100&&actions.Pockets[0]==0,"filtered indoor money-bag action credits its actual value");
         check(!PocketMenu.Perform(actions,-1,PocketAction.Equip,0,0,0,0)&&!PocketMenu.Perform(actions,actions.Capacity,PocketAction.Equip,0,0,0,0),"invalid pocket slots are rejected");
 
+        int[] camp={Catalog.Bedroll,Catalog.BraidedRug,Catalog.CampCrate,Catalog.CampLantern};
+        check(camp.SequenceEqual(new[]{45,46,47,48})&&camp.All(id=>Catalog.Has(id,ItemFlags.Place)&&!Catalog.Has(id,ItemFlags.Outdoor)),"camp items append four indoor furniture IDs");
         int[] entries=Enumerable.Range(0,Catalog.EntryCount).Select(Catalog.EntryAt).ToArray();
         check(entries.SequenceEqual(Enumerable.Range(1,Catalog.Items.Length-1).Where(id=>id!=Catalog.LegacyWateringCan&&id!=22&&id!=23&&id!=24)),"catalog skips currency and the retired watering can without shifting item identities");
         check(Catalog.EntryAt(7)==Catalog.Axe&&Catalog.EntryAt(-1)==0&&Catalog.EntryAt(Catalog.EntryCount)==0,"catalog row lookup stays bounded across the retired ID gap");
@@ -71,7 +73,33 @@ internal static class PocketMenuChecks
         Money(check);
         JobItems(check);
         Placement(check);
+        TentInterior(check);
     }
+    private static void TentInterior(Action<bool,string> check)
+    {
+        var s=new GameState(73);
+        check(s.PlaceHouse(12,22,false),"Tent test plot");
+        s.Space=1;s.X=2;s.Z=3.35f;
+        s.FurnishStarterTent();s.FurnishStarterTent();
+        check(s.Town.PlacedCount==4&&BuildingWorld.CanStand(s,1,2,2),"One kit with a walkable rug");
+        check(!BuildingWorld.CanStand(s,1,.5f,1.5f),"Bedroll blocks its footprint");
+        var demand=new BuildingGraphicsDemand();
+        demand.Prepare(s,null,null,0,false,false);
+        check(demand.Parts[BuildingCatalog.StarterTentType]==124,"Tent floor and walls without a cottage door");
+        s=SplitSaveCodec.Decode(SplitSaveCodec.Encode(s));
+        check(s.PickupCampItem(3,0,out _)&&s.Find(Catalog.CampLantern)>=0,"Lift lantern before crate");
+        check(PocketMenu.Perform(s,s.Find(Catalog.CampLantern),PocketAction.Place,3,0,1,1),"Restack lantern");
+        check(s.PickupCampItem(0,2,out _)&&PocketMenu.Perform(s,s.Find(Catalog.Bedroll),PocketAction.Place,0,0,2,1),"Move bedroll");
+        check(s.PickupCampItem(1,1,out _),"Take rug");
+        s=SplitSaveCodec.Decode(SplitSaveCodec.Encode(s));s.FurnishStarterTent();
+        check(s.Town.PlacedCount==3&&s.Find(Catalog.BraidedRug)>=0,"No duplicate after saving");
+        Array.Fill(s.Pockets,1);
+        check(!s.PickupCampItem(3,0,out bool full)&&full&&s.Town.PlacedCount==3,"Full pockets leave stack intact");
+        s.HouseTier=1;
+        demand.Prepare(s,null,null,0,false,false);
+        check(demand.Parts[0]==126&&demand.Parts[BuildingCatalog.StarterTentType]==0,"Expanded home uses cottage room");
+    }
+
     private static void Placement(Action<bool,string> check)
     {
         var state=new GameState(73);
@@ -211,7 +239,7 @@ internal static class PocketMenuChecks
             bool bury=PocketMenu.Perform(ground,0,PocketAction.Bury,31,40,0,0);
             check(id==Catalog.LegacyAcorns50000?!bury&&ground.Pockets[0]==id:bury&&ground.Pockets[0]==0&&ground.Town.Ground[ground.Town.GroundCount-1].Item==id&&ground.Town.Ground[ground.Town.GroundCount-1].Kind==1,"only supported GameCube bags can create new buried money");
         }
-        check(Catalog.EntryAt(21)==Catalog.CherrySapling&&Catalog.EntryAt(Catalog.EntryCount-1)==Catalog.GlassesCase&&Catalog.EntryAt(Catalog.EntryCount)==0,"catalog indices retain the cherry sapling and new job content after currency rows are removed");
+        check(Catalog.EntryAt(21)==Catalog.CherrySapling&&Catalog.EntryAt(39)==Catalog.GlassesCase&&Catalog.EntryAt(Catalog.EntryCount)==0,"catalog indices retain the cherry sapling and new job content after currency rows are removed");
         var profiles=new GameState(73){Wallet=17};profiles.Pockets[0]=Catalog.Acorns1000;
         check(PocketMenu.Perform(profiles,0,PocketAction.OpenMoneyBag,0,0,0,0)&&profiles.Wallet==1017,"first villager redeems their own bag");
         profiles.SelectProfile(1);profiles.Wallet=23;profiles.Pockets[0]=Catalog.Acorns10000;profiles.SelectProfile(0);

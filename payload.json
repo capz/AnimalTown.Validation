@@ -281,7 +281,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/PocketMenuChecks.cs",
-      "sha256": "ecf58460eca02d5837d1cc39345524d427f59ff8b1e32beb088acf2f86c9e02c"
+      "sha256": "ed6ebac591f9acd5b2677a0b466d36a5cfa796b4bc51b96c47d4ae94a43fa642"
     },
     {
       "path": "tests/AnimalTown.Checks/PortalResourceWaitChecks.cs",
@@ -873,7 +873,7 @@
     },
     {
       "path": "tests/building-closed-equivalence.py",
-      "sha256": "9216d37efe0120e2e58fdf61fad8479cd7b622337c5ab2e1cc522235b0eb1467"
+      "sha256": "0d7dc1259c9b2da8fb632a1269aaa97d15101f4cc171286fa4793be07f9173ca"
     },
     {
       "path": "tests/dolphin-network.py",
