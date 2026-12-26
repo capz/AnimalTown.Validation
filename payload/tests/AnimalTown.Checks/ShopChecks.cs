@@ -31,7 +31,7 @@ internal static class ShopChecks
             check(mature>=0&&copy.Town.Ground[mature].Item==Catalog.CherrySapling,"normal sapling growth retains the cherry species");
         }
         var shop=s.Town.Shop;
-        check(s.BuildingTypes[7]==1&&BuildingWorld.Size(s,TownShop.Room)==8,"shop has its own reusable building definition");
+        check(s.BuildingTypes[7]==1&&BuildingWorld.Size(s,TownShop.Room)==5,"shop has its own reusable building definition");
         for(int i=0;i<TownShop.CabinetCount;i++){
             int id=TownShop.CabinetItem(i);
             check(Catalog.Has(id,ItemFlags.Tool)||Catalog.Has(id,ItemFlags.Plant)||Catalog.Has(id,ItemFlags.Stationery)||id==Catalog.WorkShirt,"cabinet contains plants, current tools, starter clothing and real writing paper");
@@ -40,6 +40,7 @@ internal static class ShopChecks
         }
         Array.Clear(s.Pockets);s.Wallet=99999;int item=s.Town.Stock[0],price=Catalog.Items[item].Buy;
         check(item>=10&&s.Buy(0)&&s.Town.Stock[0]==0&&s.Wallet==99999-price&&!s.Buy(0),"physical display sells exactly once");
+        s.Town.Spending=25000;s.Rollover(101,100);
         var guest=new GameState(205){Wallet=99999};Array.Clear(guest.Pockets);int guestStock=s.Town.Stock[1];
         check(shop.Buy(s,guest,ShopSource.Display,1)&&guest.Pockets[0]==guestStock&&s.Town.Stock[1]==0&&s.Wallet==99999-price,"guest uses own pockets and money against host stock");
         check(!shop.Buy(s,guest,ShopSource.Display,1),"host and guest cannot both buy the same finite display");
@@ -66,16 +67,16 @@ internal static class ShopChecks
         foreach(var copy in new[]{SaveCodec.Decode(SaveCodec.Encode(s)),SplitSaveCodec.Decode(SplitSaveCodec.Encode(s))})
             check(copy.Town.Shop.Encode().SequenceEqual(shop.Encode())&&copy.Town.Stock.SequenceEqual(s.Town.Stock)&&copy.Savings==s.Savings,"shop stock, NPC possessions and proceeds round trip in both save formats");
         bool rejected=false;try{SaveCodec.EncodeLegacy(s);}catch(InvalidOperationException){rejected=true;}check(rejected,"legacy export cannot silently lose purchased NPC items");
-        s.Rollover(101,100);check(s.Town.Stock.Take(s.Town.StockCount).All(id=>id>=10)&&shop.NpcWallet[0]==Math.Min(20000,npcMoney+500),"next day replenishes daily stock and bounded NPC shopping budget");
+        s.Rollover(102,100);check(s.Town.Stock.Take(s.Town.StockCount).All(id=>id>=10)&&shop.NpcWallet[0]==Math.Min(20000,npcMoney+500),"next day replenishes daily stock and bounded NPC shopping budget");
         // Slot limits, physical stands, guest rules and routes use the same tier.
         for(int tier=0;tier<3;tier++){
-            var room=new GameState(206){Space=TownShop.Room,X=7.7f,Z=7.7f};room.Town.Spending=tier==0?24999:tier==1?25000:100000;room.Rollover(100,100);
+            var room=new GameState(206){Space=TownShop.Room,X=3.8f,Z=3.7f};room.Town.Spending=tier==0?24999:tier==1?25000:100000;room.Rollover(100,100);
             int count=3+tier*2;check(TownShop.SaleSlots(room)==count&&room.Town.StockCount==6+tier*3,"shop tiers expose exactly three, five and seven sale stands");
-            check(BuildingWorld.FixtureCount(room,TownShop.Room)==count+3&&!BuildingWorld.CanStand(room,TownShop.Room,4,4),"one solid central island and only the active wall stands collide");
+            check(BuildingWorld.FixtureCount(room,TownShop.Room)==count+3&&!BuildingWorld.CanStand(room,room.Space,4,4),"one solid central island and only the active wall stands collide");
             for(int slot=0;slot<TownShop.StoredSaleCount;slot++){
                 room.Pockets[0]=10;bool listed=room.Town.Shop.List(room,slot,0,500);
                 check(listed==(slot<count)&&room.Pockets[0]==(listed?0:10),"tier sale limit applies atomically to real item listings");
-                if(slot<TownShop.SaleCount){ShopLayout.Bounds(12+slot,out float x,out float z,out float w,out float d,out _);check(BuildingWorld.CanStand(room,TownShop.Room,x+w*.5f,z+d*.5f)==(slot>=count),"locked stands have no invisible collision");}
+                if(slot<count){ShopLayout.Bounds(room,12+slot,out float x,out float z,out float w,out float d,out _);check(BuildingWorld.CanStand(room,room.Space,x+w*.5f,z+d*.5f)==false,"resale shelf blocks walking");}
             }
             room.Town.Shop.SaleItems[count]=10;room.Town.Shop.SalePrices[count]=500;room.Town.Shop.SaleOwners[count]=room.ActiveProfile;
             guest.Wallet=99999;Array.Clear(guest.Pockets);int guestMoney=guest.Wallet;
@@ -84,14 +85,21 @@ internal static class ShopChecks
             Array.Fill(room.Pockets,1,0,room.Capacity);check(!room.Town.Shop.Remove(room,count)&&room.Town.Shop.SaleItems[count]==10,"reclaiming with full pockets preserves stored stock");room.Pockets[0]=0;
             foreach(var copy in new[]{SaveCodec.Decode(SaveCodec.Encode(room)),SplitSaveCodec.Decode(SplitSaveCodec.Encode(room))})check(TownShop.SaleSlots(copy)==count&&copy.Town.Shop.SaleItems[count]==10&&copy.Town.Shop.Encode().Length==154,"tiers and stored overflow survive both save formats without a schema/budget change");
             check(room.Town.Shop.Remove(room,count)&&room.Pockets[0]==10&&room.Town.Shop.StoredListingCount(room)==0,"stored item can be reclaimed once by its owner");
-            int active=room.Town.StockCount+count+2;var inspected=new HashSet<int>();
+            int daily=tier==0?1:tier==1?3:8;
+            check(TownShop.DailySlots(room)==daily&&BuildingWorld.Size(room,TownShop.Room)==5+2*tier&&room.Town.Shop.Item(room,ShopSource.Display,daily)==0,"only stocked displays can sell");
+            check(BuildingWorld.Available(room,TownShop.Upstairs)==(tier==2),"department store alone has stairs");
+            if(tier==2){
+                check(ShopLayout.Stairs(room,TownShop.Room,7.8f,7,out int floor,out float ax,out float az)&&floor==TownShop.Upstairs&&BuildingWorld.CanStand(room,floor,ax,az),"safe upstairs landing");
+                check(ShopLayout.Stairs(room,floor,ax,az,out int ground,out float bx,out float bz)&&ground==TownShop.Room&&BuildingWorld.CanStand(room,ground,bx,bz),"safe downstairs landing");
+            }
+            int active=daily+count+2;var inspected=new HashSet<int>();
             for(int i=0;i<active;i++)check(inspected.Add(ShopLayout.Inspect(room,i))&&ShopLayout.Active(room,ShopLayout.Inspect(room,i)),"fixture inspection visits each active display exactly once");
             check(ShopLayout.Inspect(room,active)==0,"fixture inspection wraps without visiting locked slots");
             for(int fixture=0;fixture<ShopLayout.FixtureCount;fixture++){
                 if(!ShopLayout.Active(room,fixture))continue;
-                var v=room.Town.Residents[0];v.Space=TownShop.Room;v.PosX=4;v.PosZ=7;
-                ShopLayout.Approach(fixture,out float x,out float z);check(BuildingWorld.CanStand(room,TownShop.Room,x,z)&&ShopLayout.Near(room,x,z)==fixture,"shop interaction point clears collision and selects its own fixture");
-                var nav=new InteriorNavigation();for(int tick=0;tick<800&&!nav.Arrived(1);tick++){nav.BeginTick();nav.Tick(room,1,x,z);check(nav.LastExpansions<=128&&BuildingWorld.CanStand(room,TownShop.Room,v.PosX,v.PosZ),"shop routes respect collision and search budget");}
+                var v=room.Town.Residents[0];room.Space=v.Space=fixture>=3&&fixture<12?TownShop.Upstairs:TownShop.Room;v.PosX=2.5f;v.PosZ=3.7f;
+                ShopLayout.Approach(room,fixture,out float x,out float z);check(BuildingWorld.CanStand(room,room.Space,x,z)&&ShopLayout.Near(room,x,z)==fixture,"shop interaction point clears collision and selects its own fixture");
+                var nav=new InteriorNavigation();for(int tick=0;tick<800&&!nav.Arrived(1);tick++){nav.BeginTick();nav.Tick(room,1,x,z);check(nav.LastExpansions<=128&&BuildingWorld.CanStand(room,room.Space,v.PosX,v.PosZ),"shop routes respect collision and search budget");}
                 check(nav.Arrived(1),"NPC reaches shop fixture "+fixture+" in tier "+tier);
             }
         }
@@ -99,9 +107,9 @@ internal static class ShopChecks
         growth.Space=TownShop.Room;growth.X=.5f;growth.Z=4.7f;
         check(TownShop.SaleSlots(growth)==3&&BuildingWorld.CanStand(growth,TownShop.Room,growth.X,growth.Z),"spending does not spawn wall colliders during the shopping day");growth.Rollover(101,100);check(TownShop.SaleSlots(growth)==7&&BuildingWorld.CanStand(growth,TownShop.Room,growth.X,growth.Z),"overnight upgrades unlock stands and move any overlapping actor to clear floor");
         growth.Space=TownShop.Room;growth.X=growth.Z=4;growth.Town.Residents[0].Space=TownShop.Room;growth.Town.Residents[0].PosX=growth.Town.Residents[0].PosZ=4;
-        foreach(var copy in new[]{SaveCodec.Decode(SaveCodec.Encode(growth)),SplitSaveCodec.Decode(SplitSaveCodec.Encode(growth))})check(BuildingWorld.CanStand(copy,TownShop.Room,copy.X,copy.Z)&&BuildingWorld.CanStand(copy,TownShop.Room,copy.Town.Residents[0].PosX,copy.Town.Residents[0].PosZ),"loading a previous shop layout moves actors out of the new solid island");
-        var journey=new GameState(207){Space=TownShop.Room,X=7.7f,Z=7.7f};journey.Rollover(100,100);
-        var shopper=journey.Town.Residents[0];shopper.Space=TownShop.Room;shopper.PosX=4;shopper.PosZ=7;shopper.JourneyPhase=2;
+        foreach(var copy in new[]{SaveCodec.Decode(SaveCodec.Encode(growth)),SplitSaveCodec.Decode(SplitSaveCodec.Encode(growth))})check(BuildingWorld.CanStand(copy,TownShop.Room,copy.X,copy.Z)&&BuildingWorld.CanStand(copy,TownShop.Room,copy.Town.Residents[0].PosX,copy.Town.Residents[0].PosZ),"loading a previous shop layout moves actors out of the new fixtures");
+        var journey=new GameState(207){Space=TownShop.Room,X=3.8f,Z=3.7f};journey.Rollover(100,100);
+        var shopper=journey.Town.Residents[0];shopper.Space=TownShop.Room;shopper.PosX=2.5f;shopper.PosZ=3.7f;shopper.JourneyPhase=2;
         var journeys=new VillagerJourney();bool left=false;for(int tick=0;tick<1600;tick++){journeys.Tick(journey);if(shopper.Space==0){left=true;break;}}
         check(journey.Town.Shop.NpcCount[0]==1&&journey.Town.Stock.Take(journey.Town.StockCount).Count(id=>id==0)==1&&left,"NPC browses, exhausts one real display and walks back outside");
     }
