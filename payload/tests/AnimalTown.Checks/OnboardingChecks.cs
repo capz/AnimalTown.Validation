@@ -153,8 +153,8 @@ internal static class OnboardingChecks
         check(repo.Load()!.Profiles[2].Created==false&&disk.Writes==writes,"name, appearance and home choices remain unsaved until Save and begin");
         draft.Commit(repo,true);var saved=repo.Load()!;var after=SplitSaveCodec.Encode(saved);var s=draft.State;
         check(saved.ActiveProfile==2&&saved.Name=="Alex"&&saved.Species==5&&saved.HousePlaced&&saved.Town.HouseX==60&&saved.Town.HouseZ==80,"explicit commit verifies and reloads the selected resident and home");
-        int pathWrites=source.Town.Paths.Packed.SequenceEqual(s.Town.Paths.Packed)?0:2;
-        check(disk.Writes==writes+6+pathWrites&&s.Sequence==source.Sequence+1,"onboarding publishes one complete verified save transaction");
+        int townWrites=source.Town.Paths.Packed.SequenceEqual(s.Town.Paths.Packed)&&source.BuildingTypes.SequenceEqual(s.BuildingTypes)?0:2;
+        check(disk.Writes==writes+6+townWrites&&s.Sequence==source.Sequence+1,"onboarding publishes one complete verified save transaction");
         check(houses.SequenceEqual(disk.Files["AT-Houses0"])&&houses.SequenceEqual(disk.Files["AT-Houses1"]),
             "joining a town leaves both NPC house banks untouched");
         check(SaveCodec.Encode(source).SequenceEqual(baseline),"committing a draft never mutates the original source graph");

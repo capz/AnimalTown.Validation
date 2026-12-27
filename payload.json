@@ -77,7 +77,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/BuildingChecks.cs",
-      "sha256": "12242e207628fac8fb9b9233aa95c4b89e2a18874b5a01923349215343842a42"
+      "sha256": "44f92c8c3d042ebf4bad9b5129e3abb76fa03f1bcda978af5cd2bd7472c90968"
     },
     {
       "path": "tests/AnimalTown.Checks/BuildingEntryChecks.cs",
@@ -158,6 +158,10 @@
     {
       "path": "tests/AnimalTown.Checks/Fixtures/town-shop-v9.bin",
       "sha256": "922e80444c1a3e713d8c1d6b4dc0319659bd6398163cbf09cf36f6ced626deeb"
+    },
+    {
+      "path": "tests/AnimalTown.Checks/FurnitureChecks.cs",
+      "sha256": "035b58941a8fff28b68feafcca994e80b32bd995655a0eac039dbdb49cc45b97"
     },
     {
       "path": "tests/AnimalTown.Checks/GodModeChecks.cs",
@@ -249,7 +253,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/OnboardingChecks.cs",
-      "sha256": "014d8cda3d6d264459c28acb80bfdcf4fcbbb2b16b52213cfd6a0388f06fe415"
+      "sha256": "9e9101c067c33b4ce779ad5338a9632558fbf9d1f0ee54532a51322670e846e0"
     },
     {
       "path": "tests/AnimalTown.Checks/OnlineCredentialChecks.cs",
@@ -301,7 +305,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/Program.cs",
-      "sha256": "f7f8ca1229edc388028fdb0b9a78e79a64c3a6c38fdf018540a9536da76019ba"
+      "sha256": "6c90db6e88f8506e06fcad1b0e72d90068e2d27053065ad066ed7519a09246b8"
     },
     {
       "path": "tests/AnimalTown.Checks/RenderDebugChecks.cs",
@@ -337,7 +341,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ShopChecks.cs",
-      "sha256": "09dbf6e53b7c5fb0e3aae3b3da2c46e8111ef8a4ff07d7087bad28714fe05f43"
+      "sha256": "caee0a1192ef0ffecedd4de7e654224e9d913b1774cd62e2caf81d2ffb1fd674"
     },
     {
       "path": "tests/AnimalTown.Checks/SnowEdgesChecks.cs",
