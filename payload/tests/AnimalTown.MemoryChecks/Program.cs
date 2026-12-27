@@ -100,10 +100,21 @@ Clock.Timestamp+=VisualMemoryPressure.FailureBackoffUs+1;
 bool startupReady=false;for(int i=0;i<64&&!startupReady;i++){startup.Memory.Observe(NativeMemory.FreeBytes-Model.Bytes,NativeMemory.Failures,0,Clock.Timestamp);startupReady=startup.AdvanceLoading(state);Clock.Timestamp++;}
 Check(startupReady&&startup.Ready(0)&&startup.Ready(1)&&startup.Ready(KobanSite.Definition)&&Model.Live>0&&Model.Live<BuildingCatalog.Count*2,"startup recovers just the visible shared exterior definitions after memory returns");
 startup.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"retrying startup preserves teardown ownership");
-state.Space=1;state.Town.Residents[0].Space=24;
+state.Space=1;state.Town.Residents[0].Space=TownShop.Room;
+loads=Model.Loads;
 var indoorStartup=new BuildingRenderer(new Transform());while(!indoorStartup.AdvanceLoading(state)){}
-Check(indoorStartup.ReadyForSpace(state,1)&&!indoorStartup.ReadyForSpace(state,24)&&Model.Live==6,"indoor save reads only its own room parts without any exterior kit or unseen NPC shop interior");
+Check(indoorStartup.ReadyForSpace(state,1)&&!indoorStartup.ReadyForSpace(state,KobanSite.Room)&&
+    !indoorStartup.ExteriorReady(state.BuildingTypes[0])&&Model.Loads==loads+6&&Model.Live==6&&ModelInstance.Live==6,
+    "indoor save reads only the current cottage floor, four walls and door even with an NPC in the shop");
 indoorStartup.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"indoor startup has exact owner teardown");
+// ShopInterior owns the shop meshes. ReadyForSpace reports availability,
+// so verify that the generic building renderer actually reads no models.
+state.Space=TownShop.Room;loads=Model.Loads;
+using(var shopStartup=new BuildingRenderer(new Transform())){
+    Check(shopStartup.AdvanceLoading(state)&&shopStartup.ReadyForSpace(state,TownShop.Room)&&
+        Model.Loads==loads&&Model.Live==0&&ModelInstance.Live==0&&shopStartup.ResidentBytes==0,
+        "an available shop needs no generic room models or exterior kit");
+}
 state.Space=KobanSite.Room;state.BuildingTypes[KobanSite.Building]=KobanSite.Definition;
 var kobanStartup=new BuildingRenderer(new Transform());while(!kobanStartup.AdvanceLoading(state)){}
 Check(kobanStartup.ReadyForSpace(state,KobanSite.Room)&&!kobanStartup.ReadyForSpace(state,1)&&Model.Live==6,"koban save reads only its current room without unrelated exterior or interior parts");

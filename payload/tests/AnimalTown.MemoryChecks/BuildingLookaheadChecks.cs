@@ -96,14 +96,26 @@ internal static class BuildingLookaheadChecks
                     "expired completed exterior guard disposes even with zero adoption credit");
             }
 
-            state=Fixture();state.Space=TownShop.Room;Model.ModelBytes=100*1024;NativeMemory.FreeBytes=10*1024*1024;
+            // Keep the koban pinned by a real door request while the cottage is
+            // in the exterior guard. Leaving a room would retire its parts
+            // before the optional read could exercise the component cap.
+            state=Fixture();Model.ModelBytes=100*1024;NativeMemory.FreeBytes=10*1024*1024;
+            doors.Actors[0].Phase=DoorPhase.Waiting;
+            doors.Actors[0].Source=new ActorLocation(0,state.X,state.Z,0);
+            doors.Actors[0].Destination=new ActorLocation(KobanSite.Room,3,5,0);
             using(var renderer=new BuildingRenderer(new Transform())){
-                while(!renderer.AdvanceLoading(state)){}
-                check(renderer.ResidentBytes>768*1024-272*1024&&renderer.ResidentBytes<=768*1024,
-                    "component-cap fixture retains legitimate current-room ownership within its original limit");
-                state.Space=0;renderer.PrepareDemand(state,doors,Clock.Timestamp,false);int loads=Model.Loads;
+                while(!renderer.AdvanceLoading(state,doors)){}
+                int pinned=renderer.ResidentBytes,loads=Model.Loads;
+                check(renderer.ReadyForSpace(state,KobanSite.Room)&&pinned>768*1024-272*1024&&pinned<=768*1024,
+                    "the requested room leaves less than one exterior read of component headroom");
                 renderer.PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,false,allowOptional:true);
-                check(Model.Loads==loads,"conservative exterior preloading never spends beyond remaining component-cap headroom");
+                check(Model.Loads==loads&&renderer.ResidentBytes==pinned,
+                    "conservative exterior preloading never spends beyond remaining component-cap headroom");
+                doors.Actors[0].Phase=DoorPhase.Idle;
+                renderer.PrepareDemand(state,doors,Clock.Timestamp,false);
+                renderer.PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,false,allowOptional:true);
+                renderer.PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,false,allowOptional:true);
+                check(Model.Loads==loads+1,"the same guard starts a read once the canceled room releases its parts");
             }
             check(Model.Live==0&&ModelInstance.Live==0&&Model.Bytes==0,"all lookahead and component-cap fixtures release exact native ownership");
         }finally{Model.ModelBytes=originalBytes;NativeMemory.FreeBytes=originalFree;Model.DeferNext=false;}
