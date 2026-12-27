@@ -69,7 +69,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/AnimalTown.Checks.csproj",
-      "sha256": "c6de3b291646695e3e7be4173a666171b5e53b57dcfba9ebad72429cd792ce69"
+      "sha256": "21bcddde25f1dc08fb09d181155caffefa400bcb0e74871b1fa3215d7c2d4472"
     },
     {
       "path": "tests/AnimalTown.Checks/AutomaticRunChecks.cs",
@@ -161,7 +161,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/FurnitureChecks.cs",
-      "sha256": "035b58941a8fff28b68feafcca994e80b32bd995655a0eac039dbdb49cc45b97"
+      "sha256": "4dc25677266499cc2223e7b6cb272d3c99b60bcdeb9b60b0703a3fa04573c090"
     },
     {
       "path": "tests/AnimalTown.Checks/GodModeChecks.cs",
@@ -285,7 +285,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/PocketMenuChecks.cs",
-      "sha256": "ed6ebac591f9acd5b2677a0b466d36a5cfa796b4bc51b96c47d4ae94a43fa642"
+      "sha256": "74c185233ce46209042c0d0707ca90e0f2eb4530613b1417ad9d8cb52fa7d219"
     },
     {
       "path": "tests/AnimalTown.Checks/PortalResourceWaitChecks.cs",

@@ -3,6 +3,12 @@ using Dolphin.Input;
 
 internal sealed partial class TownGame
 {
+    private sealed class DecorCard:ISaveStorage
+    {
+        private readonly Dictionary<string,byte[]> files=new();
+        public byte[] Read(string name)=>files[name].ToArray();
+        public void Write(string name,byte[] bytes)=>files[name]=bytes.ToArray();
+    }
     internal static void CheckFurniture(Action<bool,string> check)
     {
         GameState Room()
@@ -16,10 +22,20 @@ internal sealed partial class TownGame
         void Place(GameState s,int id,int x,int z,int rotation=0)
         {
             s.Pockets[0]=id;
-            check(PocketMenu.Perform(s,0,PocketAction.Place,x,z,rotation,s.Space)&&s.Pockets[0]==0,$"Place {id} at {x},{z}");
+            check(s.Place(0,x,z,rotation,s.Space)&&s.Pockets[0]==0,$"Place {id} at {x},{z}");
         }
-        // The near cell must remain reachable even for the bedroll's far end.
+        var editor=new Decoration();
         var all=Room();
+        foreach(var def in Catalog.Items.Where(i=>(i.Flags&ItemFlags.Place)!=0))
+        for(int r=0;r<4;r++){
+            all.X=3.5f;all.Z=4.5f;all.Pockets[0]=def.Id;
+            check(!PocketMenu.HasAction(all,0,1,PocketAction.Place),"No duplicate placement in the local pocket menu");
+            check(editor.Begin(all,0,-1)&&editor.Choose(all,0),"Choose furniture");
+            for(int i=0;i<r;i++)editor.Turn();
+            check(editor.Commit(all)&&all.Town.Placed[0].Rotation==r&&all.Pockets[0]==0,$"Place {def.Id} turn {r} from backpack {editor.Block(all)} count {all.Town.PlacedCount}, rotation {all.Town.Placed[0].Rotation}, pocket {all.Pockets[0]}");
+            check(editor.Pack(all)&&all.Town.PlacedCount==0&&all.Pockets[0]==def.Id,"Pack same item");
+        }
+        // Hosted proposals keep the whole-cell, nearest-edge calculation.
         foreach(var def in Catalog.Items.Where(i=>(i.Flags&ItemFlags.Place)!=0))
         for(int r=0;r<4;r++)
         foreach(var (dx,dz) in new[]{(0,-1),(-1,0),(1,0),(0,1)}){
@@ -27,77 +43,96 @@ internal sealed partial class TownGame
             Furniture.Ahead(all,def.Id,r,dx,dz,out int x,out int z);
             Place(all,def.Id,x,z,r);
             check(Furniture.Covers(all.Town.Placed[0],(int)all.X+dx,(int)all.Z+dz)&&
-                Furniture.DistanceSquared(def.Id,r,x,z,all.X,all.Z)==1&&Furniture.Facing(all,dx,dz,false)==0,"Grab nearest occupied cell");
-            check(Furniture.PickUp(all,dx,dz,out _)&&all.Town.PlacedCount==0&&all.Pockets[0]==def.Id,"B returns the same item");
+                Furniture.DistanceSquared(def.Id,r,x,z,all.X,all.Z)==1,"Nearest occupied cell");
+            check(editor.Begin(all,dx,dz)&&editor.Pack(all),"Pack from any occupied cell");
         }
         var a=Room();
         Place(a,Catalog.BraidedRug,3,3);
-        check(BuildingWorld.CanStand(a,1,3.5f,3.5f)&&!a.CanPlace(Catalog.BraidedRug,4,4,0,1,0),"Walk on a rug without stacking rugs");
+        check(BuildingWorld.CanStand(a,1,3.5f,3.5f)&&!a.CanPlace(Catalog.BraidedRug,4,4,0,1,0),"Walk on rug without stacking rugs");
         Place(a,Furniture.Table,3,3);
         Place(a,Furniture.Lamp,3,3);
         Place(a,Catalog.CampLantern,4,3);
-        check(!a.CanPlace(Furniture.Chair,3,3,0,1,0)&&!a.CanPlace(Furniture.Chime,4,3,0,1,0),"Only one small object per surface cell");
         var table=a.Town.Placed[1];var lamp=a.Town.Placed[2];var lantern=a.Town.Placed[3];
-        check(Furniture.Adjust(a,0,-1,1,0)&&table.Z==2&&a.Z==3.5f&&lamp.Z==2&&lantern.Z==2,"Push table with both items");
-        check(Furniture.Adjust(a,0,-1,-1,0)&&table.Z==3&&a.Z==4.5f&&lamp.Z==3&&lantern.Z==3,"Pull both items back across rug");
-        check(Furniture.Adjust(a,0,-1,0,1)&&table.Rotation==1&&table.Z==2&&lamp.Z==2&&lantern.Z==3&&lantern.X==3&&lamp.Rotation==1,"Turn table toward free floor with contents");
+        check(editor.Begin(a,0,-1)&&editor.Selected(a)==table,"Front of a stack selects the base");
+        editor.Move(0,-1);
+        check(editor.Selected(a)==lamp,"Rear half selects the item on top");
+        editor.Move(0,1);
+        check(editor.Lift(a),"Lift loaded table");
+        editor.Move(1,0);
+        check(editor.Preview.Left==3.5f&&table.Left==3&&lamp.Left==3,"Moving a draft cannot change town data");
+        editor.ToggleGrid();editor.Move(1,0);
+        check(editor.Preview.Left==4.5f,"Grid switch changes step without rounding");
+        editor.Cancel();
+        check(table.Left==3&&lamp.Left==3&&lantern.Left==4&&a.Town.PlacedCount==4,"Cancel retains stack");
+        editor.ToggleGrid();editor.Lift(a);editor.Move(1,0);
+        check(editor.Commit(a)&&lamp.Left==3.5f&&lantern.Left==4.5f&&a.Town.Placed[0].Left==3,"Move both lamps over a stationary rug");
+        for(int i=0;i<4;i++){
+            check(editor.Lift(a),"Reselect loaded base");editor.Turn();
+            check(editor.Commit(a)&&Furniture.On(lamp,table)&&Furniture.On(lantern,table),"Rotate loaded table");
+        }
+        check(table.Left==3.5f&&table.Back==3&&lamp.Left==3.5f&&lantern.Left==4.5f&&lamp.Rotation==0,"Four turns restore original offsets");
+        check(!BuildingWorld.CanStand(a,1,5.25f,3.5f)&&BuildingWorld.CanStand(a,1,3,3.5f),"Collision follows half tile");
+        Decoration.ToggleLight(a);check(Decoration.Dark(a),"Room light turned off");
+        a.Space=16;check(!Decoration.Dark(a)&&!editor.Begin(a,0,0),"No editing or light leakage into neighbour's house");
+        a.Space=1;
         Array.Reverse(a.Town.Placed,0,4);
         foreach(var saved in new[]{SplitSaveCodec.Decode(SplitSaveCodec.Encode(a)),SaveCodec.Decode(SaveCodec.Encode(a))}){
-            check(Furniture.SupportHeight(saved.Town,saved.Town.Placed[0])>0&&Furniture.Facing(saved,0,-1,false)==2,"Load surface after its contents");
-            check(Furniture.PickUp(saved,0,-1,out _)&&saved.Find(Catalog.CampLantern)>=0,"Take near item first");
-            check(Furniture.PickUp(saved,0,-1,out _)&&saved.Find(Furniture.Lamp)>=0,"No floating far item");
-            check(Furniture.PickUp(saved,0,-1,out _)&&saved.Find(Furniture.Table)>=0,"Take base after contents");
-            check(Furniture.PickUp(saved,0,-1,out _)&&saved.Find(Catalog.BraidedRug)>=0&&saved.Town.PlacedCount==0,"Rug last");
+            check(Decoration.Dark(saved)&&saved.Town.Placed[2].Left==3.5f&&Furniture.SupportHeight(saved.Town,saved.Town.Placed[0])>0,"Load half-tile stack after contents and preserve light");
+            check(editor.Begin(saved,0,-1)&&editor.Pack(saved)&&saved.Find(Catalog.CampLantern)>=0,"Take first tabletop item");
+            check(editor.Pack(saved)&&saved.Find(Furniture.Lamp)>=0,"No floating far item");
+            check(editor.Pack(saved)&&saved.Find(Furniture.Table)>=0,"Take base after contents");
+            check(editor.Pack(saved)&&saved.Find(Catalog.BraidedRug)>=0&&saved.Town.PlacedCount==0,"Rug last");
         }
+        var card=new DecorCard();var repo=new SaveRepository(card);
+        repo.Save(a);Decoration.ToggleLight(a);repo.Save(a);
+        var loaded=new SaveRepository(card).Load()!;
+        check(!Decoration.Dark(loaded)&&loaded.Town.Placed[2].Left==3.5f,"Incremental save clears the lighting override and keeps the offset");
+        Decoration.ToggleLight(loaded);repo.Save(loaded);
+        check(Decoration.Dark(new SaveRepository(card).Load()!),"Incremental save of light alone persists");
         var b=Room();
-        Place(b,Catalog.CampCrate,3,3);Place(b,Furniture.Chime,3,3);
-        Place(b,Furniture.Stall,3,2);
-        check(!Furniture.Adjust(b,0,-1,1,0)&&b.Z==4.5f&&b.Town.Placed[1].Z==3,"Occupied push is atomic");
-        Array.Fill(b.Pockets,1);
-        check(!Furniture.PickUp(b,0,-1,out bool full)&&full&&b.Town.PlacedCount==3,"Full pockets leave stack intact");
-        Array.Clear(b.Pockets);
-        check(Furniture.Adjust(b,0,-1,-1,0)&&b.Town.Placed[1].Z==4&&b.Town.Placed[0].Z==4,"Crate carries chime");
-        check(Furniture.PickUp(b,0,-1,out _)&&b.Find(Furniture.Chime)>=0,"Take chime first");
+        Place(b,Catalog.CampCrate,3,3);Place(b,Furniture.Chime,3,3);Place(b,Furniture.Stall,3,2);
+        editor.Begin(b,0,-1);editor.Lift(b);editor.Move(0,-1);
+        check(!editor.Commit(b)&&editor.Carrying&&b.Town.Placed[1].Z==3,"Blocked half step retains draft and leaves stack intact");
+        editor.Cancel();Array.Fill(b.Pockets,1);
+        check(!editor.Pack(b)&&b.Town.PlacedCount==3,"Full pockets leave stack intact");
+        Array.Clear(b.Pockets);editor.Lift(b);editor.Move(1,0);
+        check(editor.Commit(b)&&b.Town.Placed[1].Left==3.5f,"Crate carries chime");
+        check(editor.Pack(b)&&b.Find(Furniture.Chime)>=0,"Take chime first");
         b.Town.Placed[0].Owner=7;
-        check(!Furniture.PickUp(b,0,-1,out _)&&!Furniture.Adjust(b,0,-1,0,1),"Other resident's placement is protected");
+        check(!editor.Pack(b)&&!editor.Lift(b),"Other resident's placement is protected");
         var c=Room();
         Place(c,Furniture.Chair,3,3);
         var npc=c.Town.Residents[0];npc.Space=1;npc.PosX=3.5f;npc.PosZ=2.5f;
-        check(!Furniture.Adjust(c,0,-1,1,0),"Do not push onto a neighbour");
-        npc.PosZ=5.5f;
-        check(!Furniture.Adjust(c,0,-1,-1,0),"Do not pull through a neighbour");
-        c.Pockets[0]=Furniture.Chair;
-        check(!c.Place(0,3,4,0,1)&&!c.Place(0,3,5,0,1)&&!c.Place(0,3,7,0,1)&&c.Pockets[0]!=0,"Placement protects player, neighbours and door");
-        c.X=3.5f;c.Z=1.5f;Place(c,Furniture.Table,3,0);
-        check(!Furniture.Adjust(c,0,-1,1,0)&&!Furniture.Adjust(c,0,-1,0,1),"Wall rejects push and turn");
-        var g=Room();g.Space=0;g.GardenTier=1;g.Town.GroundCount=0;g.X=13.5f;g.Z=27.5f;
-        Place(g,Furniture.Chair,13,26);
-        check(!Furniture.Adjust(g,0,-1,1,0)&&Furniture.PickUp(g,0,-1,out _),"Garden fence and mailbox stay clear");
-        check(PocketMenu.Perform(g,0,PocketAction.Drop,13,26,0,0)&&g.Pickup(13,26)&&g.Town.GroundCount==0&&!g.Pickup(13,26),"Player drop is never duplicated as a wild find");
-        var blocked=Room();
-        Place(blocked,Furniture.Table,3,3);
-        Place(blocked,Furniture.Chime,4,3);
-        Place(blocked,Furniture.Chair,3,5);
-        int objectVersion=blocked.Town.ObjectVersion;
-        check(!Furniture.Adjust(blocked,0,-1,-1,0)&&blocked.Town.ObjectVersion==objectVersion&&
-            blocked.Z==4.5f&&blocked.Town.Placed[0].Z==3&&blocked.Town.Placed[1].Z==3,"Blocked retreat preserves both objects and player");
-        var edge=Room();edge.X=7.5f;
-        Furniture.Ahead(edge,Furniture.Table,0,0,-1,out int ex,out int ez);
-        check(ex==6&&ez==3,"Side-wall placement keeps the near cell in front");
-        Place(edge,Furniture.Table,ex,ez);
-        check(Furniture.Facing(edge,0,-1,true)==0,"Grab the far end of a table along the wall");
+        editor.Begin(c,0,-1);editor.Lift(c);editor.Move(0,-1);
+        check(!editor.Commit(c),"Do not place on a neighbour");
+        for(int i=0;i<12;i++)editor.Move(0,1);
+        check(!editor.Commit(c)&&editor.Block(c)!.Contains("doorway"),"Keep exit clear");
+        editor.Cancel();c.Pockets[0]=Furniture.Chair;
+        check(editor.Choose(c,0),"Draft a new chair");c.Pockets[0]=Furniture.Table;
+        check(!editor.Commit(c)&&c.Town.PlacedCount==1&&c.Pockets[0]==Furniture.Table,"Stale pocket cannot duplicate furniture");
+        var garden=Room();garden.Space=0;garden.X=13.5f;garden.Z=23.5f;garden.Pockets[0]=Catalog.CampCrate;garden.Pockets[1]=Furniture.Chair;
+        check(editor.Begin(garden,0,1)&&!editor.Choose(garden,0)&&editor.Choose(garden,1)&&editor.Commit(garden),"Garden accepts only outdoor furniture");
+        Decoration.ToggleLight(garden);check(!Decoration.Dark(garden),"No garden light override");
+        garden.X=1;check(!editor.Begin(garden,0,0),"No remote editing outside plot");
+
         var play=Room();Place(play,Furniture.Table,3,3);
-        var game=new TownGame(play);
-        ControllerState Pad(float x,float y)=>new ControllerState(1,(int)ControllerButton.A,0,0,new StickState(x,y),default,0,0);
-        check(game.GrabFurniture(),"A grabs table");
-        game.Step(Pad(0,1));
-        check(play.Z==3.5f&&game.slideTicks>0&&play.Town.Placed[0].Z==2,"Forward slides player and table");
-        for(int i=0;i<8;i++)game.Step(Pad(0,0));
-        for(int i=0;i<30;i++)game.Step(Pad(1,0));
-        check(play.Town.Placed[0].Rotation==1,"Sideways hold turns once until neutral");
-        game.Step(Pad(0,0));game.Step(Pad(-1,0));
-        check(play.Town.Placed[0].Rotation==0,"Opposite nudge reverses turn");
-        game.Step(default);
-        check(game.heldFurniture==null,"Release A to let go");
+        var game=new TownGame(play){screen="decorate"};
+        check(game.decor.Begin(play,0,-1),"Enter decoration mode");
+        void Pad(ControllerButton key=0,float x=0,float y=0,bool held=false)
+        {
+            game.DecorationInput(new ControllerState(1,(int)key,held?0:(int)key,0,new StickState(x,y),default,0,0));
+        }
+        Pad(ControllerButton.A);Pad();
+        check(play.Town.Placed[0].Rotation==1,"Tap A turns once");
+        Pad(ControllerButton.A);Pad(ControllerButton.A,1,0,true);Pad();
+        check(play.Town.Placed[0].Left==4&&!game.decor.Carrying,"Drag and release moves half a tile");
+        Pad(ControllerButton.DPadLeft);Pad(ControllerButton.A);Pad(ControllerButton.A,1,0,true);Pad(ControllerButton.R|ControllerButton.A);Pad(ControllerButton.B);
+        check(!game.decor.HalfTiles&&play.Town.Placed[0].Left==4&&play.Town.Placed[0].Rotation==1,"Cancel also discards rotation");
+        Pad(ControllerButton.DPadRight);Pad(ControllerButton.DPadUp);Pad(ControllerButton.Y);
+        check(game.decor.HalfTiles&&Decoration.Dark(play)&&play.Town.PlacedCount==0,"Grid, light and pack buttons");
+        Pad(ControllerButton.X);Pad(ControllerButton.A);Pad(ControllerButton.A);
+        check(!game.decorStock&&play.Town.PlacedCount==1,"Pick and confirm from filtered stock");
+        Pad(ControllerButton.DPadDown);
+        check(game.screen=="world"&&Decoration.Dark(play),"Done returns to normal play without resetting light");
     }
 }
