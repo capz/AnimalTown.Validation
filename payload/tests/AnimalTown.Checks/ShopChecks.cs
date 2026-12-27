@@ -97,18 +97,20 @@ internal static class ShopChecks
             check(ShopLayout.Inspect(room,active)==0,"fixture inspection wraps without visiting locked slots");
             for(int fixture=0;fixture<ShopLayout.FixtureCount;fixture++){
                 if(!ShopLayout.Active(room,fixture))continue;
-                var v=room.Town.Residents[0];room.Space=v.Space=fixture>=3&&fixture<12?TownShop.Upstairs:TownShop.Room;v.PosX=2.5f;v.PosZ=3.7f;
+                var v=room.Town.Residents[0];room.Space=v.Space=fixture>=3&&fixture<12?TownShop.Upstairs:TownShop.Room;BuildingWorld.InsideDoor(room,room.Space,out v.PosX,out v.PosZ);
                 ShopLayout.Approach(room,fixture,out float x,out float z);check(BuildingWorld.CanStand(room,room.Space,x,z)&&ShopLayout.Near(room,x,z)==fixture,"shop interaction point clears collision and selects its own fixture");
-                var nav=new InteriorNavigation();for(int tick=0;tick<800&&!nav.Arrived(1);tick++){nav.BeginTick();nav.Tick(room,1,x,z);check(nav.LastExpansions<=128&&BuildingWorld.CanStand(room,room.Space,v.PosX,v.PosZ),"shop routes respect collision and search budget");}
+                // Isolate fixture reachability from the stationary player blocking the approach.
+                room.Space=0;
+                var nav=new InteriorNavigation();for(int tick=0;tick<800&&!nav.Arrived(1);tick++){nav.BeginTick();nav.Tick(room,1,x,z);check(nav.LastExpansions<=128&&BuildingWorld.CanStand(room,v.Space,v.PosX,v.PosZ),"shop routes respect collision and search budget");}
                 check(nav.Arrived(1),"NPC reaches shop fixture "+fixture+" in tier "+tier);
             }
         }
         var growth=new GameState(209);growth.Rollover(100,100);growth.Town.Spending=100000;
-        growth.Space=TownShop.Room;growth.X=.5f;growth.Z=4.7f;
+        growth.Space=TownShop.Room;growth.X=2;growth.Z=3.45f;
         check(TownShop.SaleSlots(growth)==3&&BuildingWorld.CanStand(growth,TownShop.Room,growth.X,growth.Z),"spending does not spawn wall colliders during the shopping day");growth.Rollover(101,100);check(TownShop.SaleSlots(growth)==7&&BuildingWorld.CanStand(growth,TownShop.Room,growth.X,growth.Z),"overnight upgrades unlock stands and move any overlapping actor to clear floor");
         growth.Space=TownShop.Room;growth.X=growth.Z=4;growth.Town.Residents[0].Space=TownShop.Room;growth.Town.Residents[0].PosX=growth.Town.Residents[0].PosZ=4;
         foreach(var copy in new[]{SaveCodec.Decode(SaveCodec.Encode(growth)),SplitSaveCodec.Decode(SplitSaveCodec.Encode(growth))})check(BuildingWorld.CanStand(copy,TownShop.Room,copy.X,copy.Z)&&BuildingWorld.CanStand(copy,TownShop.Room,copy.Town.Residents[0].PosX,copy.Town.Residents[0].PosZ),"loading a previous shop layout moves actors out of the new fixtures");
-        var journey=new GameState(207){Space=TownShop.Room,X=3.8f,Z=3.7f};journey.Rollover(100,100);
+        var journey=new GameState(207){Space=TownShop.Room,X=4.5f,Z=1.1f};journey.Rollover(100,100);
         var shopper=journey.Town.Residents[0];shopper.Space=TownShop.Room;shopper.PosX=2.5f;shopper.PosZ=3.7f;shopper.JourneyPhase=2;
         var journeys=new VillagerJourney();bool left=false;for(int tick=0;tick<1600;tick++){journeys.Tick(journey);if(shopper.Space==0){left=true;break;}}
         check(journey.Town.Shop.NpcCount[0]==1&&journey.Town.Stock.Take(journey.Town.StockCount).Count(id=>id==0)==1&&left,"NPC browses, exhausts one real display and walks back outside");

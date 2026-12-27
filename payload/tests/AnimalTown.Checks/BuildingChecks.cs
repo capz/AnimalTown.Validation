@@ -181,7 +181,7 @@ internal static class BuildingChecks
         var s=new GameState(567);
         Array.Fill(s.Town.Tiles,(byte)Terrain.Grass);Array.Clear(s.Town.Elevation);
         s.Town.GroundCount=0;s.X=64.5f;s.Z=60.5f;
-        check(s.Town.AddGround(10,64,61,0,0)&&s.Pickup(64,61)&&s.Find(10)>=0,"pickup still puts the item in the backpack");
+        check(s.Town.AddGeneratedGround(10,64,61,0)&&s.Pickup(64,61)&&s.Find(10)>=0,"pickup still puts the item in the backpack");
         var drop=s.Town.Ground[0];
         float dx=drop.X+.5f-s.X,dz=drop.Z+.5f-s.Z;
         check(s.Town.GroundCount==1&&dx*dx+dz*dz>=3600&&s.Town.FindGround(64,61)<0&&s.CanWalk(drop.X+.5f,drop.Z+.5f,0),
