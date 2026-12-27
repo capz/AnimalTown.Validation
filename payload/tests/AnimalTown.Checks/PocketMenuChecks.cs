@@ -88,8 +88,8 @@ internal static class PocketMenuChecks
         check(demand.Parts[BuildingCatalog.StarterTentType]==124,"Tent floor and walls without a cottage door");
         s=SplitSaveCodec.Decode(SplitSaveCodec.Encode(s));
         check(s.PickupCampItem(3,0,out _)&&s.Find(Catalog.CampLantern)>=0,"Lift lantern before crate");
-        check(PocketMenu.Perform(s,s.Find(Catalog.CampLantern),PocketAction.Place,3,0,1,1),"Restack lantern");
-        check(s.PickupCampItem(0,2,out _)&&PocketMenu.Perform(s,s.Find(Catalog.Bedroll),PocketAction.Place,0,0,2,1),"Move bedroll");
+        check(s.Place(s.Find(Catalog.CampLantern),3,0,1,1),"Restack lantern");
+        check(s.PickupCampItem(0,2,out _)&&s.Place(s.Find(Catalog.Bedroll),0,0,2,1),"Move bedroll");
         check(s.PickupCampItem(1,1,out _),"Take rug");
         s=SplitSaveCodec.Decode(SplitSaveCodec.Encode(s));s.FurnishStarterTent();
         check(s.Town.PlacedCount==3&&s.Find(Catalog.BraidedRug)>=0,"No duplicate after saving");
@@ -105,16 +105,16 @@ internal static class PocketMenuChecks
         var state=new GameState(73);
         check(state.PlaceHouse(12,22,false),"placement reason fixture has a home");
         state.Pockets[0]=11;
-        check(!PocketMenu.Perform(state,0,PocketAction.Place,17,25,0,0,out string reason)&&
+        check(!state.Place(0,17,25,0,0,out string reason)&&
             reason.Contains("fence")&&state.Pockets[0]==11&&state.Town.PlacedCount==0,
             "a two-tile footprint against the fence explains the obstruction and keeps the item");
         state.Pockets[0]=10;
-        check(!PocketMenu.Perform(state,0,PocketAction.Place,1,3,0,1,out reason)&&reason.Contains("doorway"),
+        check(!state.Place(0,1,3,0,1,out reason)&&reason.Contains("doorway"),
             "a blocked door has a specific placement explanation");
-        check(PocketMenu.Perform(state,0,PocketAction.Place,0,0,0,1,out reason)&&reason.Length==0&&state.Pockets[0]==0,
+        check(state.Place(0,0,0,0,1,out reason)&&reason.Length==0&&state.Pockets[0]==0,
             "a successful placement has no failure reason");
         state.Pockets[0]=10;
-        check(!PocketMenu.Perform(state,0,PocketAction.Place,0,0,0,1,out reason)&&
+        check(!state.Place(0,0,0,0,1,out reason)&&
             reason.Contains("already furniture")&&state.Pockets[0]==10&&state.Town.PlacedCount==1,
             "occupied furniture explains the failed placement without moving either object");
         state.Pockets[0]=1;
