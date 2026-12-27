@@ -184,8 +184,8 @@ try{
     $appManifest=@{Schema=1;Profile='sd-app';Commit=('a'*40);Version='1.2.3';Files=@{'default.dol'=$runtimeHash}}
     $archive=[IO.Compression.ZipFile]::Open($videoZip,[IO.Compression.ZipArchiveMode]::Create)
     try{
-        $stream=$archive.CreateEntry('apps/animaltown/default.dol').Open();try{$stream.Write($runtimeBytes)}finally{$stream.Dispose()}
-        $stream=$archive.CreateEntry('apps/animaltown/depot-package.json').Open();try{$stream.Write([Text.Encoding]::UTF8.GetBytes(($appManifest|ConvertTo-Json -Depth 4)))}finally{$stream.Dispose()}
+        $stream=$archive.CreateEntry('Games/AnimalTown/default.dol').Open();try{$stream.Write($runtimeBytes)}finally{$stream.Dispose()}
+        $stream=$archive.CreateEntry('Games/AnimalTown/depot-package.json').Open();try{$stream.Write([Text.Encoding]::UTF8.GetBytes(($appManifest|ConvertTo-Json -Depth 4)))}finally{$stream.Dispose()}
     }finally{$archive.Dispose()}
     & python3 (Join-Path $PSScriptRoot '../tools/release-bundle.py') attach $videoZip $videoReports
     Assert ($LASTEXITCODE -eq 0) 'The release bundle must accept every file emitted by the video publisher'

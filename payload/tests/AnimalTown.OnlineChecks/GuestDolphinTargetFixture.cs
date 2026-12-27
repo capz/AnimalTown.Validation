@@ -53,13 +53,16 @@ static partial class DolphinTargetFixture
         }
         // The same three distinct actor goals in both actual interiors allow
         // their original camera projections to be compared without relocating actors.
+        const float row=ShopLayout.CounterFront+.45f,aisleX=1.1f;
         foreach(var entry in new[]{(0,"house"),(7,"shop")})
             foreach(var role in new[]{("owner",.75f),("console",2f),("guest",3.25f)})
-                points.Add(new(entry.Item2+"-visible-"+role.Item1,BuildingWorld.Space(entry.Item1),role.Item2,1.35f,entry.Item1));
-        // Go around the production display island using ordinary movement.
-        points.Add(new("shop-aisle-south",TownShop.Room,1.5f,6.65f,7));
-        points.Add(new("shop-aisle-north",TownShop.Room,1.5f,1.35f,7));
-        foreach(var point in points)if(!BuildingWorld.CanStand(destination,point.room,point.x,point.z,0,false))throw new FormatException("guest-route-point-blocked");
+                points.Add(new(entry.Item2+"-visible-"+role.Item1,BuildingWorld.Space(entry.Item1),role.Item2,row,entry.Item1));
+        // Turn at the exit row in each shop size, then walk between
+        // the consignment stands and the nearest display island.
+        BuildingWorld.InsideDoor(destination,TownShop.Room,out _,out float doorZ);
+        points.Add(new("shop-aisle-south",TownShop.Room,aisleX,doorZ-.4f,7));
+        points.Add(new("shop-aisle-north",TownShop.Room,aisleX,row,7));
+        foreach(var point in points)if(!BuildingWorld.CanStand(destination,point.room,point.x,point.z,0,false))throw new FormatException($"guest-route-point-blocked: {point.name} in room {point.room} at ({point.x}, {point.z})");
         return points.ToArray();
     }
     public static async Task RunGuest(string origin,string output,string cardSlot,bool prepareOnly)
