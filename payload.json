@@ -69,7 +69,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/AnimalTown.Checks.csproj",
-      "sha256": "21bcddde25f1dc08fb09d181155caffefa400bcb0e74871b1fa3215d7c2d4472"
+      "sha256": "041dbfe5592f57a37ff5ce7ba74076f83859a68ad0f8f5c3719e6149be157b5b"
     },
     {
       "path": "tests/AnimalTown.Checks/AutomaticRunChecks.cs",
@@ -237,7 +237,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ModelTextureResidencyChecks.cs",
-      "sha256": "e6ea3e1a1572fab4d714765f5018c68487e353d993dc27454584343b90bccacb"
+      "sha256": "9e00a6a9bcd73494040820bc4f9a6f520f92a9b0f41b662efe506c43df0f4a33"
     },
     {
       "path": "tests/AnimalTown.Checks/NpcVisitChecks.cs",
@@ -397,7 +397,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/TownMusicChecks.cs",
-      "sha256": "b6a3b276d1e7acd59aacc307cbc96192dbd79b609b3aa7e779ac5af1e311ad95"
+      "sha256": "0bd5370bd035d2a2113b4c93317d3ffcf33bb528c3a544aa339814261f9d4fd7"
     },
     {
       "path": "tests/AnimalTown.Checks/TownTrimChecks.cs",
@@ -417,7 +417,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/UserOptionsChecks.cs",
-      "sha256": "0fcefb5258095f7dc42e867caea35e2379428d7730d2b346f0e933b740e9c9a1"
+      "sha256": "562306afc71cd2b40ff65e2b4aeec46277462e7c343f42cb5a1a6b8e25f7a422"
     },
     {
       "path": "tests/AnimalTown.Checks/VillagerCollisionChecks.cs",
