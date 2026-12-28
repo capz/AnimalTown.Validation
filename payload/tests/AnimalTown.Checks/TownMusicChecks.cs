@@ -26,6 +26,12 @@ namespace Dolphin.Memory
     {
         internal readonly byte[] Data=new byte[size];
         internal static bool FailTransfer;
+        public Task ReadAsync(int from,byte[] destination,int to,int count)
+        {
+            if(FailTransfer)throw new IOException("ARAM read failed");
+            Array.Copy(Data,from,destination,to,count);
+            return Task.CompletedTask;
+        }
         public Task WriteAsync(byte[] source,int from,int to,int count)
         {
             if(FailTransfer)throw new IOException("ARAM write failed");

@@ -100,6 +100,40 @@ internal static class ModelTextureResidencyChecks
         for(int i=0;i<100;i++)fallback.Pump(10000000+i,100000000,true);
         check(fallback.Failures==1&&fallback.Reads==1&&fallback.PendingSlot<0,"an immutable invalid companion falls back once without repeated reads or loading waits");fallback.Dispose();
         BoundedRead(check);
+        CacheReads(check);
+        check(VillagerLod.TextureForView(1,0,20,128)==32&&VillagerLod.TextureForView(1,0,26,128)==64,"Short projected heights cap texture demand");
+        float boundary=VillagerLod.TextureBand;
+        check(VillagerLod.TextureForView(boundary-.1f,0,80,64)==64&&VillagerLod.TextureForView(boundary-.6f,0,80,64)==128,"Mip return guard avoids oscillating across camera thresholds");
+    }
+    private static void CacheReads(Action<bool,string> check)
+    {
+        Dolphin.Memory.Aram.Reset();
+        int opens=0;
+        Dolphin.IO.File.Open=path=>{
+            opens++;
+            var bytes=new byte[ModelMipCache.Mid];bytes[0]=(byte)path[0];
+            return new Dolphin.IO.FileStream(bytes);
+        };
+        using var cache=new ModelMipCache();
+        void Read(string path){
+            var task=cache.Read(path,ModelMipCache.Mid,default);
+            Dolphin.Threading.Tasks.Scheduler.Drain();
+            check(task.GetAwaiter().GetResult()[0]==path[0],"Correct compressed mip returned");
+        }
+        Dolphin.Memory.Aram.FreeBytes=ModelResidency.ColdBudget+ModelResidency.AramReserve;
+        Read("x");check(Dolphin.Memory.Aram.Live==null,"Protect audio and model ARAM");
+        Dolphin.Memory.Aram.Reset();
+        Read("a");Read("a");check(cache.Hits==1&&opens==2,"Revisit uses ARAM");
+        foreach(char c in "bcdefgh")Read(c.ToString());
+        Read("a");Read("i");Read("b");check(opens==11&&cache.Hits==2,"LRU keeps active tiles");
+        Dolphin.Memory.Aram.Live!.Data[0]^=1;
+        Read("a");check(opens==12&&Dolphin.Memory.Aram.Live==null,"Bad DMA data reloads from disc");
+        using var failed=new ModelMipCache();
+        Dolphin.Memory.AramBuffer.FailTransfer=true;
+        var pending=failed.Read("z",ModelMipCache.Mid,default);
+        Dolphin.Threading.Tasks.Scheduler.Drain();
+        check(pending.GetAwaiter().GetResult()[0]=='z'&&Dolphin.Memory.Aram.Live==null,"Optional ARAM write failure keeps disc data");
+        Dolphin.Memory.AramBuffer.FailTransfer=false;
     }
     private static void BoundedRead(Action<bool,string> check)
     {

@@ -11,7 +11,7 @@ internal static class EdgeSmoothingStorageChecks
         foreach(int layout in new[]{0,1,2})foreach(int version in new[]{4,5,6})foreach(bool enabled in new[]{false,true}){
             card=Fixture(layout,LegacyOptions(2),LegacyDebug(version,enabled));writes=card.Writes;
             var loaded=UserOptionsStorage.Load();
-            check(loaded.EdgeSmoothing==enabled&&loaded.Resolution==2&&loaded.Widescreen&&loaded.ShowDebugMenus,"old AA imports from dedicated, loose and archived settings without changing other video preferences");
+            check(loaded.EdgeSmoothing==enabled&&loaded.Resolution==2&&loaded.Widescreen&&loaded.ShowDebugMenus&&!loaded.GroundTexture64,"old AA imports from dedicated, loose and archived settings without changing other video preferences");
             check(card.Writes==writes,"legacy preference loading stays read-only");
             var debugBefore=ReadDebug(card);
             check(UserOptionsStorage.Save(loaded)&&UserOptions.Decode(card.ReadAllBytes(CardSettingsStorage.VideoFile)).EdgeSmoothing==enabled,"explicit video save publishes migrated AA in the normal config block");
@@ -85,7 +85,7 @@ internal static class EdgeSmoothingStorageChecks
     private static byte[] ReadDebug(MemoryCard card)=>CardSettingsStorage.Read(card,card.Device,CardSettingsStorage.DebugFile,DevConfigStorage.FileName)!;
     private static byte[] LegacyOptions(int version)
     {
-        byte[] bytes=new UserOptions{Resolution=2,Widescreen=true,ShowDebugMenus=true}.Encode();bytes[3]=(byte)version;bytes[7]=0;if(version==1)bytes[6]=0;Rehash(bytes,12);return bytes;
+        byte[] bytes=new UserOptions{Resolution=2,Widescreen=true,ShowDebugMenus=true,GroundTexture64=false}.Encode();bytes[3]=(byte)version;bytes[7]=0;if(version==1)bytes[6]=0;Rehash(bytes,12);return bytes;
     }
     private static byte[] LegacyDebug(int version,bool enabled)
     {
