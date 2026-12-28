@@ -12,7 +12,8 @@
 /* Production registry/path/async code with a host mount backend. The current
  * FST disc is represented by a dvd: directory; this deliberately does not
  * emulate a physical drive, SD adapter, launcher or FAT implementation. */
-static const char *roots[]={"carda:","cardb:","sd:","dvd:","mca:","mcb:","gcloader:"};
+static const char *roots[]={"carda:","cardb:","sd:","dvd:","mca:","mcb:","gcloader:","fldrv:","wkf:","fdffs:"};
+_Static_assert(sizeof(roots)/sizeof(roots[0])==DND_DEVICE_COUNT,"Update simulated volume roots");
 static char attempts[64];
 static unsigned attempt_length;
 static int image_mounts,profile_calls,profile_reuse;
@@ -27,7 +28,7 @@ int FAT_setAttr(const char *path,unsigned attributes){(void)path;(void)attribute
 int dnd_gc_contiguous_extents(int device,const char *path,unsigned *extents)
 {(void)device;(void)path;(void)extents;return -ENOTSUP;}
 bool dnd_gc_mount_volume(const DndMountConfiguration *request,DndMountConfiguration *effective){
-    int device=request->device;assert(device>=0&&device<7&&device!=3&&device!=4&&device!=5);attempted(device);
+    int device=request->device;assert(device>=0&&device<DND_DEVICE_COUNT&&device!=3&&device!=4&&device!=5);attempted(device);
     if(!exists(roots[device]))return false;
     *effective=*request;effective->partition_lba=0;effective->filesystem=1;return true;
 }
@@ -59,7 +60,7 @@ int main(int argc,char **argv){
         assert(dnd_storage_get_mount_info(borrowed,&before));attempts[0]=0;attempt_length=0;
     }
     intptr_t result=dnd_aot_entry(&heap);int handles=dnd_fs_open_handles(),mask=0;
-    for(int device=0;device<7;device++)if(dnd_storage_is_mounted(device))mask|=1<<device;
+    for(int device=0;device<DND_DEVICE_COUNT;device++)if(dnd_storage_is_mounted(device))mask|=1<<device;
     const char *expected_attempts=getenv("ANIMALTOWN_CONTENT_ATTEMPTS");
     int expected=setting("ANIMALTOWN_CONTENT_RESULT",0),expected_mask=setting("ANIMALTOWN_CONTENT_MOUNTS",0);
     bool okay=result==expected&&!dnd_exception_pending()&&!handles&&mask==expected_mask&&!image_mounts&&
