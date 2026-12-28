@@ -37,7 +37,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/EdgeSmoothingStorageChecks.cs",
-      "sha256": "5a17fe533bde4658324b180a3a99ec804575acd07fe053455d6a6470771ffa1d"
+      "sha256": "02c74b4b2f145a4eabe830e552bd4e039aebf663bb0cedd76140868587fea278"
     },
     {
       "path": "tests/AnimalTown.CardChecks/NpcFirstOnlineChecks.cs",
@@ -485,7 +485,7 @@
     },
     {
       "path": "tests/AnimalTown.ContentSmoke/Program.cs",
-      "sha256": "9a13a5a709064845ef8fb02a99152c32e6560f7841f2e75a5d235f037ebd5a8b"
+      "sha256": "8b3fa4ea51654bf16234611b56a234b9a57d3fb12494b160df8103c9491cd2c1"
     },
     {
       "path": "tests/AnimalTown.FloorResidencyChecks/AnimalTown.FloorResidencyChecks.csproj",
@@ -961,7 +961,7 @@
     },
     {
       "path": "tests/native-content-startup.py",
-      "sha256": "72c0f3e1c1de47ddf5459f0973f5a3f868cfab776c9a28773dbb2845438df62b"
+      "sha256": "4bf28c33780d610a2d11462283cf48146cb180f5202f4a8585d1ad4635d319b1"
     },
     {
       "path": "tests/native-dialogue-voices.c",

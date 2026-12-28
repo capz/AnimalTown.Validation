@@ -35,7 +35,7 @@ internal static class Program
         }
         Check(selected!=null,"content owner survives startup");
 #if ANIMALTOWN_DEPOT
-        string expected=LaunchContext.ArgumentCount>1?LaunchContext.GetArgument(1):selected!.RootPath+"apps/animaltown/";
+        string expected=LaunchContext.ArgumentCount>1?LaunchContext.GetArgument(1):selected!.RootPath+"Games/AnimalTown/";
         Check(ContentPaths.Root==expected,"resolved installation directory matches launcher metadata or fixed fallback");
 #endif
         try{RuntimeOptions.Load();}
