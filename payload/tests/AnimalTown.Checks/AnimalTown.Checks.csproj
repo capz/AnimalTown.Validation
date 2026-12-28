@@ -15,7 +15,7 @@
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainRenderer.Streaming.cs" Link="TerrainRenderer.Streaming.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/TerrainArchive.Warm.cs" Link="TerrainArchive.Warm.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/ModelResidency.cs" Link="ModelResidency.cs" /></ItemGroup>
-  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/ModelTextureResidency.cs" Link="ModelTextureResidency.cs" /><Compile Include="../../game/AnimalTown.GameCube/ModelMipRead.cs" Link="ModelMipRead.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/ModelTextureResidency.cs" Link="ModelTextureResidency.cs" /><Compile Include="../../game/AnimalTown.GameCube/ModelMipCache.cs" Link="ModelMipCache.cs" /><Compile Include="../../game/AnimalTown.GameCube/ModelMipRead.cs" Link="ModelMipRead.cs" /></ItemGroup>
   <ItemGroup><Compile Include="../../game/AnimalTown.GameCube/VillagerModelLod.cs" Link="VillagerModelLod.cs" /></ItemGroup>
   <ItemGroup>
     <Compile Include="../../game/AnimalTown.GameCube/TownGame.Simulation.cs" Link="TownGame.Simulation.cs" />
