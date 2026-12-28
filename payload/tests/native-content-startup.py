@@ -17,7 +17,7 @@ SDK = ROOT / 'out/sdk-native'
 IDENTITY = 'ANIMALTOWN-CONTENT-1\n0123456789abcdef0123456789abcdef01234567\n1.2.3\n' + 'A' * 64 + '\n0\n'
 
 
-def app(device, directory='apps/animaltown', **options):
+def app(device, directory='Games/AnimalTown', **options):
     return dict(device=device, directory=directory, **options)
 
 
@@ -28,7 +28,7 @@ def scenario(profile, name, files=(), *, hint=None, root=None, result=0, device=
                 disc_identity=disc_identity)
 
 
-def install(volume, device, directory='apps/animaltown', identity=IDENTITY,
+def install(volume, device, directory='Games/AnimalTown', identity=IDENTITY,
             missing=None, config=b'\0', dol=True):
     target = volume / (device + ':') / directory
     target.mkdir(parents=True, exist_ok=True)
@@ -54,47 +54,52 @@ def main():
         scenario('depot', 'relocated-slot-b', [app('cardb', 'relocated/My Town \u00fc')],
                  hint='sdb:/relocated/My Town \u00fc/default.dol', root='cardb:/relocated/My Town \u00fc/', device=1, attempts=(1,)),
         scenario('depot', 'unknown-hint-fixed-priority', [app('sd'), app('cardb')],
-                 hint='host:/unknown/default.dol', root='sd:/apps/animaltown/', device=2, attempts=(2,)),
+                 hint='host:/unknown/default.dol', root='sd:/Games/AnimalTown/', device=2, attempts=(2,)),
         scenario('depot', 'explicit-identity-mismatch', [app('cardb', identity='wrong build'), app('sd')],
-                 hint='sdb:/apps/animaltown/default.dol', result=10, attempts=(1,)),
+                 hint='sdb:/Games/AnimalTown/default.dol', result=10, attempts=(1,)),
         scenario('depot', 'partial-matching-fallback-stops', [app('sd', missing='saveicon.rgb5a3'), app('cardb')],
                  result=10, attempts=(2,)),
-        scenario('depot', 'absent-app-never-uses-disc', result=10, attempts=(2, 1, 6)),
-        scenario('depot', 'explicit-sd-never-borrows-slot-b', [app('cardb')],
-                 hint='sd:/apps/animaltown/default.dol', result=10, attempts=(2,)),
+        scenario('depot', 'absent-app-never-uses-disc', [app('fdffs')], result=10, attempts=(2, 1, 6, 7, 0, 8)),
+        scenario('depot', 'flippy-before-slot-a', [app('fldrv'), app('carda')], device=7, attempts=(2, 1, 6, 7)),
+        scenario('depot', 'slot-a-before-wkf', [app('carda'), app('wkf')], device=0, attempts=(2, 1, 6, 7, 0)),
+        scenario('depot', 'no-argv-wkf', [app('wkf')], device=8, attempts=(2, 1, 6, 7, 0, 8)),
+        scenario('depot', 'explicit-flash', [app('fdffs'), app('sd')],
+                 hint='fdffs:/Games/AnimalTown/default.dol', root='fdffs:/Games/AnimalTown/', device=9, attempts=(9,)),
+        scenario('depot', 'unavailable-sd-falls-back-to-slot-b', [app('cardb')],
+                 hint='sd:/Games/AnimalTown/default.dol', root='cardb:/Games/AnimalTown/', device=1, attempts=(2, 2, 1)),
         scenario('depot', 'explicit-sd-sp2', [app('sd'), app('cardb')],
-                 hint='sd:/apps/animaltown/default.dol', root='sd:/apps/animaltown/', device=2, attempts=(2,)),
+                 hint='sd:/Games/AnimalTown/default.dol', root='sd:/Games/AnimalTown/', device=2, attempts=(2,)),
         scenario('depot', 'explicit-sdc-sp2', [app('sd')],
-                 hint='sdc:/apps/animaltown/default.dol', root='sd:/apps/animaltown/', device=2, attempts=(2,)),
+                 hint='sdc:/Games/AnimalTown/default.dol', root='sd:/Games/AnimalTown/', device=2, attempts=(2,)),
         scenario('depot', 'relocated-gcloader', [app('gcloader', 'games/My Town'), app('sd')],
                  hint='gcldr:/games/My Town/default.dol', root='gcloader:/games/My Town/', device=6, attempts=(6,)),
         scenario('depot', 'swiss-dvd-means-raw-gcloader', [app('gcloader', 'games/My Town'), app('sd')],
                  hint='dvd:/games/My Town/default.dol', root='gcloader:/games/My Town/', device=6, attempts=(6,)),
         scenario('depot', 'explicit-slot-a', [app('carda')],
-                 hint='sda:/apps/animaltown/default.dol', root='carda:/apps/animaltown/', device=0, attempts=(0,)),
+                 hint='sda:/Games/AnimalTown/default.dol', root='carda:/Games/AnimalTown/', device=0, attempts=(0,)),
         scenario('depot', 'no-argv-gcloader', [app('gcloader')], device=6, attempts=(2, 1, 6)),
         scenario('depot', 'stale-fallback-released', [app('sd', identity='another build'), app('cardb')], device=1, attempts=(2, 1)),
         scenario('depot', 'malformed-hint-does-not-probe', [app('cardb'), app('sd')],
                  hint='sdb:/../default.dol', result=10),
-        scenario('depot', 'missing-hinted-dol', [app('cardb', missing='default.dol'), app('sd')],
-                 hint='sdb:/apps/animaltown/default.dol', result=10, attempts=(1,)),
+        scenario('depot', 'missing-hinted-dol-retries-discovery', [app('cardb', missing='default.dol'), app('sd')],
+                 hint='sdb:/Games/AnimalTown/default.dol', root='sd:/Games/AnimalTown/', device=2, attempts=(1, 2)),
         scenario('depot', 'non-dol-hint-is-rejected', [app('cardb'), app('sd')],
-                 hint='sdb:/apps/animaltown/wordmark.dndtex', result=10, attempts=(1,)),
+                 hint='sdb:/Games/AnimalTown/wordmark.dndtex', result=10, attempts=(1,)),
         scenario('depot', 'oversized-identity-is-rejected', [app('cardb', identity='X' * 513), app('sd')],
-                 hint='sdb:/apps/animaltown/default.dol', result=10, attempts=(1,)),
+                 hint='sdb:/Games/AnimalTown/default.dol', result=10, attempts=(1,)),
         scenario('depot', 'borrowed-source-survives', [app('cardb')],
-                 hint='sdb:/apps/animaltown/default.dol', root='cardb:/apps/animaltown/', device=1, borrow=1),
+                 hint='sdb:/Games/AnimalTown/default.dol', root='cardb:/Games/AnimalTown/', device=1, borrow=1),
         scenario('depot', 'borrowed-rejected-source-survives', [app('cardb', identity='wrong build'), app('sd')],
-                 hint='sdb:/apps/animaltown/default.dol', result=10, device=1, borrow=1),
+                 hint='sdb:/Games/AnimalTown/default.dol', result=10, device=1, borrow=1),
         scenario('depot', 'invalid-runtime-profile', [app('cardb', config=b'\x08')],
-                 hint='sdb:/apps/animaltown/default.dol', root='cardb:/apps/animaltown/', result=20, device=1, attempts=(1,)),
+                 hint='sdb:/Games/AnimalTown/default.dol', root='cardb:/Games/AnimalTown/', result=20, device=1, attempts=(1,)),
         scenario('depot', 'invalid-runtime-length', [app('cardb', config=b'\0\0')],
-                 hint='sdb:/apps/animaltown/default.dol', root='cardb:/apps/animaltown/', result=20, device=1, attempts=(1,)),
+                 hint='sdb:/Games/AnimalTown/default.dol', root='cardb:/Games/AnimalTown/', result=20, device=1, attempts=(1,)),
         scenario('disc', 'no-argv-current-fst', [app('sd')], device=3, attempts=(3,)),
         scenario('disc', 'ignores-app-launcher-hint', [app('cardb')],
-                 hint='sdb:/apps/animaltown/default.dol', root='ignored', device=3, attempts=(3,)),
+                 hint='sdb:/Games/AnimalTown/default.dol', root='ignored', device=3, attempts=(3,)),
         scenario('disc', 'wrong-disc-never-borrows-app', [app('sd'), app('cardb')],
-                 hint='sd:/apps/animaltown/default.dol', result=10, attempts=(3,), disc_identity='another disc build'),
+                 hint='sd:/Games/AnimalTown/default.dol', result=10, attempts=(3,), disc_identity='another disc build'),
         scenario('disc', 'absent-disc-never-borrows-app', [app('sd')], result=10, attempts=(3,), disc_identity=None),
     ]
     sources = ('contiguous_write.c', 'file_optimize.c', 'file_extents.c', 'verified_copy.c', 'timing.c',
