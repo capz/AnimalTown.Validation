@@ -37,7 +37,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/EdgeSmoothingStorageChecks.cs",
-      "sha256": "5a17fe533bde4658324b180a3a99ec804575acd07fe053455d6a6470771ffa1d"
+      "sha256": "02c74b4b2f145a4eabe830e552bd4e039aebf663bb0cedd76140868587fea278"
     },
     {
       "path": "tests/AnimalTown.CardChecks/NpcFirstOnlineChecks.cs",
