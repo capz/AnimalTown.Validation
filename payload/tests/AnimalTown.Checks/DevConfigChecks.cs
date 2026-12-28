@@ -3,6 +3,7 @@ internal static class DevConfigChecks
 {
     internal static void Run(Action<bool,string> check)
     {
+        TexturePreload(check);
         check(!DevConfig.IsSetting(DevConfig.RetiredFullResolutionAaIndex)&&new DevConfig().LegacyEdgeSmoothing==null,"edge smoothing is no longer a debug setting");
         var oldV3=new DevConfig();
         byte[] v3=oldV3.Encode().Take(40).ToArray();v3[3]=3;uint checksum=2166136261;
@@ -65,7 +66,6 @@ internal static class DevConfigChecks
         rejected=false;try{LowPolyTree.DetailTexture(301);}catch(ArgumentOutOfRangeException){rejected=true;}check(rejected,"unsupported runtime noise strength is rejected");
         UniformUiGrain(check);
         // Valid checksums cannot turn reserved legacy bytes into new settings.
-        void Rehash(byte[] data,int end){uint h=2166136261;for(int i=0;i<end;i++)h=unchecked((h^data[i])*16777619);for(int i=0;i<4;i++)data[end+i]=(byte)(h>>(i*8));}
         var snow=new DevConfig();
         for(int i=0;i<100;i++){snow.Adjust(DevConfig.SnowDarknessIndex,1);snow.Adjust(DevConfig.SnowRimStrengthIndex,1);}
         var savedSnow=DevConfig.Decode(snow.Encode());
@@ -143,6 +143,32 @@ internal static class DevConfigChecks
         check(traffic.Snow==null,"season changes still retire suspended winter wear");
         spread.Values[36]=-1;rejected=false;try{spread.Encode();}catch(InvalidOperationException){rejected=true;}check(rejected,"negative spread cannot be saved");
     }
+    private static void Rehash(byte[] data,int end){uint h=2166136261;for(int i=0;i<end;i++)h=unchecked((h^data[i])*16777619);for(int i=0;i<4;i++)data[end+i]=(byte)(h>>(i*8));}
+    private static void TexturePreload(Action<bool,string> check)
+    {
+        var options=new DevConfig{TextureFreeTrees=true,TextureFreeBuildings=true,EnableCliffVisibility=true};
+        options.Adjust(DevConfig.SdkPerformanceIndex,1);
+        var legacy=options.Encode();
+        check(legacy[3]==13&&DevConfig.Decode(legacy).TexturePreloadKiB==0,"older cards keep the full GX cache");
+        foreach(int budget in new[]{128,256,512,0}){
+            options.Adjust(DevConfig.TexturePreloadOption,1);
+            byte[] data=options.Encode();
+            var loaded=DevConfig.Decode(data);
+            check(loaded.TexturePreloadKiB==budget&&data.Length==52&&data[3]==(budget==0?13:14),"preload budget round-trips and wraps to Off");
+            check(loaded.TextureFreeTrees&&loaded.TextureFreeBuildings&&loaded.EnableCliffVisibility&&!loaded.SdkPerformanceOverlay,"preload preserves prior flags without persisting the overlay");
+            if(budget==0)check(data.SequenceEqual(legacy),"Off restores the old record format");
+        }
+        options.Adjust(DevConfig.TexturePreloadOption,-1);
+        check(options.TexturePreloadKiB==512,"Left from Off wraps to High");
+        foreach(var pair in new[]{(13,45,1),(14,45,4),(14,46,1),(14,47,1)}){
+            var invalid=options.Encode();
+            invalid[3]=(byte)pair.Item1;invalid[pair.Item2]=(byte)pair.Item3;Rehash(invalid,48);
+            bool rejected=false;
+            try{DevConfig.Decode(invalid);}catch(IOException){rejected=true;}
+            check(rejected,"preload range and padding validated even for checksummed records");
+        }
+    }
+
     private static void UniformUiGrain(Action<bool,string> check)
     {
         byte[] texture=LowPolyTree.DetailTexture(UiNoiseSettings.DefaultPercent,uniform:true);
