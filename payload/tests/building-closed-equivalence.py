@@ -15,7 +15,7 @@ def read_model(path):
     data = path.read_bytes()
     assert len(data) >= 160, f"{path}: truncated DNMD header"
     magic, version, length, count = struct.unpack_from(">4I", data)
-    assert magic == 0x444E444D and version in (1, 2), f"{path}: invalid DNMD format"
+    assert magic == 0x444E444D and version == 3, f"{path}: invalid DNMD format"
     assert length == len(data) and count == 6, f"{path}: invalid DNMD envelope"
     sections = {}
     for index in range(6):
@@ -32,9 +32,11 @@ def read_model(path):
     node, skin, material, vertices, indices = struct.unpack_from(">5I", geometry, 4)
     assert node == 0 and skin == 0xFFFFFFFF, f"{path}: expected one unskinned root mesh"
     assert vertices > 0 and indices > 0 and indices % 3 == 0, f"{path}: invalid mesh counts"
-    assert 48 + vertices * 80 + indices * 4 == len(geometry), f"{path}: invalid mesh spans"
-    records = [geometry[48 + i * 80:48 + (i + 1) * 80] for i in range(vertices)]
-    order = struct.unpack_from(f">{indices}I", geometry, 48 + vertices * 80)
+    stride, = struct.unpack_from(">I", geometry, 48)
+    assert stride == 24 and vertices <= 65536
+    assert 64 + vertices * stride + indices * 2 == len(geometry), f"{path}: invalid mesh spans"
+    records = [geometry[64 + i * stride:64 + (i + 1) * stride] for i in range(vertices)]
+    order = struct.unpack_from(f">{indices}H", geometry, 64 + vertices * stride)
     assert all(index < vertices for index in order), f"{path}: out-of-range mesh index"
     return [records[index] for index in order], sections, material
 

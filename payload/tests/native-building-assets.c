@@ -31,10 +31,10 @@ int main(int argc, char **argv) {
             for (unsigned i = 0; i < m->indices; i += 3) {
                 float p[3][3], normal[3] = {0};
                 for (unsigned v = 0; v < 3; v++) {
-                    const unsigned char *src = m->data + 80 * dnd_model_u32(m->index + (i + v) * 4);
+                    float pose[6]; dnd_mesh_pose(m, dnd_mesh_vertex(m, dnd_mesh_index(m, i + v)), pose);
                     for (unsigned c = 0; c < 3; c++) {
-                        p[v][c] = dnd_model_f32(src + c * 4);
-                        normal[c] += dnd_model_f32(src + 12 + c * 4);
+                        p[v][c] = pose[c];
+                        normal[c] += pose[3+c];
                     }
                 }
                 float a[3], b[3];
@@ -47,13 +47,13 @@ int main(int argc, char **argv) {
         extern int animaltown_building_retain(int);
         unsigned geometry_hash=0,texture_hash=0,original_bytes=data->bytes;
         const unsigned char *original_package=data->package;
-        for(unsigned i=0;i<data->meshes;i++)geometry_hash^=dnd_model_hash(data->mesh[i].data,data->mesh[i].vertices*80)^dnd_model_hash(data->mesh[i].index,data->mesh[i].indices*4);
+        for(unsigned i=0;i<data->meshes;i++)geometry_hash^=dnd_model_hash(data->mesh[i].data,data->mesh[i].vertices*data->mesh[i].stride)^dnd_model_hash(data->mesh[i].index,data->mesh[i].indices*(data->mesh[i].small_indices?2:4));
         for(unsigned i=0;i<data->textures;i++)texture_hash^=dnd_model_hash(data->texture[i].data,data->texture[i].size);
         unsigned budget=data->budget;data->budget=data->bytes;
         assert(animaltown_building_retain(model)==-2&&data->package==original_package&&data->bytes==original_bytes);
         data->budget=budget;assert(animaltown_building_retain(model)==1&&data->bytes<original_bytes&&data->ready);
         unsigned actual_geometry=0,actual_texture=0;
-        for(unsigned i=0;i<data->meshes;i++)actual_geometry^=dnd_model_hash(data->mesh[i].data,data->mesh[i].vertices*80)^dnd_model_hash(data->mesh[i].index,data->mesh[i].indices*4);
+        for(unsigned i=0;i<data->meshes;i++)actual_geometry^=dnd_model_hash(data->mesh[i].data,data->mesh[i].vertices*data->mesh[i].stride)^dnd_model_hash(data->mesh[i].index,data->mesh[i].indices*(data->mesh[i].small_indices?2:4));
         for(unsigned i=0;i<data->textures;i++)actual_texture^=dnd_model_hash(data->texture[i].data,data->texture[i].size);
         assert(actual_geometry==geometry_hash&&actual_texture==texture_hash&&dnd_model_unload(model)==-1);
         DndArray *probe=calloc(1,sizeof(*probe)+1);assert(probe);probe->length=probe->element_size=1;

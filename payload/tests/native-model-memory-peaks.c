@@ -275,7 +275,7 @@ static double compare_pose(Loaded full,Loaded coarse,const unsigned char *map,un
         // A missing map is permissible only for unused source vertices. Check
         // the original index stream independently of the offline collapse map.
         for(unsigned index=0;index<a->mesh[mesh].indices;index++){
-            unsigned vertex=dnd_model_u32(a->mesh[mesh].index+index*4);
+            unsigned vertex=dnd_mesh_index(&a->mesh[mesh],index);
             assert(vertex<vertices&&(int32_t)dnd_model_u32(map+at+vertex*4)>=0);
         }
         for(unsigned vertex=0;vertex<vertices;vertex++,at+=4){
