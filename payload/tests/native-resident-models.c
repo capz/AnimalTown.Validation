@@ -43,14 +43,14 @@ static void same_payload(const DndModel *a, const DndModel *b) {
     for (unsigned i = 0; i < a->meshes; i++) {
         const DndMesh *x = &a->mesh[i], *y = &b->mesh[i];
         assert(x->node == y->node && x->skin == y->skin && x->material == y->material);
-        assert(x->vertices == y->vertices && x->indices == y->indices);
+        assert(x->vertices == y->vertices && x->indices == y->indices && x->stride == y->stride && x->small_indices == y->small_indices);
         assert(x->uniform_color == y->uniform_color && x->unit_normals == y->unit_normals);
         assert(!memcmp(x->center, y->center, sizeof(x->center)));
         assert(!memcmp(x->color, y->color, sizeof(x->color)));
-        assert(dnd_model_hash(x->data, x->vertices * 80) == dnd_model_hash(y->data, y->vertices * 80));
-        assert(dnd_model_hash(x->index, x->indices * 4) == dnd_model_hash(y->index, y->indices * 4));
-        assert(!memcmp(x->data, y->data, x->vertices * 80));
-        assert(!memcmp(x->index, y->index, x->indices * 4));
+        assert(dnd_model_hash(x->data, x->vertices * x->stride) == dnd_model_hash(y->data, y->vertices * y->stride));
+        assert(dnd_model_hash(x->index, x->indices * (x->small_indices ? 2 : 4)) == dnd_model_hash(y->index, y->indices * (y->small_indices ? 2 : 4)));
+        assert(!memcmp(x->data, y->data, x->vertices * x->stride));
+        assert(!memcmp(x->index, y->index, x->indices * (x->small_indices ? 2 : 4)));
     }
     for (unsigned i = 0; i < a->skins; i++) {
         assert(a->skin[i].count == b->skin[i].count);

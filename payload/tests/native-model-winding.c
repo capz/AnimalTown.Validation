@@ -14,7 +14,7 @@ int main(int argc,char **argv){
             DndMesh *mesh=&model->mesh[m];
             for(unsigned i=0;i<mesh->indices;i+=3){
                 double p[3][3],n[3]={0};
-                for(unsigned v=0;v<3;v++){const unsigned char *src=mesh->data+80*dnd_model_u32(mesh->index+(i+v)*4);for(unsigned c=0;c<3;c++){p[v][c]=dnd_model_f32(src+c*4);n[c]+=dnd_model_f32(src+12+c*4);}}
+                for(unsigned v=0;v<3;v++){float pose[6];dnd_mesh_pose(mesh,dnd_mesh_vertex(mesh,dnd_mesh_index(mesh,i+v)),pose);for(unsigned c=0;c<3;c++){p[v][c]=pose[c];n[c]+=pose[c+3];}}
                 double a[3],b[3];for(unsigned c=0;c<3;c++){a[c]=p[1][c]-p[0][c];b[c]=p[2][c]-p[0][c];}
                 double dot=(a[1]*b[2]-a[2]*b[1])*n[0]+(a[2]*b[0]-a[0]*b[2])*n[1]+(a[0]*b[1]-a[1]*b[0])*n[2];
                 assert(dot<=0);triangles++;
