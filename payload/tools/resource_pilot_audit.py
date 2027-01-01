@@ -14,9 +14,9 @@ import time
 import uuid
 
 import resource_sessions as S
-from resource_provenance import Inputs, capture, schema, verify_build
-from resource_video import VideoIndex, video_packets
-from resource_join import actions, frozen_window, native_text, reference, scene_video, waypoint
+from resource_provenance import Inputs, schema, verify_build
+from resource_video import VideoIndex, video_frames
+from resource_join import native_text, reference
 from resource_windows import GROUPS, SETUP, require, validate_window
 
 KIND = 'animaltown-resource-development-pilot'
@@ -169,120 +169,21 @@ def _run(inputs, path, role, build):
     for row in run['recordings']:
         reference(local, row)
     beginning = time.monotonic()
-    video = video_packets(local, run['recordings'])
+    video = video_frames(local, run['recordings'])
     decode_seconds = time.monotonic() - beginning
     index = VideoIndex(video)
     _embedded(local, run, index)
-    actions(index, run['actions'])
-    starts, events = S.native_claims(run, text, index)
-    rows = run['windows']
-    require(type(rows) is list and 0 < len(rows) <= 128 and len(rows) == len(starts),
-            'A development START or capture attempt was omitted')
-    windows = []
-    counts = {}
-    prior_clock = prior_video = 0
-    for number, (row, start) in enumerate(zip(rows, starts), 1):
-        name = row['name']
-        counts[name] = counts.get(name, 0) + 1
-        require(type(row.get('id')) is int and row['id'] == number and row.get('status') == 'collected' and
-                not any('failure' in key for key in row) and type(row.get('attempt')) is int and
-                row['attempt'] == counts[name] and 'segment' not in row and
-                row['start_marker'] == run['start_markers'][number-1] and start['sequence'] == 0,
-                'A development attempt failed, was selected or changed its source anchor')
-        index.cursor(row['start_marker_observed'])
-        qualified, records = capture(local, row['qualification_log']['file'])
-        require(qualified['schema'] == 2 and qualified['source_commit'] == build['source'],
-                'Development frozen source identity changed')
-        window = validate_window(qualified, records, name, role, prepared, start, events)
-        if name in GROUPS:
-            minimum = DEVELOPMENT_PLAN['extended_intervals' if name == 'extended-dense' else 'steady_intervals']
-            require(qualified['summary']['valid_intervals'] >= minimum,
-                    'Development capture did not reach its declared interval target')
-        if role == 'online' and name not in SETUP:
-            assigned = [event for event in events if event['kind'] == 1 and event['clock_us'] <= window['start_us']]
-            require(assigned and window['end_us'] < (assigned[-1]['a'] | assigned[-1]['b'] << 32),
-                    'Development gameplay exceeded its actual credential deadline')
-        if name == 'renewal':
-            require(len([event for event in events if event['kind'] == 1 and event['session'] == window['session'] and
-                         window['start_us'] <= event['clock_us'] <= window['end_us']]) == 1,
-                    'Development renewal lacks its actual credential assignment')
-        S.native_window(local, text, row, qualified, records, start, events, prepared)
-        window['video_bounds'] = frozen_window(local, video, index, row, qualified, records)
-        require(window['start_us'] > prior_clock and window['video_bounds'][0] >= prior_video,
-                'Development source or recording windows overlap')
-        prior_clock, prior_video = window['end_us'], window['video_bounds'][1]
-        expected_actions = []
-        for action_number, action in enumerate(run['actions']):
-            first, last = index.bounds(action['before'], action['after'])
-            if action['kind'] == 'move':
-                last = max(last, index.cursor(action['released']))
-            if window['video_bounds'][0] <= first and last <= window['video_bounds'][1]:
-                expected_actions.append(action_number)
-        require(type(row['actions']) is list and all(type(value) is int for value in row['actions']) and
-                row['actions'] == expected_actions, 'Development window changed its controller action journal')
-        acknowledgements = row['waypoint_acks']
-        require(type(acknowledgements) is list and len(acknowledgements) <= 20000,
-                'Missing bounded development waypoint observations')
-        sequences, goals = [], []
-        for ack in acknowledgements:
-            sequence = waypoint(local, video, index, ack, window, prepared)
-            goals.append(ack['goal']['name'])
-            if ack.get('portal_only') is True:
-                settled = ack.get('settled')
-                require(type(settled) is dict and type(settled.get('min_scene_delta')) is int and
-                        settled['min_scene_delta'] == 100 and settled.get('portal_only') is True and
-                        settled.get('goal') == ack['goal'], 'Development portal lacks its settled observation')
-                later = waypoint(local, video, index, settled, window, prepared)
-                require(later - sequence >= 100 and settled['world']['room'] == ack['world']['room'] and
-                        index.cursor(settled['recording_before']) >= index.cursor(ack['recording_after']),
-                        'Development portal settling changed its original source progress')
-                sequence = later
-            sequences.append(sequence)
-        require(sequences == sorted(sequences), 'Development waypoint observations were reordered')
-        if name == 'cold-rooms':
-            required = [point['name'] for point in prepared['route']]
-            require(goals[:len(required)] == required, 'Development cold-room route omitted a prepared waypoint')
-        elif name in GROUPS or name == 'positioning':
-            require('dense-view' in goals, 'Development dense view lacks its original position/camera observation')
-            if name == 'positioning':
-                last = acknowledgements[-1]['world']
-                goal = next(point for point in prepared['route'] if point['name'] == 'dense-view')
-                require(abs(last['player_x'] - goal['x']) <= .10 and abs(last['player_z'] - goal['z']) <= .10,
-                        'Development positioning did not reach the actual dense pose')
-        window['live_video'] = scene_video(video, index, window, role)
-        windows.append(window)
-    _order(windows, role)
-    if role == 'baseline':
-        require(not events and not re.search(r'ANIMALTOWN ONLINE (ADAPTER|WSS) BEGIN', text),
-                'Development baseline initialized an online session')
-    else:
-        generation = 0
-        for window in windows:
-            if window['name'] in ('wss-setup', 'reconnect', 'renewal'):
-                generation += 1
-            elif window['name'] not in SETUP:
-                obs = window['qualified']['observations']
-                require(obs['first_connection_generation'] == generation and all(
-                    any(value['slot'] == slot and value['epoch'] == obs['first_epoch']
-                        for value in proof['protocol_status']['upgrades']) for slot in (1, 2)),
-                    'Development gameplay reused a connection or a different companion epoch')
-        require(text.count('ANIMALTOWN ONLINE WSS BEGIN') == generation,
-                'Development native WSS setup was omitted')
-    S.companion_journal(run, index, windows, proof)
+    rows=run['windows']
+    windows=S.verify_observations(local,run,index,role,build,prepared,text,proof,development=True)
+    _order(windows,role)
     recording_ids = {Path(row['file']).name: row['sha256'] for row in run['recordings']}
-    video_identity = {
-        'locations': video['locations'], 'presentation_vis': video['presentation_vis'], 'total_vi': video['total_vi'],
-        'live': [[list(key), value] for key, value in sorted(video['live'].items())],
-        'frozen': [[list(key), {'records': value['assembler'].records(), 'packets': value['packets']}]
-                   for key, value in sorted(video['frozen'].items())],
-        'invalid': video['invalid'], 'unrecognized': video['unrecognized'],
-    }
+    video_identity = video
     semantic = {'run_id': run['run_id'], 'profile': run['profile'], 'plan': run['plan'], 'configurations': configs,
                 'fixture_sha256': run['fixture']['receipt']['sha256'],
                 'canonical_sha256': run['fixture']['canonical']['sha256'], 'card': proof,
                 'native_text_sha256': hashlib.sha256(text.encode('utf-8')).hexdigest(),
-                'windows': [{'records': value['records'], 'collector': row} for value, row in zip(windows, rows)],
-                'actions': run['actions'], 'native_events': run['native_events'],
+                'windows': [{'summary':value['qualified'], 'collector':row} for value, row in zip(windows, rows)],
+                'actions': run['actions'],
                 'companion_commands': run.get('companion_commands', []),
                 'recordings': run['recordings'], 'video_digest': _digest(_semantic(video_identity, recording_ids))}
     stats = {'windows': len(windows), 'source_scene_frames': sum(value['qualified']['observations']['scene_frames'] for value in windows),
@@ -297,8 +198,7 @@ def _run(inputs, path, role, build):
                   'valid_intervals': value['qualified']['summary']['valid_intervals'],
                   'recording_presentations': value['video_bounds'][1] - value['video_bounds'][0],
                   'recording_vi_frames': row['recording_end']['vi_frames'] - row['recording_start']['vi_frames'],
-                  'export_presentations': index.cursor(row['export_cycle_end']) - index.cursor(row['export_cycle_begin']),
-                  'export_vi_frames': row['export_cycle_end']['vi_frames'] - row['export_cycle_begin']['vi_frames']}
+                  'observer_presentations': len(value['intervals'])+1}
                  for value, row in zip(windows, rows)]}
     return _semantic(semantic, recording_ids), stats, windows
 

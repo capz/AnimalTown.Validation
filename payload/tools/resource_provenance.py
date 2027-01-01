@@ -1,4 +1,4 @@
-"""Join frozen resource counters to actual AnimalTown build artifacts.
+"""Join debugger observations to actual AnimalTown build artifacts.
 
 This verifies file/receipt consistency. It cannot manufacture the missing
 session-bound route/roster observations that the resource driver must produce.
@@ -13,10 +13,6 @@ import re
 import struct
 import xml.etree.ElementTree as ET
 import zipfile
-
-from profile_wire import (QualificationAssembler, QualificationError,
-                          qualification_log_packet, qualification_report,
-                          qualification_p95_comparison)
 
 CAPACITY = 1459978240
 PREFIX = 'apps/animaltown/'
@@ -392,21 +388,6 @@ def verify_build(inputs, build, expected):
             'content': content, 'sdk': sdk, 'engine': engine}
 
 
-def capture(inputs, path):
-    # Read the original packet log, not a precomputed report with editable
-    # all-zero statistics. Every malformed/conflicting packet remains fatal.
-    data = inputs.read(path, 64 * 1024 * 1024)
-    assembler = QualificationAssembler()
-    try:
-        for line in data.decode('utf-8', errors='strict').splitlines():
-            packet = qualification_log_packet(line)
-            if packet is not None:
-                assembler.add(packet)
-        return qualification_report(assembler), assembler.records()
-    except (QualificationError, UnicodeError) as error:
-        raise EvidenceError('Invalid frozen capture: ' + str(error)) from error
-
-
 def config_identity(inputs, files):
     require(type(files) is dict and CONFIG_NAMES == set(files),
             'Missing or unrecognized matched configuration files')
@@ -435,60 +416,63 @@ def config_identity(inputs, files):
     return result
 
 
+def verify_protocol(inputs, records):
+    """Consume public, sanitized HTTP upgrade and twelve-byte Pong artifacts.
+
+    The existing fixture must be extended to save these actual bytes; declaring
+    protocol names in a metadata JSON object is intentionally insufficient.
+    """
+    def http(path):
+        try:
+            lines = inputs.read(path, 16384).decode('ascii').split('\r\n')
+        except UnicodeError as error:
+            raise EvidenceError('Non-ASCII WebSocket upgrade evidence') from error
+        require(len(lines) >= 3 and lines[-2:] == ['', ''], 'Incomplete WebSocket upgrade evidence')
+        headers = {}
+        for line in lines[1:-2]:
+            require(': ' in line, 'Malformed WebSocket upgrade header')
+            name, value = line.split(': ', 1)
+            name = name.lower()
+            require(name not in headers and name not in {'authorization', 'cookie', 'set-cookie'},
+                    'Duplicate or private WebSocket upgrade header')
+            headers[name] = value
+        return lines[0], headers
+    request, sent = http(records['request'])
+    response, received = http(records['response'])
+    require(request == 'GET /v1/gameplay HTTP/1.1' and response.startswith('HTTP/1.1 101 ') and
+            sent.get('upgrade', '').lower() == received.get('upgrade', '').lower() == 'websocket' and
+            'upgrade' in [item.strip().lower() for item in sent.get('connection', '').split(',')] and
+            'upgrade' in [item.strip().lower() for item in received.get('connection', '').split(',')] and
+            sent.get('sec-websocket-version') == '13' and
+            'animaltown.v1' in [item.strip() for item in sent.get('sec-websocket-protocol', '').split(',')] and
+            received.get('sec-websocket-protocol') == 'animaltown.v1', 'Observed WebSocket protocol mismatch')
+    try:
+        key = sent['sec-websocket-key']
+        require(len(base64.b64decode(key, validate=True)) == 16, 'Invalid public WebSocket nonce')
+    except (KeyError, ValueError) as error:
+        raise EvidenceError('Invalid public WebSocket nonce') from error
+    accept = base64.b64encode(hashlib.sha1((key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode('ascii')).digest()).decode('ascii')
+    require(received.get('sec-websocket-accept') == accept, 'WebSocket upgrade response belongs to another request')
+    data = inputs.read(records['pong_header'], 12)
+    require(len(data) == 12, 'Invalid public Pong header size')
+    version, kind, length, epoch, slot = struct.unpack('<BBHII', data)
+    require(version == 1 and kind == 5 and length == 0 and epoch > 0 and slot in (0, 1, 2),
+            'Observed AnimalTown wire protocol mismatch')
+    return {'wireVersion': version, 'websocketSubprotocol': received['sec-websocket-protocol']}
+
+
 def verify_run(inputs, run, build, role):
     receipt = inputs.json(run['build_receipt'])
     require(schema(receipt, 1) and all(receipt.get(key) == build[key] for key in
             ('version', 'tag', 'isoName', 'isoSha256')) and receipt.get('commit') == build['source'],
             role + ' run/image receipt mismatch')
-    qualified, records = capture(inputs, run['qualification_log'])
-    require(qualified['source_commit'] == build['source'], role + ' embedded source mismatch')
-    summary = qualified['summary']
-    require(qualified['valid'] and qualified['presentation_phase'] == 'gameplay' and
-            qualified['complete_presentation_coverage'] and summary['availability'] & 255 == 255 and
-            summary['availability'] & ~(255 | 0x10000) == 0 and
-            summary['valid_intervals'] > 0 and summary['heap_samples'] > 0 and summary['valid_retrace_intervals'] > 0 and
-            summary['online_scopes'] > 0 and summary['all_service_scopes'] > 0 and
-            summary['managed_capacity_bytes'] == 6291456 and summary['managed_save_reserve_bytes'] == 1703936,
-            role + ' capture is invalid, incomplete or in the wrong phase')
-    require(summary['maximum_interval_us'] > 0 and qualified['frame_interval']['p95'] is not None,
-            role + ' impossible all-zero frame capture')
-    heap, histogram, network = records[3], records[4], records[8]
-    maximum_bin = min(511, summary['maximum_interval_us'] // 250)
-    require(histogram[maximum_bin] > 0 and not any(histogram[maximum_bin + 1:]) and
-            summary['valid_intervals'] <= qualified['last_sequence'] and
-            summary['continuous_window_managed_allocations'] >= max(summary['online_managed_allocations'],
-                                                                    summary['all_service_managed_allocations']),
-            role + ' impossible histogram/maximum/allocation counters')
-    require(heap[1] & 3 == 3 and 0 < heap[2] <= heap[3] <= heap[4] and heap[2] + heap[5] <= heap[4] and
-            heap[2] <= heap[15] <= heap[4] and heap[6] <= heap[5] and heap[7] <= min(heap[5], heap[8]) and
-            summary['managed_minimum_largest_ordinary_bytes'] <= summary['managed_minimum_free_payload_bytes'] and
-            summary['managed_minimum_largest_save_bytes'] <= min(summary['managed_minimum_free_payload_bytes'], heap[8]) and
-            (heap[1] & 0x700) == 0, role + ' impossible or invalid heap accounting')
-    memory = records[5]
-    require(memory[0] == 1 and memory[1] & 1 and memory[2] == 24 * 1024 * 1024 and
-            heap[9] + heap[10] == memory[2] and summary['minimum_mem1_free_bytes'] <= heap[9] and
-            summary['mem1_sampled_used_peak_bytes'] >= heap[10] and
-            summary['minimum_mem1_free_bytes'] + summary['mem1_sampled_used_peak_bytes'] == memory[2],
-            role + ' impossible or unavailable physical MEM1 accounting')
-    require(network[3] <= network[4] <= network[5] and network[6] <= network[7] <= network[8] <= network[12] == 512 and
-            (network[3] == 0 or network[6] > 0) and network[9:12] == [0, 0, 0],
-            role + ' impossible or invalid native allocation accounting')
-    require(qualified['tls_requested_lifetime_peak_bytes'] is not None,
-            role + ' native TLS accounting is unavailable')
     recordings = run['recordings']
     require(type(recordings) is list and recordings, role + ' capture recording is missing')
     recording_hashes = [inputs.hash(path).hex() for path in recordings]
     fixture_hash = inputs.hash(run['fixture']).hex()
     canonical_hash = inputs.hash(run['canonical']).hex()
     configs = config_identity(inputs, run['configurations'])
-    if role == 'baseline':
-        require(qualified['tls_requested_live_bytes'] == qualified['tls_requested_window_peak_bytes'] ==
-                qualified['tls_requested_lifetime_peak_bytes'] == summary['sdk_operation_maximum_us'] == 0,
-                'Baseline has native TLS/network activity; it is not the no-session baseline')
-    else:
-        require(qualified['tls_requested_live_bytes'] > 0 and qualified['tls_requested_window_peak_bytes'] > 0,
-                'Online capture lacks native TLS session evidence')
-    return {'qualification': qualified, 'recordings': recording_hashes, 'fixtureSha256': fixture_hash,
+    return {'recordings': recording_hashes, 'fixtureSha256': fixture_hash,
             'canonicalSha256': canonical_hash, 'configurations': configs}
 
 
@@ -552,27 +536,12 @@ def verify_pair(specification, base, expected):
         require(baseline['fixtureSha256'] == online['fixtureSha256'] and
                 baseline['canonicalSha256'] == online['canonicalSha256'], 'Initial fixture/canonical digests differ')
         require(baseline['configurations'] == online['configurations'], 'Matched configuration bytes differ')
-        require(baseline['qualification']['summary']['declared_retraces_per_presentation'] ==
-                online['qualification']['summary']['declared_retraces_per_presentation'],
-                'Matched presentation cadence differs')
-        require((baseline['qualification']['session'], baseline['qualification']['last_sequence']) !=
-                (online['qualification']['session'], online['qualification']['last_sequence']), 'Capture sessions were reused')
-        numerical = qualification_p95_comparison(baseline['qualification'], online['qualification'])
-        zero = online['qualification']['zero_steady_network_managed_allocations_established']
         protocol = verify_protocol(inputs, specification['online']['protocol']) if 'protocol' in specification['online'] else None
         inputs.unchanged()
         return {'schema': 1, 'artifact_provenance_verified': True, 'qualification_provenance_verified': False, 'build': build,
                 'baseline': baseline, 'online': online, 'files': inputs.receipts(),
                 'protocol_evidence': protocol,
-                'comparison': {'result': 'inconclusive',
-                               'reason': 'Session-bound protocol, continuous roster, camera and route receipts are not produced by the current driver'},
-                'numerical_p95_bounds_only': numerical,
-                'zero_allocations_within_native_window_only': zero,
-                'required_producer_extensions': ['capture recording and original packet-log session binding',
-                                                 'observed protocol/subprotocol bound to capture session',
-                                                 'fixed route/camera and initial scene observations bound to capture session',
-                                                 'continuous owner plus two companion coverage during the complete window'],
-                'baseline_scope': 'Same online-capable artifact without an active game session; compiled networking and BBA costs remain included',
+                'comparison': {'result': 'inconclusive', 'reason': 'Missing debugger and AVI observations'},
                 'physical_hardware': False}
     except (EvidenceError, KeyError, TypeError, ValueError, OSError, zipfile.BadZipFile, struct.error) as error:
         return {'schema': 1, 'artifact_provenance_verified': False, 'qualification_provenance_verified': False, 'files': inputs.receipts(),

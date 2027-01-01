@@ -93,16 +93,16 @@ def run(context):
             if time.monotonic()>deadline:raise AssertionError('Guest presentations stopped')
             time.sleep(.01)
     def press(button):
-        os.write(c.controller,f'PRESS {button}\n'.encode());presentations(6)
-        os.write(c.controller,f'RELEASE {button}\n'.encode());presentations(4)
+        c.send_pad(f'PRESS {button}\n'.encode());presentations(6)
+        c.send_pad(f'RELEASE {button}\n'.encode());presentations(4)
     def move(x,z,seconds,run=False):
-        os.write(c.controller,f'SET MAIN {.5+x*.5} {.5-z*.5}\n'.encode())
-        if run:os.write(c.controller,b'PRESS B\n')
+        c.send_pad(f'SET MAIN {.5+x*.5} {.5-z*.5}\n'.encode())
+        if run:c.send_pad(b'PRESS B\n')
         try:guest(seconds)
-        finally:os.write(c.controller,b'SET MAIN .5 .5\nRELEASE B\n')
+        finally:c.send_pad(b'SET MAIN .5 .5\nRELEASE B\n')
         presentations(2)
     def chord(button):
-        os.write(c.controller,b'PRESS L\nPRESS R\n');presentations(2);press(button);os.write(c.controller,b'RELEASE L\nRELEASE R\n');presentations(2)
+        c.send_pad(b'PRESS L\nPRESS R\n');presentations(2);press(button);c.send_pad(b'RELEASE L\nRELEASE R\n');presentations(2)
     def view():
         offset=len(c.runtime_log_text());chord('Y');wait_log('ANIMALTOWN JOB VIEW END',offset)
         text=c.runtime_log_text()[offset:]
@@ -176,21 +176,25 @@ def run(context):
                 if view()['screen']=='world':break
                 press('B')
             else:raise AssertionError('Could not close the interaction before saving')
-        offset=len(c.runtime_log_text());press('START');os.write(c.controller,b'PRESS A\n')
+        offset=len(c.iso.events());press('START');c.send_pad(b'PRESS A\n')
         try:report['expected_saved_sequence']=c.wait_saved_after(previous,timeout_seconds=900 if mode.startswith('maximum-') else 240)['sequence']
-        finally:os.write(c.controller,b'RELEASE A\n')
-        wait_log('ANIMALTOWN SAVE TOTAL:',offset,900);presentations(4);shot(label);press('B')
+        finally:c.send_pad(b'RELEASE A\n')
+        commit=c.iso.wait('save_committed',offset,900)
+        if commit['sequence']!=report['expected_saved_sequence'] or commit['quit'] is not False:
+            raise AssertionError('The observed save differs from the durable card')
+        presentations(4);shot(label);press('B')
     def travel(capture=None):
         go(36.5,11.5,.1);press('A');presentations(4);shot('travel');press('A');press('D_DOWN');shot('travel-confirm')
-        offset=len(c.runtime_log_text());press('A')
+        event_at=len(c.iso.events());offset=len(c.runtime_log_text());press('A')
         timeout=1800 if mode.startswith('maximum-') else 360
         source=wait_log(r'ANIMALTOWN FLIGHT BOARD (-?\d+)',offset,timeout)
         if capture:guest(.4);shot(capture+'-boarding')
         direction=wait_log(r'ANIMALTOWN FLIGHT CRUISE (-?\d+)',offset,timeout)
         if capture:presentations(3);shot(capture+'-cruise')
         destination=wait_log(r'ANIMALTOWN FLIGHT DESTINATION (-?\d+)',offset,timeout)
-        wait_log('ANIMALTOWN READY ',offset,timeout)
-        wait_log('ANIMALTOWN FLIGHT LAND '+destination[1],offset,timeout)
+        c.iso.wait('world_ready',event_at,timeout)
+        if c.iso.wait('flight_land',event_at,timeout)['seed']!=int(destination[1]):
+            raise AssertionError('Flight landed at a different destination')
         if capture:guest(.8);shot(capture+'-landing')
         wait_log('ANIMALTOWN FLIGHT ARRIVED '+destination[1],offset,timeout)
         if capture:
@@ -215,66 +219,38 @@ def run(context):
             for _ in range(min(down,5-down)):press('D_DOWN' if down<=2 else 'D_UP')
             for _ in range(min(right,10-right)):press('D_RIGHT' if right<=5 else 'D_LEFT')
             press('A');cursor=target
-    def profile():
-        if '--jobs-runtime' in sys.argv:
-            target=int(sys.argv[sys.argv.index('--jobs-runtime')+1])
-            if not 0<=target<=7:raise ValueError('Job runtime profile must be 0..7')
-            target=(target&1)|6 # Retired runtime flags are permanently enabled.
-            for _ in range(8):
-                if int(re.findall(r'ANIMALTOWN RUNTIME (\d+)',c.runtime_log_text())[-1])==target:break
-                chord('B')
-            else:raise AssertionError('Could not select the requested runtime profile')
-        # The study mode survives Save & Quit. A second D-right would select
-        # AA, allocate replacement display buffers and measure another mode.
-        # Only the first capture activates it, and its marker must be fresh.
-        modes=re.findall(r'ANIMALTOWN AASTUDY MODE (\d+) (\S+)',c.runtime_log_text())
-        if not modes:
-            offset=len(c.runtime_log_text());chord('D_RIGHT')
-            wait_log(r'ANIMALTOWN AASTUDY MODE 0 480-no-rim',offset)
-        elif modes[-1]!=('0','480-no-rim'):
-            raise AssertionError('The job capture is no longer in the requested AA-off mode')
+    def measure():
+        from iso_evidence import measure_scene
         guest(2)
-        offset=len(c.runtime_log_text());started=time.monotonic();chord('D_LEFT')
-        begin=wait_log(r'ANIMALTOWN AASTUDY BEGIN (\d+) 0',offset);sequence=int(begin[1]);wait_log(r'ANIMALTOWN AASTUDY END '+str(sequence)+r' 0 240',offset,300);elapsed=time.monotonic()-started;wait_log('PATH PROFILE DONE',offset)
-        text=c.runtime_log_text()[offset:]
-        rows=[[int(v) for v in r] for r in re.findall(r'ANIMALTOWN AASTUDY ROW '+str(sequence)+r' 0 (\d+) (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)',text)]
-        cpu=[[int(v) for v in r] for r in re.findall(r'PATH PROFILE ROW (\d+) (\d+) (\d+) (\d+) (\d+) (\d+)',text)]
-        if len(rows)!=240 or len(cpu)!=240:raise AssertionError('Incomplete frame/CPU measurement')
-        memory=re.search(r'PATH PROFILE MEMORY native (\d+) texture (\d+) path (\d+) aram (\d+) cache_peak (\d+) cache_reserved (\d+) dma_reads (\d+) bindings (\d+)',text)
-        managed=re.findall(r'ANIMALTOWN MEMORY managed_used (\d+) managed_peak (\d+) managed_capacity (\d+) collections (\d+)',c.runtime_log_text())
-        system=re.findall(r'ANIMALTOWN SYSTEM MEMORY mem1_used (\d+) mem1_total (\d+) arena_free (\d+) malloc_free (\d+) aram_used (\d+) aram_total (\d+)',c.runtime_log_text())
-        pct=lambda values,q:sorted(values)[min(len(values)-1,math.ceil(len(values)*q)-1)]
-        times=[r[1] for r in rows[5:]];cpus=[r[1] for r in cpu[5:]]
-        return {'hardware':False,'renderer':'Dolphin OpenGL / llvmpipe','frames':240,'host_fps_including_input':240/elapsed,'guest_fps':1e6*len(times)/sum(times),'frame_ms_p50':pct(times,.5)/1000,'frame_ms_p95':pct(times,.95)/1000,'cpu_ms_mean':sum(cpus)/len(cpus)/1000,'cpu_ms_p95':pct(cpus,.95)/1000,'allocations':sum(r[4] for r in cpu),'collections':sum(r[5] for r in cpu),'memory':dict(zip(('native_bytes','texture_bytes','path_bytes','aram_bytes','cache_peak_bytes','cache_reserved_bytes','dma_reads','bindings'),map(int,memory.groups()))) if memory else None,'managed':dict(zip(('used_extent_bytes','peak_extent_bytes','capacity_bytes','collections'),map(int,managed[-1]))) if managed else None,'system_memory':dict(zip(('mem1_used_bytes','mem1_total_bytes','arena_free_bytes','malloc_free_bytes','aram_used_bytes','aram_total_bytes'),map(int,system[-1]))) if system else None,'raw_frames':rows,'raw_cpu':cpu}
+        return measure_scene(c.iso,mode)
     if mode=='template':
         c.wait_title()
         # A read-only title boot can leave Dolphin's new formatted card only
-        # in memory. Persist a real console preference before using its raw
+        # in memory. Save a verified debug record before using its raw
         # header as a fixture template; profile-card-fixture rebuilds the files.
-        c.set_debug_visibility(True)
+        c.change_title_debug()
         if not (c.root/'MemoryCardA.USA.raw').is_file():raise AssertionError('Dolphin did not format its disposable template')
         alive();report['controls_completed']=True
         return report
     if mode in ('recovery','maximum-recovery'):
-        c.wait_title();press('A');c.wait_profiles('jobs-recovery-picker.png');shot('locked');press('X');presentations(8);shot('recheck');offset=len(c.runtime_log_text());press('A');wait_log('ANIMALTOWN READY ',offset,1800 if mode.startswith('maximum-') else 600)
+        c.wait_title();press('A');c.wait_profiles('jobs-recovery-picker.png');shot('locked');press('X');presentations(8);shot('recheck');offset=len(c.iso.events());press('A');c.iso.wait('world_ready',offset,1800 if mode.startswith('maximum-') else 600)
     else:c.start_game(False,'jobs-'+mode,tap=press)
-    wait_log('ANIMALTOWN READY ');presentations(2);shot('world')
+    c.iso.wait('world_ready');presentations(2);shot('world')
     if mode=='helipad':
         outbound=travel('outbound');inbound=travel('inbound')
         if outbound!={'source':7319,'destination':7320,'direction':1} or inbound!={'source':7320,'destination':7319,'direction':-1}:
             raise AssertionError('The helipad did not complete a two-town round trip with opposite flight directions')
         report['flights']=[outbound,inbound];save()
     elif mode=='maximum-economy':
-        report['profile']=profile();shot('profiled');travel();shot('maximum-guest')
+        report['observations']=measure();shot('measured');travel();shot('maximum-guest')
         write_records(c.root/'records-guest',c.options_card_files(c.root/'MemoryCardB.USA.raw'))
         travel();shot('maximum-returned');save()
     elif mode in ('baseline','outfits-off','outfits-on','maximum-mail','maximum-post-travel'):
-        report['profile']=profile();shot('profiled')
+        report['observations']=measure();shot('measured')
         if mode in ('maximum-mail','maximum-post-travel'):
             save('first-maximum-checkpoint');press('START');press('D_DOWN');press('A');press('D_DOWN');press('A');c.wait_title();shot('maximum-title')
-            # The title restores saved profiling settings. Persistence needs
-            # a real reopened checkpoint; the first capture measured full mail.
-            c.start_game(False,'jobs-maximum-reload');wait_log('ANIMALTOWN READY ');shot('maximum-reloaded');save('reopened-checkpoint')
+            # Check durability again after reopening the full mailbox.
+            c.start_game(False,'jobs-maximum-reload');c.iso.wait('world_ready');shot('maximum-reloaded');save('reopened-checkpoint')
         if '--jobs-checkpoints' in sys.argv:
             save('first-checkpoint');move(1,0,.25);save('next-checkpoint')
     elif mode=='checkpoint':
@@ -292,7 +268,7 @@ def run(context):
             elif not reloaded:
                 save('midstage-saved');write_records(c.root/'records-mid',c.options_card_files())
                 press('START');press('D_DOWN');press('A');press('D_DOWN');press('A');c.wait_title();shot('midstage-title')
-                c.start_game(False,'jobs-multi-reload');wait_log('ANIMALTOWN READY ');shot('midstage-reloaded');reloaded=True
+                c.start_game(False,'jobs-multi-reload');c.iso.wait('world_ready');shot('midstage-reloaded');reloaded=True
         else:raise AssertionError('Retrieval did not reach its return stage')
         if not reloaded:raise AssertionError('Multi-borrower fixture did not take a referral')
         handoff();save()
@@ -302,7 +278,7 @@ def run(context):
         save()
     elif mode=='owed':
         save('owed-saved');press('START');press('D_DOWN');press('A');press('D_DOWN');press('A');c.wait_title();shot('owed-title')
-        c.start_game(False,'jobs-owed-reload');wait_log('ANIMALTOWN READY ');shot('owed-reloaded')
+        c.start_game(False,'jobs-owed-reload');c.iso.wait('world_ready');shot('owed-reloaded')
         if view()['room']!=0:raise AssertionError('Owed fixture must begin outdoors')
         go(50.5,29.5,.1);move(0,-1,.04);press('A');guest(1);go(.5,3.25,.1);press('A');shot('bank-deposit');press('A');dialogue();close()
         go(2,3.35,.08);move(0,1,.04);press('A');guest(1);handoff(npc=1);shot('owed-collected');save()
@@ -339,7 +315,7 @@ def run(context):
         press('X');press('D_RIGHT');press('A');press('A');dialogue();close();shot('walls');save()
     elif mode=='moving':
         go(36.5,11.5,.1);press('A');presentations(4);shot('travel');press('Y');press('D_DOWN');shot('moving');press('A');press('D_DOWN');shot('confirmation')
-        offset=len(c.runtime_log_text());press('A');wait_log('ANIMALTOWN READY ',offset,600);presentations(4);shot('moved');save()
+        offset=len(c.iso.events());press('A');c.iso.wait('world_ready',offset,600);presentations(4);shot('moved');save()
     elif mode in ('recovery','maximum-recovery'):
         shot('recovered')
         if mode=='maximum-recovery':

@@ -2,7 +2,7 @@
 
 Versioned host, native and Dolphin qualification for [AnimalTown](https://github.com/capz/AnimalTown). The initial payload is extracted from AnimalTown commit `00c9da5cb121e2bbff1f7dfbc6e3566762573be3`, preserving its source attribution and test behavior.
 
-AnimalTown owns game/server/hosting code, build tools, validation selection and publishing. This repository owns the test projects, fixtures, emulator automation, diagnostic image and release-test action. Small diagnostic probe hooks remain in the game. Cloudflare hosting remains a product feature.
+AnimalTown owns game/server/hosting code, build tools, validation selection and publishing. This repository owns the test projects, fixtures, emulator automation, diagnostic image and release-test action. The [external observer](resource-observation-wire.md) ties Dolphin debugger events, input journals and lossless recordings to the exact candidate DOL. Cloudflare hosting remains a product feature.
 
 ## Using the pinned dependency
 

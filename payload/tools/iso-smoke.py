@@ -53,10 +53,24 @@ for i in range(4):
     if pipe.exists():pipe.unlink()
     os.mkfifo(pipe)
 controller=os.open(user/'Pipes'/'dnd0',os.O_RDWR|os.O_NONBLOCK)
+# These scenarios previously depended on in-game instrumentation. The external
+# debugger must cover the exact boot DOL and every recorded presentation.
+observe_iso=any(flag in sys.argv for flag in (
+    '--profile','--interaction-profile','--runtime-profile','--movement-profile',
+    '--debug-visibility','--debug-visibility-load','--testing-menu','--settings-navigation',
+    '--player-chat','--title-menu','--title-load','--title-config','--uv-debug','--villager-visuals',
+    '--daylight-clock','--daylight-location','--title-logo','--title-options',
+    '--title-options-load','--terrain-materials','--full-resolution-aa','--stream-travel',
+    '--jobs','--path-study','--save-cards','--save-and-quit','--submissions','--aram-residency','--cloud-memory'))
+iso=None
+def send_pad(data):
+    if iso is not None:iso.input(data)
+    return os.write(controller,data)
+
 def press(button):
     hold=2 if '--slow-input' in sys.argv or '--profile' in sys.argv else 1
-    os.write(controller,f'PRESS {button}\n'.encode());time.sleep(hold)
-    os.write(controller,f'RELEASE {button}\n'.encode());time.sleep(hold)
+    send_pad(f'PRESS {button}\n'.encode());time.sleep(hold)
+    send_pad(f'RELEASE {button}\n'.encode());time.sleep(hold)
 def screenshot(name):
     subprocess.run(['ffmpeg','-v','error','-f','x11grab','-draw_mouse','0','-video_size','800x600','-i',env['DISPLAY'],'-frames:v','1','-y',str(root/name)],env=env,check=True)
 
@@ -119,14 +133,22 @@ def region_color_count(pixels,color,left,top,right,bottom,tolerance=5):
                for y in range(top,bottom) for x in range(left,right))
 
 def runtime_log_text():
+    # The SDK writes its console ring in memory. An observer can read public
+    # status lines at the write site even when the text overlay is hidden.
     files=sorted((user/'Logs').glob('*.log'))
-    if files:return '\n'.join(path.read_text(errors='replace') for path in files)
-    path=root/'emulator.log'
-    return path.read_text(errors='replace') if path.exists() else ''
+    if not files and (root/'emulator.log').exists():files=[root/'emulator.log']
+    lines=[path.read_text(errors='replace') for path in files]
+    if iso is not None:
+        for row in iso.events('console'):
+            text=row['text']
+            if not isinstance(text,str) or '\n' in text or '\r' in text:
+                raise AssertionError('Invalid observed console line')
+            lines.append(text)
+    return '\n'.join(lines)
 
 def aram_residency_errors(text):
     import re
-    session=text.rfind('ANIMALTOWN GAME START');errors=[];counts={}
+    session=0;errors=[];counts={}
     for event in re.finditer(r'ANIMALTOWN MODEL RESIDENCY (RETRY|ADMISSION) (\d+): ([^\r\n]+)',text[max(0,session):]):
         species=int(event[2]);counts[species]=counts.get(species,0)+1
         errors.append({'operation':event[1],'species':species,'message':event[3]})
@@ -164,9 +186,9 @@ def press_presented(button,clock):
             if p.poll() is not None:raise AssertionError('Emulator stopped during title checkpoint input')
             if time.monotonic()>deadline:raise AssertionError('Guest did not present during title checkpoint input')
             time.sleep(.05)
-    os.write(controller,b'RELEASE A\nRELEASE B\nRELEASE START\nRELEASE D_UP\nRELEASE D_DOWN\nRELEASE D_LEFT\nRELEASE D_RIGHT\n')
-    frames(8);os.write(controller,f'PRESS {button}\n'.encode());frames(12)
-    os.write(controller,f'RELEASE {button}\n'.encode());frames(12)
+    send_pad(b'RELEASE A\nRELEASE B\nRELEASE START\nRELEASE D_UP\nRELEASE D_DOWN\nRELEASE D_LEFT\nRELEASE D_RIGHT\n')
+    frames(8);send_pad(f'PRESS {button}\n'.encode());frames(12)
+    send_pad(f'RELEASE {button}\n'.encode());frames(12)
 
 def card_digest():
     import hashlib
@@ -385,11 +407,11 @@ def villager_visuals():
             time.sleep(.2)
         screenshot('visuals-timeout.png');raise AssertionError('Missing visual marker: '+pattern)
     def neutral():
-        os.write(controller,b'RELEASE B\nRELEASE Y\nRELEASE L\nRELEASE R\nSET MAIN .5 .5\n')
+        send_pad(b'RELEASE B\nRELEASE Y\nRELEASE L\nRELEASE R\nSET MAIN .5 .5\n')
     def view():
         offset=len(runtime_log_text())
         def request():
-            neutral();os.write(controller,b'PRESS L\nPRESS R\n')
+            neutral();send_pad(b'PRESS L\nPRESS R\n')
             try:tap('Y')
             finally:neutral()
         request()
@@ -415,7 +437,7 @@ def villager_visuals():
             previous=current;fine=not running
             start=clock.frames();target=start+frames
             deadline=time.monotonic()+60
-            os.write(controller,(f'SET MAIN {x} {y}\n'+('PRESS B\n' if running else 'RELEASE B\n')).encode())
+            send_pad((f'SET MAIN {x} {y}\n'+('PRESS B\n' if running else 'RELEASE B\n')).encode())
             try:
                 while clock.frames()<target:
                     check_runtime_failure()
@@ -450,7 +472,7 @@ def villager_visuals():
         choose(0,appearance)
         # Exercise standing, walking and running within the cleared home area.
         # Alternate directions and restore the measured origin after each rig.
-        os.write(controller,b'SET MAIN '+(b'0.7' if appearance%2==0 else b'0.3')+b' 0.5\n')
+        send_pad(b'SET MAIN '+(b'0.7' if appearance%2==0 else b'0.3')+b' 0.5\n')
         try:tap('B')
         finally:neutral()
         return_to_origin()
@@ -506,8 +528,8 @@ def player_chat():
             time.sleep(.03);clock.frames()
 
     def tap(button):
-        os.write(controller,f'PRESS {button}\n'.encode());frames(3)
-        os.write(controller,f'RELEASE {button}\n'.encode());frames(3)
+        send_pad(f'PRESS {button}\n'.encode());frames(3)
+        send_pad(f'RELEASE {button}\n'.encode());frames(3)
 
     def events():return re.findall(r'ANIMALTOWN CHAT SPEECH actor (\d+) pages (\d+)',runtime_log_text())
 
@@ -556,6 +578,18 @@ def player_chat():
         open_chat();type_text('/attend rowan hello')
         pages=send(0);capture('chat-command-disabled.png');close_speech(pages)
         set_debug_visibility(True)
+        # Only the two local commands request the SDK panel. Settings
+        # temporarily suppress it without changing the saved preferences.
+        def panel_action(button,expected,name):
+            offset=len(iso.events());count=len(events());tap(button)
+            event=iso.wait('sdk_overlay',offset)
+            if event.get('visible') is not expected or len(events())!=count:
+                raise AssertionError('Incorrect SDK overlay visibility or chat dispatch')
+            capture(name+'.png')
+        open_chat();type_text('/stats on');panel_action('START',True,'chat-stats-on')
+        panel_action('START',False,'chat-stats-settings')
+        panel_action('B',True,'chat-stats-return')
+        open_chat();type_text('/stats off');panel_action('START',False,'chat-stats-off')
         open_chat();type_text('/attend nobody hello')
         count=len(events());tap('START')
         if len(events())!=count or 'ANIMALTOWN CHAT INVALID' not in runtime_log_text():raise AssertionError('Invalid command was spoken')
@@ -609,8 +643,8 @@ def daylight_location():
     if card_digest()!=original:raise AssertionError('Applying a daylight location wrote the card')
     press('A');first=wait_saved_after(None);wait_onboarding('world','daylight-town-dusk.png')
     if first['daylight_location']!=1:raise AssertionError('Save & begin did not retain Amsterdam')
-    matches=re.findall(r'ANIMALTOWN DAYLIGHT minute (\d+) shadow (\d+) cloud (\d+) lamp (\d+)',runtime_log_text())
-    if not matches or tuple(map(int,matches[-1][1:]))!=(0,0,255):
+    lighting=iso.wait('daylight')
+    if (lighting['shadow'],lighting['cloud'],lighting['lamp'])!=(0,0,255):
         raise AssertionError('Amsterdam night did not reach the native daylight gains')
 
     original=card_digest();open_settings();panel('daylight-in-settings.png',0)
@@ -633,10 +667,8 @@ def daylight_clock():
     requested=sys.argv[sys.argv.index('--daylight-clock')+1]
     start_game(prefix='daylight-start')
     def native_state():
-        text=runtime_log_text();text=text[text.rfind('ANIMALTOWN GAME START'):]
-        matches=re.findall(r'ANIMALTOWN DAYLIGHT minute (\d+) shadow (\d+) cloud (\d+) lamp (\d+) bytes (\d+)',text)
-        if not matches:raise AssertionError('No native lighting state was published for the drawable scene')
-        minute,shadow,cloud,lamp,storage=map(int,matches[-1])
+        lighting=iso.wait('daylight')
+        minute,shadow,cloud,lamp,storage=(lighting[key] for key in ('minute','shadow','cloud','lamp','shadow_storage_bytes'))
         if shadow+lamp!=255:raise AssertionError('Sun shadows and lamps are not complementary')
         if not 0<storage<=512*1024:raise AssertionError('Shadow storage exceeded the existing budget')
         if requested=='12:00':
@@ -723,6 +755,20 @@ def onboarding():
             'gameplay_cleanup_invariant_passed':True,'gameplay_did_not_autosave':True}
     (root/'onboarding.json').write_text(json.dumps(report,indent=2))
 
+def title_menu_signature(pixels):
+    # The native 256x128 title artwork leaves ~38k cream pixels with two
+    # options (less at 16:9). Require the orange logo above the ribbon,
+    # where the no-card prompt, picker and setup panels have no such mark.
+    orange=0
+    for y in range(28,255,2):
+        for x in range(200,440,2):
+            start=(y*800+x)*3
+            red,green,blue=pixels[start:start+3]
+            orange+=red>=140 and red-green>=38 and green-blue>=24 and red-blue>=80
+    return (orange>600 and color_count(pixels,(149,198,186))>60000
+            and color_count(pixels,(255,245,221))>20000
+            and color_count(pixels,(53,105,84),tolerance=12)>4000)
+
 def wait_title(modal=False):
     # Observe the actual menu, rather than sending input during either splash.
     deadline=time.monotonic()+180
@@ -731,12 +777,9 @@ def wait_title(modal=False):
         if p.poll() is not None:raise AssertionError('Emulator stopped before title')
         name='title-modal-wait.png' if modal else 'title-wait.png'
         screenshot(name);pixels=rgb(name)
-        cream=color_count(pixels,(255,245,221));leaf=color_count(pixels,(53,105,84),tolerance=12)
-        # The fitted title panel has substantially less exposed cream than the
-        # full-size options/debug modal. Keep the existing modal gate intact.
         if modal:
-            if cream>70000 and leaf<1000:return
-        elif cream>50000 and leaf>6000 and color_count(pixels,(149,198,186))>15000:return
+            if color_count(pixels,(255,245,221))>70000 and color_count(pixels,(53,105,84),tolerance=12)<1000:return
+        elif title_menu_signature(pixels):return
         time.sleep(2)
     raise AssertionError('Debug modal did not appear' if modal else 'Cream title/menu did not appear')
 
@@ -797,6 +840,16 @@ def title_frame_geometry(pixels,panel,menu,rows,step,status,wide=False):
         result.update(status_bounds=status_bounds,status_center_offset=offset,status_line_bands=bands)
     return result
 
+def title_bounds(rows,status):
+    # Most layouts keep the native logo. A long menu with feedback can constrain its height.
+    if type(rows) is not int or rows not in range(2,6):raise AssertionError('Invalid visible title row count')
+    menu_y=min(296,(395 if status else 450)-34-42*(rows-1))
+    logo_h=min(128,menu_y-70)
+    logo_y=menu_y-36-logo_h
+    panel_y=logo_y+int(logo_h*2/3)
+    bottom=464 if status else menu_y+42*(rows-1)+52
+    return ([104,panel_y,432,bottom-panel_y],[192,logo_y,256,logo_h],[140,menu_y,360,34])
+
 def title_logo():
     """Exercise full-colour branding and title reloads without creating a town."""
     import re
@@ -819,7 +872,7 @@ def title_logo():
                   if re.search(r'\bunhandled(?: managed)? exception\b|\bfatal error\b',line,re.IGNORECASE)]
         if failures:raise AssertionError('Branding runtime failure: '+failures[0])
         if p.poll() is not None:raise AssertionError('Emulator stopped during title-logo check')
-        report['gameplay_started']='ANIMALTOWN GAME START' in text
+        report['gameplay_started']=bool(iso.events('game_start'))
         if report['gameplay_started']:raise AssertionError('Title-logo check unexpectedly constructed the town')
         after=committed_card_sequence(card,details=True) or None
         report['committed_town_after']=after
@@ -849,31 +902,27 @@ def title_logo():
 
     def setup_header(name):
         text=state()
-        traces=re.findall(r'ANIMALTOWN SETUP HEADER (picker|[012]) logo bytes (\d+)',text)
-        if not traces or int(traces[-1][1])!=0:raise AssertionError('Setup header retained title logo artwork')
+        header=iso.wait('setup_header')
+        if header['stage'] not in ('picker',0,1,2) or header['logo_bytes']!=0:
+            raise AssertionError('Setup header retained title logo artwork')
         report['screenshots'].append(name)
-        report.setdefault('setup_headers',{})[name]={'logo_bytes':int(traces[-1][1]),'stage':traces[-1][0]}
+        report.setdefault('setup_headers',{})[name]={'logo_bytes':header['logo_bytes'],'stage':header['stage']}
 
-    def title(name,minimum_loads,rows=3,status=False):
+    def title(name,minimum_loads,debug=False,status=False):
         wait_title()
-        expected={
-            (3,False):([104,48,432,384],[140,73,360,180],[140,289,360,34]),
-            (4,False):([104,28,432,424],[140,52,360,180],[140,268,360,34]),
-            (3,True):([104,12,432,456],[140,49,360,180],[140,265,360,34]),
-            (4,True):([104,12,432,456],[140,28,360,180],[140,244,360,34])
-        }[(rows,status)]
-        pattern=r'ANIMALTOWN TITLE LAYOUT rows (\d+) status (\d+) panel ([\d,]+) logo ([\d,]+) menu ([\d,]+) step (\d+)'
-        deadline=time.monotonic()+20;failure='Missing matching title layout/load trace'
+        rows=base_rows+int(debug)
+        expected=title_bounds(rows,status)
+        deadline=time.monotonic()+20;failure='Missing external title layout/load observations'
         while True:
-            text=state()
-            traces=[tuple(map(int,match)) for match in re.findall(r'ANIMALTOWN TITLE LOGO (\d+)x(\d+) bytes (\d+)',text)]
-            report['title_logo_traces']=[{'width':w,'height':h,'bytes':size} for w,h,size in traces]
-            if any(trace!=(512,256,262144) for trace in traces):
+            state()
+            traces=iso.events('title_logo')
+            report['title_logo_traces']=traces
+            if any((row['width'],row['height'],row['bytes'])!=(256,128,65536) for row in traces):
                 raise AssertionError('Title loaded unexpected logo dimensions or texture bytes')
-            layouts=re.findall(pattern,text)
-            if len(traces)>=minimum_loads and layouts and tuple(map(int,layouts[-1][:2]))==(rows,int(status)):
-                trace=layouts[-1];rects=tuple([int(value) for value in rect.split(',')] for rect in trace[2:5])
-                if rects!=expected or int(trace[5])!=42:raise AssertionError('Title layout differs from the approved fitted geometry')
+            layouts=iso.events('title_layout')
+            if len(traces)>=minimum_loads and layouts and (layouts[-1]['rows'],layouts[-1]['status'])==(rows,status):
+                layout=layouts[-1];rects=tuple(layout[key] for key in ('panel','logo','menu'))
+                if rects!=expected or layout['step']!=42:raise AssertionError('Title layout differs from the approved fitted geometry')
                 screenshot(name)
                 try:
                     options=options_card_files().get('options')
@@ -891,11 +940,10 @@ def title_logo():
     try:
         if before:raise AssertionError('--title-logo requires a disposable card with no committed town')
         original_debug=debug_visibility();report['initial_debug_visibility']=original_debug
-        if original_debug:
-            # Reusing a disposable card may retain console preferences. Clear
-            # only this toggle, then construct a fresh title without its toast.
-            set_debug_visibility(False);wait_title()
-            press('A');wait_profiles('title-logo-normalize-picker.png');press('B')
+        if original_debug:raise AssertionError('Fresh title showed the session-only debug row')
+        base_rows=iso.wait('title_layout')['rows']
+        if type(base_rows) is not int or not 2<=base_rows<=4:
+            raise AssertionError('Expected Start, Options and at most two service actions')
         initial_loads=title('title-logo.png',1)
         press('A');wait_profiles('title-logo-picker.png')
         setup_header('title-logo-picker.png')
@@ -911,21 +959,21 @@ def title_logo():
         press('D_RIGHT');press('A')
         loads=title('title-logo-after-onboarding.png',initial_loads+2)
         report['discarded_new_villager']=True
-        # Triple Z deliberately writes an independent console preference and
-        # supplies real status text. It never commits a town or loads gameplay.
-        set_debug_visibility(True)
-        title('title-logo-status.png',loads,rows=4,status=True)
+        # Triple Z only changes the live rows. Saving settings supplies the
+        # real feedback string without changing gameplay preferences.
+        change_title_debug()
+        title('title-logo-status.png',loads,debug=True,status=True)
+        press('D_DOWN')
         press('A');wait_profiles('title-logo-debug-picker.png');press('B');wait_title()
         press('D_UP') # Select the long Debug label, including its descenders.
-        loads=title('title-logo-debug.png',loads+1,rows=4)
+        loads=title('title-logo-debug.png',loads+1,debug=True)
         press('A');wait_title(modal=True);screenshot('title-logo-debug-modal.png')
         report['screenshots'].append('title-logo-debug-modal.png');state()
-        press('B');wait_title();press('D_DOWN') # Wrap back to Start.
+        press('D_RIGHT');press('D_LEFT');press('B');wait_title();wait_dev_config();press('D_DOWN')
         set_debug_visibility(False)
         title('title-logo-status-normal.png',loads,status=True)
         press('A');wait_profiles('title-logo-normal-picker.png');press('B')
         final_loads=title('title-logo-return.png',loads+1)
-        if original_debug:set_debug_visibility(True)
         state()
         report['title_reloads_observed']=final_loads-initial_loads
         report['debug_modal_opened']=True
@@ -1096,52 +1144,19 @@ def terrain_mip_applied(text,enabled,mips,distance):
     return {'enabled':bool(enabled),'mipmaps':bool(mips),'distance':distance,
             'width':values[3],'height':values[4],'levels':values[5]}
 
-def water_draw_state(log_text,scene,legacy=False,require_optics=False):
-    """Validate one actual water draw and its same-frame optics evidence.
-
-    Return None for an incomplete pair of console lines or an older renderer
-    path during a mode switch. Malformed/current invalid evidence must fail.
-    """
-    import re
-    water_pattern=(r'ANIMALTOWN WATER DRAW scene=(\d+) frame=(\d+) tev=(\d+) indirect=(\d+) strength=(\d+) '
-                   r'tex0=(\d+)x(\d+) tex1=(\d+)x(\d+) uv0=([-\d,]+) uv1=([-\d,]+) '
-                   r'layers=(\d+):(\d+),(\d+):(\d+) texgens=(\d+) matrices=(\d+),(\d+) '
-                   r'k0=([0-9a-f]{8}) k1=([0-9a-f]{8}) blend=(\d+):(\d+):(\d+) '
-                   r'depth=(\d+):(\d+):(\d+) layerstages=(\d+),(\d+)')
-    matches=list(re.finditer(water_pattern,log_text))
-    if not matches or int(matches[-1][1])!=scene:return None
-    match=matches[-1];fields=match.groups()
-    state={'scene':int(fields[0]),'frame':int(fields[1]),'tev_stages':int(fields[2]),
-           'indirect_stages':int(fields[3]),'strength':int(fields[4]),
-           'tex0':[int(fields[5]),int(fields[6])],'tex1':[int(fields[7]),int(fields[8])],
-           'uv0':list(map(int,fields[9].split(','))),'uv1':list(map(int,fields[10].split(','))),
-           'layers':[[int(fields[11]),int(fields[12])],[int(fields[13]),int(fields[14])]],
-           'texgens':int(fields[15]),'matrices':[int(fields[16]),int(fields[17])],
-           'foam_constants':[fields[18],fields[19]],
-           'blend':list(map(int,fields[20:23])),'depth':list(map(int,fields[23:26])),
-           'layer_stages':list(map(int,fields[26:28]))}
+def water_draw_state(events,scene,legacy=False,require_optics=False):
+    """Check observed GX bindings and optics from one actual presentation."""
+    index=next((i for i in range(len(events)-1,-1,-1) if events[i]['kind']=='water_draw'),None)
+    if index is None or events[index]['scene']!=scene:return None
+    state=dict(events[index])
     shallow=scene in (1,2,3)
-    prefix='ANIMALTOWN WATER OPTICS scene='+str(scene)+' frame='+str(state['frame'])+' '
-    optics_lines=[line[line.index(prefix):] for line in log_text[match.end():].splitlines(keepends=True) if prefix in line]
-    optics=None
-    if optics_lines:
-        # Console output can be read between writes. Wait for its newline so
-        # an unfinished serial record cannot fail or establish acceptance.
-        if not optics_lines[0].endswith(('\n','\r')):return None
-        raw=dict(re.findall(r'(\w+)=([^\s]+)',optics_lines[0]))
+    optics=next((row for row in events[index+1:] if row['kind']=='water_optics' and
+                 row['presentation']==state['presentation'] and row['scene']==scene and
+                 row['frame']==state['frame']),None)
+    if optics is not None:
         required={'scene','frame','ready','scope','part','captured','valid','size','source','bytes','copies',
                   'draws','mask','base','failed','sun','environment','textures','indirect','stages','generators','wave0','wave1','controls'}
-        if set(raw)!=required:raise AssertionError('Incomplete water optics evidence: '+optics_lines[0])
-        def integers(name,separator=','):return list(map(int,raw[name].split(separator)))
-        try:
-            optics={key:int(raw[key]) for key in ('ready','scope','part','captured','valid','bytes','copies','mask','base','failed','sun')}
-            optics.update(environment=int(raw['environment'],16),size=integers('size','x'),source=integers('source','x'),draws=integers('draws'),
-                          textures=[list(map(int,re.split('[x:]',value))) for value in raw['textures'].split(',')],
-                          indirect=[list(map(int,value.split(':'))) for value in raw['indirect'].split(',')],
-                          stages=[list(map(int,value.split(':'))) for value in raw['stages'].split(',')],
-                          generators=[list(map(int,value.split(':'))) for value in raw['generators'].split(',')],
-                          wave0=integers('wave0'),wave1=integers('wave1'),controls=integers('controls'))
-        except ValueError as error:raise AssertionError('Malformed water optics evidence: '+optics_lines[0]) from error
+        if not required<=optics.keys():raise AssertionError('Incomplete water optics evidence')
         if (not shallow or optics['scope']!=2 or optics['ready'] not in (0,1) or optics['valid'] not in (0,1)
                 or optics['mask'] not in (0,3,7) or not 0<=optics['sun']<=255 or not 0<=optics['environment']<=0xffffff
                 or any(optics[key]<0 for key in ('part','captured','bytes','copies','failed'))):
@@ -1149,7 +1164,7 @@ def water_draw_state(log_text,scene,legacy=False,require_optics=False):
         if len(optics['draws'])!=3 or any(value<0 for value in optics['draws']) or optics['draws'][1]>optics['draws'][0]:
             raise AssertionError('Invalid water optics draw accounting: '+str(optics))
     elif shallow and (state['indirect_stages']!=1 or require_optics):
-        if 'ANIMALTOWN WATER OPTICS unavailable;' in log_text:
+        if any(row['kind']=='water_unavailable' for row in events[index+1:]):
             raise AssertionError('Water optics allocation failed on the supported smoke display; fallback is visible but feature acceptance is incomplete')
         return None
 
@@ -1244,11 +1259,10 @@ def terrain_materials():
         return rgb(filename)
     def chord(button,with_z=False):
         buttons=['L','R']+(['Z'] if with_z else [])+[button]
-        # One pipe update presents the complete chord to the guest. In
-        # particular, Z must not first toggle the unrelated frame profiler.
-        os.write(controller,(''.join('PRESS '+value+'\n' for value in buttons)).encode())
+        # Present the complete chord in one pipe update.
+        send_pad((''.join('PRESS '+value+'\n' for value in buttons)).encode())
         time.sleep(1)
-        os.write(controller,(''.join('RELEASE '+value+'\n' for value in reversed(buttons))).encode())
+        send_pad((''.join('RELEASE '+value+'\n' for value in reversed(buttons))).encode())
         time.sleep(1);alive()
     def menu_frame(name,row):
         deadline=time.monotonic()+90;y=131+(row%9)*24
@@ -1291,7 +1305,7 @@ def terrain_materials():
         if metrics['classified_pixels']<6000 or metrics['level_pixels'][0]<metrics['classified_pixels']*.88:
             raise AssertionError('Disabling mipmaps did not collapse diagnostic terrain to level zero')
     def water_probe(scene,legacy=False,require_optics=True):
-        return water_draw_state(runtime_log_text(),scene,legacy,require_optics=require_optics and scene in (1,2,3))
+        return water_draw_state(iso.events(),scene,legacy,require_optics=require_optics and scene in (1,2,3))
     def water_wait(scene,predicate,legacy=False,require_optics=True):
         deadline=time.monotonic()+180
         while time.monotonic()<deadline:
@@ -1447,10 +1461,10 @@ def title_menu():
     changed=sum(a[i:i+3]!=b[i:i+3] and (mint(a,i) or mint(b,i)) for i in range(0,len(a),3))
     if changed<100:raise AssertionError('Title background is not scrolling')
     press('D_UP');press('A');wait_title(modal=True);screenshot('title-debug-modal.png')
-    press('D_RIGHT');screenshot('title-debug-edited.png')
-    # Exercise paging, wraparound and slider rows, then return to row zero.
+    press('D_RIGHT');screenshot('title-debug-edited.png');press('D_LEFT')
+    # Exercise paging and wraparound, then return to the first UV row.
     press('D_UP');screenshot('title-debug-last-page.png');press('D_DOWN')
-    press('B');wait_title();screenshot('title-dev-config-saved.png')
+    press('B');wait_title();wait_dev_config();screenshot('title-dev-config-saved.png')
     press('A');wait_title(modal=True);screenshot('title-debug-reopened.png');press('B');wait_title()
     press('D_DOWN')
     # Start opens the shared-town resident picker before game asset loading.
@@ -1460,8 +1474,8 @@ def title_menu():
         enter_destination('title-onboarding');wait_onboarding('look','title-onboarding-look.png')
         press('A');wait_onboarding('farewell','title-onboarding-farewell.png')
     # Capture during loading, not after a multi-second press/release helper.
-    os.write(controller,b'PRESS A\n');time.sleep(.2)
-    os.write(controller,b'RELEASE A\n')
+    send_pad(b'PRESS A\n');time.sleep(.2)
+    send_pad(b'RELEASE A\n')
     # Startup contains bounded synchronous card/asset reads. Observe distinct
     # sprout poses over time instead of assuming the first three captures span
     # three guest frames (software Dolphin can still be inside one read).
@@ -1590,10 +1604,14 @@ def options_card_files(path=None):
 
 
 def active_edge_smoothing():
-    import re
-    modes=re.findall(r'ANIMALTOWN AA ([01]) render',runtime_log_text())
-    if not modes:raise AssertionError('No active edge-smoothing mode was reported')
-    return modes[-1]=='1'
+    display=iso.wait('display')
+    if type(display['smoothing']) is not bool or display['parts']!=(2 if display['smoothing'] else 1):
+        raise AssertionError('Observed edge-smoothing pass count differs from the active mode')
+    return display['smoothing']
+
+def widescreen_576():
+    display=iso.wait('display')
+    return (display['mode'],display['wide'],display['width'],display['height'])==(2,True,640,576)
 
 def wait_options_saved(resolution,wide,smoothing=None,after=None):
     import struct
@@ -1610,13 +1628,21 @@ def wait_options_saved(resolution,wide,smoothing=None,after=None):
                        f'ANIMALTOWN OPTIONS SAVED {payload[4]} {payload[5]} {payload[7]}' in runtime_log_text()[after:])
             if checksum==struct.unpack_from('<I',payload,12)[0] and completed:return payload
         check_runtime_failure();time.sleep(.5)
-    raise AssertionError('A did not persist the activated video setting')
+    raise AssertionError('No verified video setting after closing Options')
 
 def activate_video_setting(resolution,wide,smoothing=None):
-    # The record can already contain these bytes, or become readable before
-    # final verification returns. Wait for this activation's completion marker
-    # before sending navigation to the game, including idempotent reapplication.
-    offset=len(runtime_log_text());press('A')
+    # A applies immediately. B publishes the changed preferences together.
+    before=options_card_files().get('options')
+    start=len(iso.events())
+    press('A')
+    display=iso.wait('display',start)
+    for field,want in [('mode',resolution),('wide',wide),('smoothing',smoothing)]:
+        if want is not None and display[field]!=want:raise AssertionError('Live video mismatch: '+field)
+    if options_card_files().get('options')!=before:raise AssertionError('A saved preferences before Options closed')
+
+def close_video_settings(resolution,wide,smoothing):
+    offset=len(runtime_log_text())
+    press('B');wait_title()
     return wait_options_saved(resolution,wide,smoothing,after=offset)
 
 def video_options_footer_ink(pixels):
@@ -1625,37 +1651,44 @@ def video_options_footer_ink(pixels):
     return sum(max(pixels[(y*800+x)*3:(y*800+x)*3+3])<170
                for y in range(335,410) for x in range(150,500))
 
-def debug_visibility(require_record=False):
-    import struct
-    try:payload=options_card_files().get('options')
-    except AssertionError:return None if require_record else False
-    if not payload or len(payload)!=16 or payload[:3]!=b'ATO' or payload[3] not in (1,2,3,4):return None if require_record else False
-    checksum=2166136261
-    for value in payload[:12]:checksum=((checksum^value)*16777619)&0xffffffff
-    if checksum!=struct.unpack_from('<I',payload,12)[0]:return None if require_record else False
-    return payload[3]>=2 and payload[6]==1
+def debug_visibility(after=0):
+    # The legacy video byte does not control visibility. Observe the actual
+    # static property, once at boot and again for every accepted gesture.
+    row=iso.wait('debug_visibility',after,seconds=45)
+    if type(row.get('visible')) is not bool:raise AssertionError('Missing live debug visibility')
+    return row['visible']
 
 def set_debug_visibility(visible):
     if debug_visibility()==visible:return
+    start=len(iso.events())
     for _ in range(3):press('Z')
-    deadline=time.monotonic()+45;pending=None
+    if debug_visibility(start)!=visible:raise AssertionError('Triple Z changed visibility incorrectly')
+
+def change_title_debug():
+    # Changing and restoring the first UV setting marks config dirty without
+    # leaving altered rendering in a later gameplay scenario.
+    set_debug_visibility(True)
+    press('D_UP');press('A');wait_title(modal=True)
+    press('D_RIGHT');press('D_LEFT');press('B');wait_title()
+    return wait_dev_config()
+
+def wait_dev_config():
+    deadline=time.monotonic()+45
     while time.monotonic()<deadline:
-        check_runtime_failure()
-        try:
-            saved=debug_visibility(True)
+        try:record=card_dev_config(root/'MemoryCardA.USA.raw')
         except AssertionError as error:
-            # The first save publishes the consolidated card file before its
-            # first DTR1 checkpoint. Only this expected in-flight state is
-            # retryable, and only after we requested a save. A later read must
-            # still verify the checkpoint and options checksum/value in full.
-            if str(error)!='No verified archive checkpoint':raise
-            pending=error
-        else:
-            pending=None
-            if saved==visible:return
-        time.sleep(.5)
-    raise AssertionError('Triple Z did not persist debug-menu visibility'
-                         +('; archive checkpoint remained unverified' if pending else '')) from pending
+            if str(error) not in ('Incomplete card image','No valid card directory/BAT','No verified archive checkpoint'):raise
+            record=None
+        if record:
+            if any(record['values'][slot] for slot in (0,21,33) if slot<len(record['values'])):
+                raise AssertionError('Retired debug bytes were saved')
+            return record
+        check_runtime_failure();time.sleep(.25)
+    raise AssertionError('Missing verified debug preferences after save')
+
+def title_menu_row(option):
+    # The title interleaves snow and mip controls. Preload follows attention.
+    return (2,3,11,16,17,18,19,56,22,23,31,24,25,37,34,35,36,57).index(option)
 
 def menu_focus_rows(testing):
     return range(131,131+9*24,24) if testing else range(188,188+5*30,30)
@@ -1663,10 +1696,12 @@ def menu_focus_rows(testing):
 def debug_visibility_scenario(reload=False):
     wait_title()
     if reload:
-        if not debug_visibility():raise AssertionError('Reload did not retain enabled debug visibility')
-        press('D_UP');press('A');wait_title(modal=True);screenshot('debug-restored-title-modal.png')
-        (root/'debug-visibility-load.json').write_text(json.dumps({'visibility_restored':True}))
+        if debug_visibility():raise AssertionError('Reload retained debug visibility')
+        if wait_dev_config()['values'][23]!=1:raise AssertionError('Reload lost the saved mip slider')
+        press('D_UP');press('A');wait_title(modal=True);screenshot('debug-reset-title-options.png')
+        (root/'debug-visibility-load.json').write_text(json.dumps({'visibility_reset':True,'slider_preserved':True}))
         return
+    if debug_visibility():raise AssertionError('Debug visibility must start hidden')
     if options_card_files():raise AssertionError('Default-visibility scenario needs a fresh disposable card')
     screenshot('debug-default-title.png')
     # Hidden title navigation wraps from Start to Options, rather than Debug.
@@ -1676,10 +1711,10 @@ def debug_visibility_scenario(reload=False):
     press('B');set_debug_visibility(True)
     press('D_DOWN');press('A');wait_title(modal=True);screenshot('debug-unlocked-title-modal.png')
     # Ground mip distance remains a persisted title debug slider.
-    for _ in range(11):press('D_DOWN')
+    for _ in range(title_menu_row(23)):press('D_DOWN')
     press('D_RIGHT');screenshot('debug-slider-before-hide.png')
     set_debug_visibility(False);wait_title();screenshot('debug-hidden-title-again.png')
-    if card_dev_config(root/'MemoryCardA.USA.raw')['values'][23]!=1:raise AssertionError('Hiding debug menus reset the selected slider')
+    if wait_dev_config()['values'][23]!=1:raise AssertionError('Hiding debug menus reset the selected slider')
     press('D_DOWN');start_game(True,'debug-visibility')
     def focus(name,expected):
         screenshot(name+'.png');pixels=rgb(name+'.png')
@@ -1694,22 +1729,16 @@ def debug_visibility_scenario(reload=False):
     set_debug_visibility(False);focus('debug-hiding-open-menu-returns-settings',0)
     # Leave the flag enabled for a second invocation with --debug-visibility-load.
     set_debug_visibility(True)
-    if not debug_visibility():raise AssertionError('In-game visibility was not persisted for next startup')
+    if not debug_visibility():raise AssertionError('In-game visibility was not enabled')
     (root/'debug-visibility.json').write_text(json.dumps({'hidden_default':True,'interrupted_sequence_rejected':True,
-        'title_toggled':True,'hidden_tabs_skipped':True,'game_toggled':True,'open_debug_closed_safely':True,'persisted_enabled':True}))
+        'title_toggled':True,'hidden_tabs_skipped':True,'game_toggled':True,'open_debug_closed_safely':True,'session_only':True}))
 
 def title_options():
     before=options_card_files();town={name:data for name,data in before.items() if name.startswith('AT-') or name.startswith('AnimalTown')}
     if not town:raise AssertionError('Options deletion needs a disposable saved-town fixture')
     # Create the independent debug record through the unlocked title UI.
-    set_debug_visibility(True)
-    press('D_UP');press('A');wait_title(modal=True);press('D_RIGHT');press('B');wait_title()
-    deadline=time.monotonic()+30;debug=None
-    while time.monotonic()<deadline:
-        debug=options_card_files().get('dev_config')
-        if debug:break
-        time.sleep(.5)
-    if not debug:raise AssertionError('Could not prepare independent debug preferences')
+    change_title_debug()
+    debug=options_card_files()['dev_config']
     press('D_UP');press('A');wait_title(modal=True);screenshot('options-open.png')
     # The third Video row is distinct from Delete. Navigation alone never saves.
     original=options_card_files().get('options');press('D_DOWN');press('D_DOWN')
@@ -1722,10 +1751,13 @@ def title_options():
     if options_card_files().get('options')!=original:raise AssertionError('Navigation persisted an unapplied option')
     press('D_LEFT');activate_video_setting(1,0);screenshot('options-480p.png')
     press('D_RIGHT');activate_video_setting(2,0);screenshot('options-576p.png')
-    press('D_DOWN');press('D_LEFT');saved=activate_video_setting(2,1);screenshot('options-widescreen.png')
+    press('D_DOWN');press('D_LEFT');activate_video_setting(2,1);screenshot('options-widescreen.png')
+    saved=close_video_settings(2,1,0)
     current=options_card_files()
     if any(current.get(name)!=data for name,data in town.items()):raise AssertionError('Video selection changed town data')
-    press('D_DOWN');press('D_DOWN');press('A');screenshot('options-delete-default.png');press('A')
+    # Delete follows the optional service-channel row. Wrap from the top.
+    press('A');wait_title(modal=True)
+    press('D_UP');press('A');screenshot('options-delete-default.png');press('A')
     if any(options_card_files().get(name)!=data for name,data in town.items()):raise AssertionError('Default Cancel deleted town data')
     press('A');press('D_RIGHT');screenshot('options-delete-focused.png');press('B')
     if any(options_card_files().get(name)!=data for name,data in town.items()):raise AssertionError('B cancellation deleted town data')
@@ -1738,25 +1770,25 @@ def title_options():
         check_runtime_failure();time.sleep(1)
     else:raise AssertionError('Confirmed town deletion did not remove every record and its recovery marker')
     if current.get('options')!=saved or current.get('dev_config')!=debug:raise AssertionError('Deletion changed video/debug preferences')
-    screenshot('options-deleted.png');press('B');wait_title();press('D_UP');press('D_UP');press('A');wait_profiles('options-empty-town.png')
-    if 'ANIMALTOWN GAME START' in runtime_log_text():raise AssertionError('Title options loaded town rendering assets')
-    (root/'title-options.json').write_text(json.dumps({'modes':[480,576],'wide_preserved_576_timing':'ANIMALTOWN VIDEO 2 1 output 640x576' in runtime_log_text(),
-        'activation_persisted_immediately':True,'draft_did_not_save':True,'default_cancel_preserved_town':True,'back_cancel_preserved_town':True,
+    screenshot('options-deleted.png');press('B');wait_title();press('D_DOWN');press('D_DOWN');press('A');wait_profiles('options-empty-town.png')
+    if iso.events('game_start'):raise AssertionError('Title options loaded town rendering assets')
+    (root/'title-options.json').write_text(json.dumps({'modes':[480,576],'wide_preserved_576_timing':widescreen_576(),
+        'applied_immediately_saved_on_exit':True,'draft_did_not_save':True,'default_cancel_preserved_town':True,'back_cancel_preserved_town':True,
         'deleted_files':sorted(town),'remaining_files':sorted(current),'independent_preferences_preserved':True,'town_assets_deferred':True},indent=2))
-    if 'ANIMALTOWN VIDEO 2 1 output 640x576' not in runtime_log_text():raise AssertionError('Widescreen change failed to preserve actual 576p output')
+    if not widescreen_576():raise AssertionError('Widescreen change failed to preserve actual 576p output')
 
 def title_options_load():
     expected=wait_options_saved(2,1)
-    if 'ANIMALTOWN OPTIONS LOADED 2 1' not in runtime_log_text() or 'ANIMALTOWN VIDEO 2 1 output 640x576' not in runtime_log_text():
+    if 'ANIMALTOWN OPTIONS LOADED 2 1' not in runtime_log_text() or not widescreen_576():
         raise AssertionError('Startup did not restore saved progressive/widescreen settings')
-    press('D_DOWN');press('D_DOWN');press('A');wait_title(modal=True);screenshot('options-restored.png');press('B')
+    press('D_UP');press('A');wait_title(modal=True);screenshot('options-restored.png');press('B')
     if options_card_files().get('options')!=expected:raise AssertionError('Opening/closing Options rewrote preferences')
-    press('D_UP');press('D_UP');press('A');wait_profiles('options-restored-empty-town.png')
+    press('D_DOWN');press('A');wait_profiles('options-restored-empty-town.png')
     if any(name.startswith('AT-') or name.startswith('AnimalTown') for name in options_card_files()):raise AssertionError('Deleted villagers returned after restart')
     (root/'title-options-load.json').write_text(json.dumps({'persisted_resolution':576,'persisted_widescreen':True,'deleted_town_stayed_deleted':True}))
 
 def title_options_unsupported():
-    before=options_card_files();press('D_DOWN');press('D_DOWN');press('A');wait_title(modal=True)
+    before=options_card_files();press('D_UP');press('A');wait_title(modal=True)
     screenshot('options-unsupported-before.png');baseline=video_options_footer_ink(rgb('options-unsupported-before.png'))
     offset=len(runtime_log_text());press('A');deadline=time.monotonic()+30
     while time.monotonic()<deadline:
@@ -1857,7 +1889,7 @@ def memory_cards():
             if after['profiles'][after['active']]['species']!=selected_species:raise AssertionError('New playable look was not saved to the selected card')
             if committed_card_sequence(paths[0]):raise AssertionError('Slot B town was saved to Slot A')
         wait_onboarding('world','memory-card-world.png')
-        if f'ANIMALTOWN PLAYER MODEL READY {selected_species} ' not in runtime_log_text():raise AssertionError('Creation did not load the selected new villager model')
+        if iso.wait('player_model_ready')['species']!=selected_species:raise AssertionError('Creation did not load the selected new villager model')
         report['new_playable_species']=selected_species
         report['new_looks_browsed']=['tiger','chihuahua','wolf','horse']
         save_menu();screenshot('memory-card-save-menu.png')
@@ -1972,44 +2004,31 @@ def submission_scenario():
         segments.append({'name':name,'start_vi':start,'end_vi':end,'guest_seconds':(end-start)*1001/60000,'presentations':len(present),'fps':len(present)*60000/(1001*(end-start)),'frame_ms_p50':percentile(.5),'frame_ms_p95':percentile(.95)})
         (root/'submission-segments.json').write_text(json.dumps({'segments':segments,'clock':'NTSC VI chunks including repeated frames; software Dolphin, not hardware'},indent=2))
         screenshot('submissions-'+name+'.png')
-        if name=='stationary':
-            pixels=subprocess.check_output(['ffmpeg','-v','error','-i',str(root/('submissions-'+name+'.png')),'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-'])
-            valid=False
-            for origin in range(20,36):
-                for width in range(570,601):
-                    words=[0]*32
-                    for bit in range(512):
-                        x=origin+int((bit%64+.5)*width/64)
-                        if pixels[((450+bit//64*4)*800+x)*3]>128:words[bit//16]|=1<<(bit%16)
-                    checksum=0
-                    for word in words[:31]:checksum^=word
-                    if words[0]==0x4154 and words[1] in (5,6) and words[31]==checksum and words[30]==0:valid=True;break
-                if valid:break
-            if not valid:raise AssertionError('No valid gameplay telemetry after startup; inspect stationary screenshot')
+        if not present:raise AssertionError('No real presentations during '+name)
+        if name=='stationary':iso.world()
     press('A');time.sleep(15)
-    segment('stationary-profiler-off',6)
-    os.write(controller,b'SET MAIN .9 .5\n');segment('walking-profiler-off',3)
-    os.write(controller,b'SET MAIN .1 .5\n');segment('return-profiler-off',3)
-    os.write(controller,b'SET MAIN .5 .5\n')
-    os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('Z');os.write(controller,b'RELEASE L\nRELEASE R\n')
+    segment('stationary-baseline',6)
+    send_pad(b'SET MAIN .9 .5\n');segment('walking-baseline',3)
+    send_pad(b'SET MAIN .1 .5\n');segment('return-baseline',3)
+    send_pad(b'SET MAIN .5 .5\n')
     segment('stationary',profile_seconds)
     for n,(x,y,running) in enumerate(((.9,.5,False),(.1,.5,True))):
-        os.write(controller,f'SET MAIN {x} {y}\n'.encode())
-        if running:os.write(controller,b'PRESS B\n')
-        segment('travel-'+str(n),profile_seconds);os.write(controller,b'SET MAIN .5 .5\nRELEASE B\n')
+        send_pad(f'SET MAIN {x} {y}\n'.encode())
+        if running:send_pad(b'PRESS B\n')
+        segment('travel-'+str(n),profile_seconds);send_pad(b'SET MAIN .5 .5\nRELEASE B\n')
     press('X');segment('backpack',profile_seconds);press('B')
     press('Y');segment('map',5);press('B')
-    # Session-only rain toggle (option 16, visible row 14 after shadow removal).
+    # Session-only rain toggle, independent of debug menu order.
     press('START');press('R')
-    for _ in range(7):press('D_DOWN')
+    for _ in range(testing_menu_row(16)):press('D_DOWN')
     press('A');press('B');segment('rain',profile_seconds)
     press('START');press('R')
-    for _ in range(7):press('D_DOWN')
+    for _ in range(testing_menu_row(16)):press('D_DOWN')
     press('A');press('B')
     # Existing inspector selects the same NPC cottage in both builds.
-    os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('A');os.write(controller,b'RELEASE L\nRELEASE R\n')
+    send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('A');send_pad(b'RELEASE L\nRELEASE R\n')
     segment('cottage-closed',5)
-    os.write(controller,b'PRESS A\n');time.sleep(.15);screenshot('submissions-cottage-opening.png');os.write(controller,b'RELEASE A\n')
+    send_pad(b'PRESS A\n');time.sleep(.15);screenshot('submissions-cottage-opening.png');send_pad(b'RELEASE A\n')
     segment('interior',5)
     before_save=committed_card_sequence(root/'MemoryCardA.USA.raw')
     building_save()
@@ -2043,37 +2062,37 @@ def cliff_minimap():
     start_game(True,'cliff-minimap');time.sleep(12)
     pixels=map_state('hud-clean',False)
     if paper(pixels,60,22,620,55)>200:raise AssertionError('Build/currency HUD panel remains visible')
-    os.write(controller,b'PRESS B\n')
+    send_pad(b'PRESS B\n')
     def circles(count):
         # Small south/east/north/west loops keep actual running in the clear
         # arrival area without hitting the house or relying on a long random route.
         for _ in range(count):
             for x,y in ((.5,.35),(.65,.5),(.5,.65),(.35,.5)):
-                os.write(controller,f'SET MAIN {x} {y}\n'.encode());time.sleep(.35)
+                send_pad(f'SET MAIN {x} {y}\n'.encode());time.sleep(.35)
     circles(2);map_state('minimap-before-six',False)
     circles(6);map_state('minimap-running',True)
-    os.write(controller,b'SET MAIN 0.5 0.5\nRELEASE B\n')
+    send_pad(b'SET MAIN 0.5 0.5\nRELEASE B\n')
     time.sleep(1);map_state('minimap-stopping-grace',True)
     time.sleep(5);map_state('minimap-hidden',False)
     # Inspect the real generated terrace, with cloud motion disabled so the
     # shadow comparison is not a comparison of different weather frames.
-    os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_RIGHT');press('START')
-    os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(15)
+    send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_RIGHT');press('START')
+    send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(15)
     on=frame('cliff-shadow-on')
-    os.write(controller,b'PRESS L\nPRESS R\nPRESS Z\n');time.sleep(.2);press('Y')
-    os.write(controller,b'RELEASE Z\nRELEASE L\nRELEASE R\n');time.sleep(2)
+    send_pad(b'PRESS L\nPRESS R\nPRESS Z\n');time.sleep(.2);press('Y')
+    send_pad(b'RELEASE Z\nRELEASE L\nRELEASE R\n');time.sleep(2)
     off=frame('cliff-shadow-off')
     darkened=sum(sum(off[(y*800+x)*3:(y*800+x)*3+3])-sum(on[(y*800+x)*3:(y*800+x)*3+3])>45
                  for y in range(150,340) for x in range(430,650))
     results.append(f'Cliff shadow comparison: {darkened} darkened ground samples')
     (root/'cliff-minimap.txt').write_text('\n'.join(results)+'\n')
     if darkened<25:raise AssertionError('No visible ground shadow at the generated cliff')
-    os.write(controller,b'PRESS L\nPRESS R\nPRESS Z\n');time.sleep(.2)
+    send_pad(b'PRESS L\nPRESS R\nPRESS Z\n');time.sleep(.2)
     for _ in range(3):press('Y')
-    os.write(controller,b'RELEASE Z\nRELEASE L\nRELEASE R\n')
+    send_pad(b'RELEASE Z\nRELEASE L\nRELEASE R\n')
     for scene in range(1,5):
-        os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT')
-        os.write(controller,b'RELEASE L\nRELEASE R\n')
+        send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT')
+        send_pad(b'RELEASE L\nRELEASE R\n')
         # The next input must wait for the newly focused terrain to load.
         # Inputs during loading are intentionally ignored by the game.
         time.sleep(15);frame('water-tour-'+str(scene))
@@ -2095,17 +2114,8 @@ def winter_cloud_memory():
         row=testing_menu_row('CloudsOption');count=testing_menu_count()
         for _ in range(min(row,count-row)):tap('D_DOWN' if row<=count//2 else 'D_UP')
     def sample(enabled,name):
-        offset=len(runtime_log_text());tap('D_RIGHT' if enabled else 'D_LEFT')
-        deadline=time.monotonic()+120
-        pattern=r'ANIMALTOWN CLOUDS enabled (\d+) cloud_bytes (\d+) before_free (-?\d+) after_free (-?\d+) libc_free (\d+) arena_free (\d+) failures (\d+) winter (\d+) minimum_free (-?\d+) samples (\d+) pressure (\d+)'
-        while time.monotonic()<deadline:
-            check_runtime_failure();match=re.search(pattern,runtime_log_text()[offset:])
-            if match:break
-            if p.poll() is not None:raise AssertionError('Winter memory run exited')
-            time.sleep(.2)
-        else:raise AssertionError('Cloud toggle was not acknowledged')
-        fields=('enabled','cloud_bytes','before_free','after_free','libc_free','arena_free','failures','winter','minimum_free','samples','pressure')
-        row=dict(zip(fields,map(int,match.groups())));row['stage']=name
+        offset=len(iso.events());tap('D_RIGHT' if enabled else 'D_LEFT')
+        row=dict(iso.wait('clouds',offset,120),stage=name)
         if row['enabled']!=int(enabled) or row['cloud_bytes']!=(36864 if enabled else 0) or not row['winter']:
             raise AssertionError('Cloud resource state or winter setup mismatch')
         if row['after_free']!=row['libc_free']+row['arena_free']:raise AssertionError('MEM1 sample accounting mismatch')
@@ -2114,12 +2124,12 @@ def winter_cloud_memory():
     for cycle in range(3):
         if cycle:
             try:
-                for x in (.7,.3):os.write(controller,f'SET MAIN {x} .5\n'.encode());time.sleep(5)
-            finally:os.write(controller,b'SET MAIN .5 .5\n')
+                for x in (.7,.3):send_pad(f'SET MAIN {x} .5\n'.encode());time.sleep(5)
+            finally:send_pad(b'SET MAIN .5 .5\n')
         time.sleep(5);menu();sample(True,'clouds-on-'+str(cycle));sample(False,'clouds-off-'+str(cycle))
         sample(True,'clouds-restored-'+str(cycle));tap('B');tap('B')
     report={'passed':True,'physical_hardware':False,'season':'winter','samples':samples,
-            'sampled_minimum_free_bytes':min(r['minimum_free'] for r in samples),
+            'sampled_minimum_free_bytes':min(r['after_free'] for r in samples),
             'cloud_storage_bytes':36864,'low_watermark_bytes':1536*1024,'recovery_watermark_bytes':2560*1024,
             'scope':'One winter town: idle, short repeated outdoor walks and debug menu toggles. Minimum is sampled gameplay headroom, not a continuous hardware peak.'}
     (root/'winter-memory.json').write_text(json.dumps(report,indent=2)+'\n')
@@ -2127,7 +2137,7 @@ def winter_cloud_memory():
     identity=json.loads((Path(__file__).resolve().parents[1]/'out/version.json').read_text())
     with disc.open('rb') as source:digest=hashlib.file_digest(source,'sha256').hexdigest()
     build={'schema':1,'commit':identity['commit'],'version':identity['version'],'tag':identity['tag'],
-           'isoName':disc.name,'isoSha256':digest}
+           'isoName':disc.name,'isoSha256':digest,'isoDolSha256':iso.observer.dol}
     (root/'winter-memory-build.json').write_text(json.dumps(build,indent=2)+'\n')
     print('Winter memory: '+json.dumps(report),flush=True)
 
@@ -2140,45 +2150,41 @@ def save_and_quit():
     try:
         for _ in range(2):
             for x in (.7,.3):
-                os.write(controller,f'SET MAIN {x} .5\n'.encode());time.sleep(2)
-    finally:os.write(controller,b'SET MAIN .5 .5\n')
+                send_pad(f'SET MAIN {x} .5\n'.encode());time.sleep(2)
+    finally:send_pad(b'SET MAIN .5 .5\n')
     if '--cloud-memory' in sys.argv:winter_cloud_memory()
-    title_marker='ANIMALTOWN TITLE READY'
-    title_count=runtime_log_text().count(title_marker)
+    title_count=len(iso.events('title_ready'))
     press('D_DOWN')
     original=card.read_bytes()
     press('START');press('D_DOWN');press('A')
     screenshot('quit-confirm.png')
     press('A') # Keep playing is focused by default.
-    if runtime_log_text().count(title_marker)!=title_count or card.read_bytes()!=original:
+    if len(iso.events('title_ready'))!=title_count or card.read_bytes()!=original:
         raise AssertionError('Cancelling Save & Quit changed the card or left town')
     press('A');press('B') # Reopen confirmation, then back out.
     if card.read_bytes()!=original:raise AssertionError('Backing out of Save & Quit wrote to the card')
-    press('A');press('D_DOWN');press('A')
+    quit_start=len(iso.events());press('A');press('D_DOWN');press('A')
     after=wait_saved_after(before)
     deadline=time.monotonic()+180
-    while runtime_log_text().count(title_marker)<=title_count:
+    while len(iso.events('title_ready'))<=title_count:
         check_runtime_failure()
         if time.monotonic()>=deadline:raise AssertionError('The saved session did not return to title')
         time.sleep(1)
     wait_title();screenshot('quit-title.png')
     reloaded,_=start_game(prefix='quit-reload')
     if reloaded!=after:raise AssertionError('Starting again did not preserve the committed save')
-    quit_timing=re.search(r'ANIMALTOWN SAVE TOTAL: ([^\r\n]* / quit 1)',runtime_log_text())
-    if not quit_timing:raise AssertionError('Missing verified Save & Quit timing')
-    press('D_DOWN');save_menu()
+    quit_timing=iso.wait('save_committed',quit_start)
+    if quit_timing['quit'] is not True or quit_timing['sequence']!=after['sequence']:
+        raise AssertionError('Missing verified Save & Quit observation')
+    now_start=len(iso.events());press('D_DOWN');save_menu()
     saved_again=wait_saved_after(reloaded)
-    deadline=time.monotonic()+90
-    while True:
-        now_timing=re.search(r'ANIMALTOWN SAVE TOTAL: ([^\r\n]* / quit 0)',runtime_log_text())
-        if now_timing:break
-        check_runtime_failure()
-        if time.monotonic()>=deadline:raise AssertionError('Missing verified Save Now timing')
-        time.sleep(1)
+    now_timing=iso.wait('save_committed',now_start)
+    if now_timing['quit'] is not False or now_timing['sequence']!=saved_again['sequence']:
+        raise AssertionError('Missing verified Save Now observation')
     screenshot('save-now.png')
     (root/'save-and-quit.json').write_text(json.dumps({'before':before['sequence'],'saved':after['sequence'],
         'cancel_untouched':True,'returned_to_title':True,'restarted_game':True,
-        'quit_timing':quit_timing[1],'save_now_sequence':saved_again['sequence'],'save_now_timing':now_timing[1]},indent=2)+'\n')
+        'quit_timing':quit_timing,'save_now_sequence':saved_again['sequence'],'save_now_timing':now_timing},indent=2)+'\n')
 
 def villager_card_banks(name, payload):
     import struct
@@ -2456,10 +2462,10 @@ def testing_menu():
     label('testing-settings-debug-entry',4,testing=False);press('A')
     manual_only='--manual-save-only' in sys.argv
     previous=0
-    # Include session weather, the staged previews, SDK overlay, and diagnostics.
+    # Include session weather and the staged previews. The SDK panel is chat-only.
     season_row,time_row=(testing_menu_row(option) for option in ('SeasonPreviewOption','TimePreviewOption'))
-    rows=[testing_menu_row(option) for option in (0,2,3,11,16,17,35,'SeasonPreviewOption','TimePreviewOption',21,36,37,38)]
-    for row in ([0] if manual_only else rows):
+    rows=[testing_menu_row(option) for option in (2,3,11,16,17,35,'SeasonPreviewOption','TimePreviewOption',19,36,37,38)]
+    for row in ([testing_menu_row(16)] if manual_only else rows):
         for _ in range(row-previous):press('D_DOWN')
         original=label(f'testing-row-{row}-before',row)
         if row in (season_row,time_row):
@@ -2510,7 +2516,7 @@ def testing_menu():
         committed_card_sequence(card,expected_day=expected_day)
     saved=card_digest();press('B');press('START');press('B');time.sleep(5)
     if card_digest()!=saved:raise AssertionError('Closing/reopening Settings wrote another save')
-    (root/'testing-menu.txt').write_text('Completed onboarding with explicit Save & begin; Settings never saved automatically.\nVisible Settings entry opened Debug / testing.\n'+('Performance display toggled/restored.\n' if manual_only else 'Debug toggles and staged season/time previews were applied and restored.\n')+f'{wait_seconds}s idle play preserved the card bytes.\n'+'Only Save now committed the next generation of records and their matching checksummed commit.\nReopening Settings left the saved generation unchanged.\n')
+    (root/'testing-menu.txt').write_text('Completed onboarding with explicit Save & begin; Settings never saved automatically.\nVisible Settings entry opened Debug / testing.\n'+('Rain preview toggled/restored.\n' if manual_only else 'Debug toggles and staged season/time previews were applied and restored.\n')+f'{wait_seconds}s idle play preserved the card bytes.\n'+'Only Save now committed the next generation of records and their matching checksummed commit.\nReopening Settings left the saved generation unchanged.\n')
 
 def building_view(name, indoors):
     screenshot(name)
@@ -2544,7 +2550,7 @@ def town_shop():
     sales=3 if displays==6 else 5 if displays==9 else 7
     start_game(False,'shop')
     def inspect():
-        os.write(controller,b'SET C .5 0\nPRESS L\nPRESS R\n');time.sleep(.2);press('A');os.write(controller,b'RELEASE L\nRELEASE R\nSET C .5 .5\n');time.sleep(1)
+        send_pad(b'SET C .5 0\nPRESS L\nPRESS R\n');time.sleep(.2);press('A');send_pad(b'RELEASE L\nRELEASE R\nSET C .5 .5\n');time.sleep(1)
         check_runtime_failure()
     def close_speech():press('B');press('B')
     inspect();screenshot('shop-exterior.png');press('A');time.sleep(8);check_runtime_failure();screenshot('shop-interior.png')
@@ -2561,7 +2567,7 @@ def town_shop():
     press('A');press('D_DOWN');press('A');close_speech()
     press('A');press('A');screenshot('shop-list-item.png');press('A');press('A');close_speech()
     for view in range(3):
-        os.write(controller,b'SET C .9 .5\n');time.sleep(2);os.write(controller,b'SET C .5 .5\n');time.sleep(1);screenshot(f'shop-camera-{view}.png')
+        send_pad(b'SET C .9 .5\n');time.sleep(2);send_pad(b'SET C .5 .5\n');time.sleep(1);screenshot(f'shop-camera-{view}.png')
     press('L');sequence=committed_card_sequence(root/'MemoryCardA.USA.raw');save_menu();after=wait_saved_after({'sequence':sequence})
     screenshot('shop-saved.png');press('B');check_runtime_failure()
     stock=after['shop']['stock'];state=after['shop']['state'];profile=after['profiles'][0]
@@ -2575,30 +2581,48 @@ def town_shop():
     (root/'shop-validation.json').write_text(json.dumps({'before':before,'after':after,'native_shop_ui':True,'cabinet_repeat_buys':2,'npc_bought_and_left':True,'camera_quarter_turns':3},indent=2)+'\n')
 
 def card_dev_config(path):
-    """Decode the checksummed named record, including consolidated card storage."""
+    """Check the exact ATD lengths, ranges and versioned padding used by DevConfig."""
     import struct
     if not path.exists():return None
-    try:payload=options_card_files(path).get('dev_config')
-    except AssertionError:return None
-    if not payload or len(payload)<4 or payload[:3]!=b'ATD' or payload[3] not in (1,2,3,4,5,6,7):return None
-    version=payload[3];checksum_at=32 if version==1 else 40 if version>=6 else 36
-    count={1:27,2:29,3:30,4:31,5:32,6:34,7:34}[version]
-    if len(payload)!=checksum_at+4 or any(payload[4+count:checksum_at]):return None
-    if version>=7 and payload[34]!=0:return None
+    payload=options_card_files(path).get('dev_config')
+    if payload is None:return None
+    if len(payload)<4 or payload[:3]!=b'ATD' or not 1<=payload[3]<=15:
+        raise AssertionError('Unknown debug settings format')
+    version=payload[3]
+    checksum_at=32 if version==1 else 36 if version<6 else 40 if version<9 else 44 if version<13 else 48
+    count=(0,27,29,30,31,32,34,34,36,37)[version] if version<10 else 38
+    extensions=max(0,version-10)
+    if len(payload)!=checksum_at+4 or any(payload[4+count+extensions:checksum_at]):
+        raise AssertionError('Invalid ATD length or padding')
     checksum=2166136261
     for value in payload[:checksum_at]:checksum=((checksum^value)*16777619)&0xffffffff
-    if checksum!=struct.unpack_from('<I',payload,checksum_at)[0]:return None
-    return {'version':version,'values':list(payload[4:4+count]),'retired_terrain_cache_value':payload[33] if version>=3 else None,'full_resolution_aa':4<=version<=6 and payload[34]==1,'ground_mip_bands':version>=5 and payload[35]==1,'retired_warm_prefetch_value':payload[36] if version>=6 else None}
+    if checksum!=struct.unpack_from('<I',payload,checksum_at)[0]:raise AssertionError('Bad ATD checksum')
+    values=list(payload[4:4+count])
+    maxima={8:2,10:5,14:0,15:0,18:4,20:200,23:24,27:30,28:15,30:0 if version>=7 else 1,
+            33:3,34:50,35:20,36:20}
+    if any(v>maxima.get(i,1) or i==20 and v%5 for i,v in enumerate(values)):
+        raise AssertionError('ATD value outside historical range')
+    flags=list(payload[42:42+extensions])+[0]*(5-extensions)
+    if any(v>limit for v,limit in zip(flags,(1,1,1,3,1))):raise AssertionError('Invalid ATD extension')
+    return {'version':version,'values':values,'retired_terrain_cache_value':values[29] if version>=3 else None,
+            'full_resolution_aa':4<=version<=6 and bool(values[30]),'ground_mip_bands':version>=5 and bool(values[31]),
+            'retired_warm_prefetch_value':values[32] if version>=6 else None,
+            'texture_free_trees':bool(flags[0]),'texture_free_buildings':bool(flags[1]),'cliff_visibility':bool(flags[2]),
+            'texture_preload':flags[3],'mem1_enabled':flags[4]==0}
 
-def aram_model_cycles(text,after):
+def current_session(events):
+    starts=[i for i,event in enumerate(events) if event['kind']=='game_start']
+    if not starts:raise AssertionError('No externally observed town session')
+    return starts[-1]
+
+def aram_model_cycles(events,after):
     """Match real retire/restore pairs in the current town session only."""
-    import re
-    session=text.rfind('ANIMALTOWN GAME START')
-    if session<0:raise AssertionError('No traced town session for model residency evidence')
+    session=current_session(events)
     cold={};retired=set();cycles=[]
-    for event in re.finditer(r'ANIMALTOWN MODEL (COLD|WARM) (\d+)',text[session:]):
-        species=int(event[2]);offset=session+event.start()
-        if event[1]=='COLD':cold[species]=offset;retired.add(species)
+    for offset,event in enumerate(events[session:],session):
+        if event['kind'] not in ('model_cold','model_warm'):continue
+        species=event['species']
+        if event['kind']=='model_cold':cold[species]=offset;retired.add(species)
         elif species in cold:
             retired_at=cold.pop(species)
             if offset>=after:cycles.append({'species':species,'cold_offset':retired_at,'warm_offset':offset})
@@ -2607,20 +2631,18 @@ def aram_model_cycles(text,after):
             'retired_species':sorted(retired),'restored_species':sorted(restored),
             'unrestored_species':sorted((retired-restored)|set(cold))}
 
-def aram_model_population(text,player_species):
+def aram_model_population(events,player_species):
     """Read the actual player/local/legacy/visitor roster of this boot."""
-    import re
-    session=text.rfind('ANIMALTOWN GAME START')
-    if session<0:raise AssertionError('No traced town session for model population')
-    current=text[session:];markers=list(re.finditer(r'ANIMALTOWN MODEL POPULATION[^\r\n]*',current))
-    if len(markers)!=1:raise AssertionError('Expected one actual model population marker in the current town session')
-    marker=markers[0];match=re.fullmatch(r'ANIMALTOWN MODEL POPULATION mask (\d+) actors (\d+)',marker[0])
-    if match is None:raise AssertionError('Malformed actual model population marker')
-    mask,actors=map(int,match.groups());ready=current.find('ANIMALTOWN READY ')
+    session=current_session(events)
+    current=events[session:]
+    markers=[i for i,row in enumerate(current) if row['kind']=='model_population']
+    if len(markers)!=1:raise AssertionError('Expected one actual model population in the current town session')
+    marker=markers[0];mask=current[marker]['mask'];actors=current[marker]['actors']
+    ready=next((i for i,row in enumerate(current) if row['kind']=='world_ready'),-1)
     # Stable playable catalog: six originals plus the four 2026-12-01 additions.
     count=10
     if (not 0<mask<(1<<count) or not 1<=actors<=8 or mask.bit_count()>actors or
-            not 0<=player_species<count or not mask&(1<<player_species) or ready<0 or marker.start()>=ready):
+            not 0<=player_species<count or not mask&(1<<player_species) or ready<0 or marker>=ready):
         raise AssertionError('Invalid or late actual model population roster')
     return {'session_start':session,'mask':mask,'actors':actors,
             'species':[species for species in range(count) if mask&(1<<species)]}
@@ -2654,41 +2676,32 @@ def aram_actor_view(text,population,fresh_defaults=False):
     if len(actors)+1!=population['actors']:raise AssertionError('Live actor view disagrees with the actual population')
     return {'screen':match[1],'room':values[0],'x':values[1]/1024,'z':values[2]/1024,'actors':actors,'homes':homes,'source':source}
 
-def terrain_residency_cycles(text,after=0):
+def terrain_residency_cycles(events,after=0):
     """Validate physical cache/source ownership and complete doorway restores."""
-    import re
-    session=text.rfind('ANIMALTOWN GAME START')
-    if session<0:raise AssertionError('No traced town session for terrain residency evidence')
+    session=current_session(events)
     begin=max(session,after);cache=None;floor=None;restored_floor=None;cycles=[];cancelled=0
-    pattern=(r'ANIMALTOWN TERRAIN CACHE (?:SUSPENDED cache bytes (\d+) reclaimed bytes (\d+) archive bytes (\d+)'
-             r'|READY cache bytes (\d+) archive bytes (\d+))'
-             r'|ANIMALTOWN FLOOR (?:SUSPENDED owned bytes (\d+) -> (\d+) source bytes (\d+) reclaimed bytes (\d+)'
-             r'|RESTORED season (\d+) slots (\d+) owned bytes (\d+) source bytes (\d+))')
-    for event in re.finditer(pattern,text[begin:]):
-        offset=begin+event.start()
-        if event[1] is not None:
-            entry={'offset':offset,'cache_bytes':int(event[1]),'reclaimed_bytes':int(event[2]),'archive_bytes':int(event[3])}
+    for offset,event in enumerate(events[begin:],begin):
+        if event['kind']=='terrain_suspended':
+            entry=dict(event,offset=offset)
             if entry['cache_bytes']!=0 or entry['reclaimed_bytes'] not in (524288,786432,1048576) or entry['archive_bytes']<=0:
                 raise AssertionError('Terrain suspension did not physically reclaim a valid adaptive cache size while retaining its archive')
             if cache is not None:
                 if cache['archive_bytes']!=entry['archive_bytes']:raise AssertionError('Interrupted terrain restore changed its retained archive')
                 cancelled+=1
             cache=entry
-        elif event[6] is not None:
-            entry={'offset':offset,'owned_before':int(event[6]),'owned_after':int(event[7]),
-                   'source_bytes':int(event[8]),'reclaimed_bytes':int(event[9])}
+        elif event['kind']=='floor_suspended':
+            entry=dict(event,offset=offset)
             if entry['owned_before']<=0 or entry['owned_after']!=0 or entry['source_bytes']!=0 or entry['reclaimed_bytes']<entry['owned_before']:
                 raise AssertionError('Floor suspension retained native source bytes or failed to release its owning leases')
             floor=entry;restored_floor=None
-        elif event[10] is not None:
-            entry={'offset':offset,'season':int(event[10]),'slots':int(event[11]),
-                   'owned_bytes':int(event[12]),'source_bytes':int(event[13])}
+        elif event['kind']=='floor_restored':
+            entry=dict(event,offset=offset)
             if not 0<=entry['season']<=3 or entry['slots']<=0 or entry['owned_bytes']<=0 or entry['source_bytes']!=entry['owned_bytes']:
                 raise AssertionError('Floor restore did not publish matching real owner/source residency')
             if floor is not None:restored_floor=entry
-        else:
+        elif event['kind']=='terrain_restored':
             if cache is None:raise AssertionError('Terrain cache restore has no matching suspension in the observed route')
-            ready={'offset':offset,'cache_bytes':int(event[4]),'archive_bytes':int(event[5])}
+            ready=dict(event,offset=offset)
             if ready['cache_bytes'] not in (524288,786432,1048576) or ready['archive_bytes']!=cache['archive_bytes']:
                 raise AssertionError('Terrain cache restore changed the retained archive or failed to allocate a valid adaptive cache size')
             if floor is None or restored_floor is None or restored_floor['offset']>=offset:
@@ -2718,7 +2731,7 @@ def aram_inspector_arrival(before,after):
 def aram_residency_scenario():
     """Default-on physical memory reclamation and real doorway/model cycles."""
     import re
-    global p
+    global p,iso
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'docs/performance'))
     from avi_guest_clock import AviGuestClock
     clock=AviGuestClock(user/'Dump/Frames',track_presentations=True)
@@ -2765,7 +2778,7 @@ def aram_residency_scenario():
             time.sleep(.2)
         raise AssertionError('ARAM door did not reach '+name)
     def release_controls():
-        os.write(controller,b'RELEASE A\nRELEASE B\nRELEASE L\nRELEASE R\nSET MAIN .5 .5\nSET C .5 .5\n')
+        send_pad(b'RELEASE A\nRELEASE B\nRELEASE L\nRELEASE R\nSET MAIN .5 .5\nSET C .5 .5\n')
     def clear_door_refusal(name,indoors):
         release_controls();view(name,indoors)
         pixels=rgb(name+'.png')
@@ -2785,7 +2798,7 @@ def aram_residency_scenario():
         # closing speech, rather than assume wall time or a drawn exterior does.
         guest(name+'-cooldown',3)
         before=clear_door_refusal(name+'-ready',indoors)
-        os.write(controller,b'PRESS L\nPRESS R\n')
+        send_pad(b'PRESS L\nPRESS R\n')
         try:press_presented('A',clock)
         finally:release_controls()
         view(name+'-arrived',indoors);after=rgb(name+'-arrived.png')
@@ -2796,7 +2809,7 @@ def aram_residency_scenario():
             building_inspections+=1
             report.setdefault('acknowledged_home_inspections',[]).append(building_inspections)
     def actor_view():
-        release_controls();offset=len(logs());os.write(controller,b'PRESS L\nPRESS R\n')
+        release_controls();offset=len(logs());send_pad(b'PRESS L\nPRESS R\n')
         try:press_presented('Y',clock)
         finally:release_controls()
         wait_log('ANIMALTOWN JOB VIEW END',offset)
@@ -2811,7 +2824,7 @@ def aram_residency_scenario():
             if not candidates:raise AssertionError('Retired species has no actual present actor: '+str(species))
             actor=min(candidates,key=lambda a:(a['room']!=current['room'],(a['x']-current['x'])**2+(a['z']-current['z'])**2))
             route['observations'].append({'player':{k:current[k] for k in ('room','x','z')},'actor':actor,'source':current['source']})
-            if species not in uncovered_models(aram_model_cycles(logs(),baseline),population):
+            if species not in uncovered_models(aram_model_cycles(iso.events(),baseline),population):
                 route['restored']=True;screenshot(name+'-live-restored.png')
                 if current['room']!=0:leave(name+'-live-returned')
                 return
@@ -2822,7 +2835,7 @@ def aram_residency_scenario():
                 if 16<=actor['room']<=21:
                     enter(name+'-live-home-'+str(attempt),target_species=actor['room']-16);continue
                 if actor['room']==24:
-                    os.write(controller,b'SET C .5 0\nPRESS L\nPRESS R\n')
+                    send_pad(b'SET C .5 0\nPRESS L\nPRESS R\n')
                     try:press_presented('A',clock)
                     finally:release_controls()
                     view(name+'-live-shop',False);press_presented('A',clock);view(name+'-live-room',True);continue
@@ -2831,12 +2844,12 @@ def aram_residency_scenario():
             else:target=(actor['x'],min(119.5,actor['z']+5)) if current['room']==0 else (actor['x'],actor['z'])
             dx,dz=target[0]-current['x'],target[1]-current['z'];distance=math.hypot(dx,dz)
             if actor['room']==25 and current['room']==0 and distance<.5:
-                os.write(controller,b'SET MAIN .5 .8\n');guest(name+'-live-face',.05);release_controls();press_presented('A',clock);view(name+'-live-post',True);continue
+                send_pad(b'SET MAIN .5 .8\n');guest(name+'-live-face',.05);release_controls();press_presented('A',clock);view(name+'-live-post',True);continue
             position=(current['x'],current['z']);stalls=stalls+1 if previous is not None and math.dist(position,previous)<.08 else 0;previous=position
             if stalls>12:raise AssertionError('Ordinary walking could not approach actual actor: '+str(actor))
             if distance<.2:guest(name+'-live-ready',.5);continue
             if stalls:dx,dz=(-dz,dx) if stalls%4<2 else (dz,-dx)
-            os.write(controller,f'SET MAIN {.5+dx/distance*.5} {.5-dz/distance*.5}\nPRESS B\n'.encode())
+            send_pad(f'SET MAIN {.5+dx/distance*.5} {.5-dz/distance*.5}\nPRESS B\n'.encode())
             try:guest(name+'-live-walk',min(.7,max(.08,distance/5.04)))
             finally:release_controls()
         raise AssertionError('No genuine gameplay restore after following actual actor: '+str(species))
@@ -2849,18 +2862,18 @@ def aram_residency_scenario():
         inspect();view(name+'-outside',False);press('A');view(name+'-inside',True)
         # The crossing lands 0.7 m from the exit. Walk into the room so the
         # early-exit prefetch guard does not deliberately keep outdoor models hot.
-        os.write(controller,b'SET MAIN .5 .8\n')
+        send_pad(b'SET MAIN .5 .8\n')
         try:guest(name+'-walk-away-from-door',1)
-        finally:os.write(controller,b'SET MAIN .5 .5\n')
+        finally:send_pad(b'SET MAIN .5 .5\n')
         view(name+'-away-from-door',True)
     def leave(name,reversal=False):
         inspect(True) # the existing indoor inspector focuses the real exit socket
         started=time.monotonic();start_vi=clock.frames()
-        os.write(controller,b'PRESS A\n');time.sleep(1);os.write(controller,b'RELEASE A\n')
+        send_pad(b'PRESS A\n');time.sleep(1);send_pad(b'RELEASE A\n')
         if reversal:
             # Try to reverse movement/action while the existing portal owns the
             # actor; this must neither publish a partial restore nor strand it.
-            os.write(controller,b'SET MAIN .5 .8\n');guest(name+'-reversal-input',.3);os.write(controller,b'SET MAIN .5 .5\n');press('A')
+            send_pad(b'SET MAIN .5 .8\n');guest(name+'-reversal-input',.3);send_pad(b'SET MAIN .5 .5\n');press('A')
         view(name,False);report[name+'_wall_seconds']=time.monotonic()-started
         report[name+'_guest_seconds']=(clock.frames()-start_vi)*1001/60000
         clear_door_refusal(name+'-world',False)
@@ -2869,59 +2882,41 @@ def aram_residency_scenario():
     wait_title();initial=card_dev_config(card);report['initial_dev_config']=initial
     fresh_defaults=not committed_card_sequence(card)
     start_game(False,'aram');set_debug_visibility(True)
-    startup=[]
-    for index,session in enumerate(logs().split('ANIMALTOWN GAME START')[1:]):
-        terrain=session.find('ANIMALTOWN STARTUP TERRAIN READY')
-        building_begin=session.find('ANIMALTOWN BUILDINGS LOAD BEGIN')
-        building_ready=session.find('ANIMALTOWN BUILDINGS LOAD READY')
-        admissions=list(re.finditer(r'ANIMALTOWN MODEL LOAD BEGIN (\d+) ',session))
-        model=admissions[0].start() if admissions else -1
-        bake=session.find('ANIMALTOWN TERRAIN BAKE READY')
-        if not 0<=bake<terrain<building_begin<building_ready<model:
-            raise AssertionError('Session '+str(index)+' did not retire terrain scratch and compact the building kit before species admission')
-        player=re.search(r'ANIMALTOWN PLAYER MODEL READY (\d+) ',session)
-        first_ready=session.find('ANIMALTOWN MODEL LOAD READY '+admissions[0][1]+' ') if admissions else -1
-        if (len(admissions)!=6 or len({event[1] for event in admissions})!=6 or player is None
-                or player[1]!=admissions[0][1] or not model<player.start()<first_ready<admissions[1].start()):
-            raise AssertionError('Session '+str(index)+' did not reserve the selected player instance before the remaining five species')
-        startup.append({'session':index,'first_species':int(admissions[0][1]),
-                        'bake_ready_before_terrain_ready_before_building_kit_before_first_model':True,
-                        'selected_player_ready_before_other_species':True})
-    if not startup:raise AssertionError('No traced startup ordering was observed')
+    iso.wait('world_ready',seconds=300)
+    startup=startup_order(iso.events())
     report['startup_order']=startup
-    session_start=logs().rfind('ANIMALTOWN GAME START')
-    wait_log(r'ANIMALTOWN READY ',session_start,seconds=300)
-    population=aram_model_population(logs(),startup[-1]['first_species']);report['model_population']=population
-    wait_log(r'Terrain archive: [0-9]+ ARAM bytes',session_start,seconds=300)
-    wait_log(r'ANIMALTOWN ONBOARDING RELEASED',session_start,seconds=120)
+    session_start=current_session(iso.events())
+    population=aram_model_population(iso.events(),startup[-1]['first_species']);report['model_population']=population
+    if iso.wait('terrain_archive',session_start,300)['aram_bytes']<=0:raise AssertionError('Missing terrain ARAM backing')
+    iso.wait('onboarding_released',session_start,120)
     view('aram-game-started',False)
-    baseline=cold=len(logs());enter('aram-default');guest('default-indoor-steady',16)
-    wait_log(r'ANIMALTOWN TERRAIN CACHE SUSPENDED cache bytes (\d+) reclaimed bytes (\d+) archive bytes (\d+)',cold)
-    wait_log(r'ANIMALTOWN FLOOR SUSPENDED owned bytes (\d+) -> (\d+) source bytes (\d+) reclaimed bytes (\d+)',cold)
-    eviction=terrain_residency_cycles(logs(),cold)
+    baseline=cold=len(iso.events());enter('aram-default');guest('default-indoor-steady',16)
+    iso.wait('terrain_suspended',cold,180)
+    iso.wait('floor_suspended',cold,180)
+    eviction=terrain_residency_cycles(iso.events(),cold)
     if eviction['pending_cache'] is None or eviction['pending_floor'] is None:raise AssertionError('Default indoor idle did not reclaim both terrain and floor sources')
-    if 'ANIMALTOWN FLOOR RESTORED' in logs()[cold:]:raise AssertionError('Idle indoor scene restored unneeded outdoor floor sources')
+    if any(row['kind']=='floor_restored' for row in iso.events()[cold:]):raise AssertionError('Idle indoor scene restored unneeded outdoor floor sources')
     report['default_reclamation_without_toggle']=True
     # This assertion is independent of terrain suspension: automatic model paging
     # must actually retire at least one cold shared species, not only plan it.
     # Startup may already have retired it in this session before the first door.
-    model=wait_log(r'ANIMALTOWN MODEL COLD (\d+) aram bytes (\d+) native budget bytes (\d+) max advance us (\d+)',session_start)
-    if int(model[2])<=0:raise AssertionError('Cold model has no ARAM package backing')
+    model=iso.wait('model_cold',session_start,180)
+    if model['aram_bytes']<=0:raise AssertionError('Cold model has no ARAM package backing')
     report['suspended']=eviction['pending_cache'];report['floor_suspended']=eviction['pending_floor']
-    report['model_cold']={'species':int(model[1]),'aram_bytes':int(model[2]),'native_bytes':int(model[3]),'max_advance_us':int(model[4])}
-    screenshot('aram-default-cold-indoor.png');warm=len(logs());leave('aram-restored-exterior',reversal=True)
-    wait_log(r'ANIMALTOWN TERRAIN CACHE READY cache bytes (\d+) archive bytes (\d+)',warm)
-    restored=terrain_residency_cycles(logs(),cold)
+    report['model_cold']={key:model[key] for key in ('species','aram_bytes','native_bytes','max_advance_us')}
+    screenshot('aram-default-cold-indoor.png');warm=len(iso.events());leave('aram-restored-exterior',reversal=True)
+    iso.wait('terrain_restored',warm,180)
+    restored=terrain_residency_cycles(iso.events(),cold)
     if not restored['cycles']:raise AssertionError('The doorway did not restore its floor sources and unchanged terrain archive')
     report['restored']=restored['cycles'][-1]['restored'];report['floor_restored']=restored['cycles'][-1]['floor_restored']
     # Back-to-back crossings exercise drain/cancel and reuse of restored backing.
-    rapid=len(logs());enter('aram-rapid-reentry');guest('rapid-reentry-indoor',3)
-    wait_log(r'ANIMALTOWN FLOOR SUSPENDED owned bytes (\d+) -> (\d+) source bytes (\d+) reclaimed bytes (\d+)',rapid)
+    rapid=len(iso.events());enter('aram-rapid-reentry');guest('rapid-reentry-indoor',3)
+    iso.wait('floor_suspended',rapid,180)
     leave('aram-rapid-return',reversal=True)
-    rapid_cycles=terrain_residency_cycles(logs(),rapid)
+    rapid_cycles=terrain_residency_cycles(iso.events(),rapid)
     if not rapid_cycles['cycles']:raise AssertionError('Rapid reentry/reversal did not complete a second real memory reclamation cycle')
     report['rapid_reversal_cycles']=rapid_cycles['cycles']
-    evidence=aram_model_cycles(logs(),baseline);toured=set();report['extra_cold_home_routes']=[]
+    evidence=aram_model_cycles(iso.events(),baseline);toured=set();report['extra_cold_home_routes']=[]
     while uncovered_models(evidence,population):
         candidates=[species for species in uncovered_models(evidence,population) if species not in toured]
         if not candidates:raise AssertionError('Cold species lacked a real gameplay-demand restore: '+str(uncovered_models(evidence,population)))
@@ -2932,12 +2927,12 @@ def aram_residency_scenario():
             # home to retire that shared model before demanding it during play.
             neutral=(species+1)%6;route['staging_resident_building']=neutral+1
             enter(name+'-staging',target_species=neutral);guest(name+'-staging-idle',16);leave(name+'-staging-exited')
-            evidence=aram_model_cycles(logs(),baseline)
+            evidence=aram_model_cycles(iso.events(),baseline)
             if species not in uncovered_models(evidence,population):continue
         enter(name,target_species=species);guest(name+'-indoor',1);leave(name+'-returned')
-        evidence=aram_model_cycles(logs(),baseline)
+        evidence=aram_model_cycles(iso.events(),baseline)
         if species in uncovered_models(evidence,population):
-            restore_live_actor(species,name);evidence=aram_model_cycles(logs(),baseline)
+            restore_live_actor(species,name);evidence=aram_model_cycles(iso.events(),baseline)
     if evidence['session_start']!=session_start:raise AssertionError('Town session changed during residency acceptance')
     if not evidence['retired_species']:raise AssertionError('No actual model retirement was observed in the current town session')
     if not set(evidence['retired_species'])&set(population['species']):raise AssertionError('Only unused species packages retired; no present actor demonstrated paging')
@@ -2948,32 +2943,33 @@ def aram_residency_scenario():
     report['unused_retired_species']=sorted(set(evidence['retired_species'])-set(population['species']))
     report['unused_retired_species_still_cold']=sorted(set(report['unused_retired_species'])&set(evidence['cold_species']))
     report['runtime_residency_errors']=aram_residency_errors(logs())
-    report['terrain_floor_cycles']=terrain_residency_cycles(logs(),baseline)
-    report['runtime_markers']=re.findall(r'ANIMALTOWN (?:MODEL [^\r\n]+|TERRAIN CACHE [^\r\n]+|FLOOR [^\r\n]+)',logs()[session_start:])
-    (root/'aram-runtime.log').write_text(logs())
+    report['terrain_floor_cycles']=terrain_residency_cycles(iso.events(),baseline)
+    report['session_start']=session_start
     # Restart the same ISO/card without opening a debug configuration menu. The
     # retired stored slot must not disable the automatic memory policy.
-    p.terminate();p.wait(timeout=10)
+    if not stop_dolphin(p,30)['clean_exit']:raise AssertionError('Dolphin did not flush the residency run')
+    iso.finish('residency',restart=True)
     frames=user/'Dump/Frames'
-    if frames.exists():frames.rename(user/'Dump/Frames-residency')
     command=['/usr/games/dolphin-emu-nogui','-u',str(user),'-e',str(disc),'-v','OGL']
     if '--component-cable' in sys.argv:command+=['-C','SYSCONF.IPL.PGS=True']
     p=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT)
+    iso=IsoEvidence(globals())
     clock=AviGuestClock(frames,track_presentations=True);building_inspections=0
     wait_title();restarted=card_dev_config(card)
-    if initial is not None and (restarted is None or restarted['values']!=initial['values']):
+    if restarted!=initial:
         raise AssertionError('Automatic residency acceptance unexpectedly changed persisted developer settings')
     report['restart_dev_config']=restarted
     start_game(False,'aram-restart');set_debug_visibility(True)
-    report['restart_model_population']=aram_model_population(logs(),startup[-1]['first_species'])
-    restart_cold=len(logs());enter('aram-restart-default');guest('restart-default-indoor-steady',6)
-    wait_log(r'ANIMALTOWN TERRAIN CACHE SUSPENDED cache bytes (\d+) reclaimed bytes (\d+) archive bytes (\d+)',restart_cold)
-    wait_log(r'ANIMALTOWN FLOOR SUSPENDED owned bytes (\d+) -> (\d+) source bytes (\d+) reclaimed bytes (\d+)',restart_cold)
-    restarted_eviction=terrain_residency_cycles(logs(),restart_cold)
+    iso.wait('world_ready',seconds=300)
+    report['restart_model_population']=aram_model_population(iso.events(),startup[-1]['first_species'])
+    restart_cold=len(iso.events());enter('aram-restart-default');guest('restart-default-indoor-steady',6)
+    iso.wait('terrain_suspended',restart_cold,180)
+    iso.wait('floor_suspended',restart_cold,180)
+    restarted_eviction=terrain_residency_cycles(iso.events(),restart_cold)
     if restarted_eviction['pending_cache'] is None or restarted_eviction['pending_floor'] is None:
         raise AssertionError('Automatic terrain/floor reclamation did not survive a clean boot')
     leave('aram-restart-restored-exterior',reversal=True)
-    report['restart_terrain_floor_cycles']=terrain_residency_cycles(logs(),restart_cold)
+    report['restart_terrain_floor_cycles']=terrain_residency_cycles(iso.events(),restart_cold)
     if not report['restart_terrain_floor_cycles']['cycles']:raise AssertionError('Post-reboot doorway restoration did not complete')
     report['default_after_restart_verified']=True
     screenshot('aram-restart-complete.png')
@@ -3024,14 +3020,14 @@ def item_navigation(action_count=3):
     press('D_UP');focus('actions-dpad-up',0)
     # Dolphin allows one physical key to drive both mappings. Send both in the
     # same update, then release both, and require a visible navigation response.
-    os.write(controller,b'PRESS D_DOWN\nSET MAIN 0.5 0.1\n');time.sleep(.18)
-    os.write(controller,b'RELEASE D_DOWN\nSET MAIN 0.5 0.5\n');time.sleep(2)
+    send_pad(b'PRESS D_DOWN\nSET MAIN 0.5 0.1\n');time.sleep(.18)
+    send_pad(b'RELEASE D_DOWN\nSET MAIN 0.5 0.5\n');time.sleep(2)
     paired=read('actions-paired-input');results.append(('paired-input',paired==1));print(f'paired input row: {paired}',flush=True)
     press('B');press('A');focus('actions-reopened',0)
-    os.write(controller,b'SET MAIN 0.5 0.1\n');samples=[]
+    send_pad(b'SET MAIN 0.5 0.1\n');samples=[]
     try:
         for n,interval in enumerate((.07,.17,.29,.11,.23,.37)):time.sleep(interval);samples.append(read(f'actions-stick-{n}'))
-    finally:os.write(controller,b'SET MAIN 0.5 0.5\n');time.sleep(2)
+    finally:send_pad(b'SET MAIN 0.5 0.5\n');time.sleep(2)
     results.append(('stick-progress',all(row>=0 for row in samples) and len(set(samples))>1));print(f'action stick rows: {samples}',flush=True)
     press('B');press('A');focus('actions-reset',0)
     press('D_UP');focus('actions-wrap-up',action_count-1)
@@ -3054,8 +3050,8 @@ def settings_navigation():
         actual=read_focus(name)
         results.append((name,expected,actual));print(f'{name}: expected row {expected}, actual {actual}',flush=True)
     def stick(y,duration=.18):
-        os.write(controller,f'SET MAIN 0.5 {y}\n'.encode());time.sleep(duration)
-        os.write(controller,b'SET MAIN 0.5 0.5\n');time.sleep(1)
+        send_pad(f'SET MAIN 0.5 {y}\n'.encode());time.sleep(duration)
+        send_pad(b'SET MAIN 0.5 0.5\n');time.sleep(1)
     focus('settings-initial',0)
     stick(.1);focus('settings-stick-down',1)
     press('D_DOWN');focus('settings-dpad-down',2)
@@ -3065,11 +3061,11 @@ def settings_navigation():
     press('A');press('B');focus('settings-quit-back',1)
     press('D_UP');press('D_UP');focus('settings-wrap',4)
     press('R');focus('testing-entry',0)
-    press('A');focus('testing-performance-on',0)
-    press('A');focus('testing-performance-off',0)
-    press('D_DOWN');press('D_DOWN');focus('testing-uv-row',2)
-    press('A');focus('testing-uv-colors-on',2)
-    press('A');focus('testing-uv-colors-off',2)
+    uv=testing_menu_row(2)
+    for _ in range(uv):press('D_DOWN')
+    focus('testing-uv-row',uv)
+    press('A');focus('testing-uv-colors-on',uv)
+    press('A');focus('testing-uv-colors-off',uv)
     press('L');focus('settings-tab-return',0)
     press('B');screenshot('settings-close.png')
     press('X');press('L');press('L');focus('settings-backpack-entry',0)
@@ -3077,13 +3073,13 @@ def settings_navigation():
     # progress under a continuously held stick instead of assuming how many
     # 120 ms guest-clock repeats fit into a short wall-clock pulse.
     for name,y in [('down',.1),('up',.9)]:
-        os.write(controller,f'SET MAIN 0.5 {y}\n'.encode())
+        send_pad(f'SET MAIN 0.5 {y}\n'.encode())
         samples=[]
         try:
             for n in range(8):
                 time.sleep(.3);samples.append(read_focus(f'settings-held-{name}-{n}'))
         finally:
-            os.write(controller,b'SET MAIN 0.5 0.5\n');time.sleep(2)
+            send_pad(b'SET MAIN 0.5 0.5\n');time.sleep(2)
         passed=all(row>=0 for row in samples) and len(set(samples))>1
         results.append((f'settings-held-{name}-progress',1,int(passed)))
         held_samples.append(f'Held {name} rows: {samples}')
@@ -3171,7 +3167,9 @@ DumpCodec = ffv1
 [Hacks]
 EFBToTextureEnable = False
 ''')
-if '--profile' in sys.argv or '--interaction-profile' in sys.argv or '--runtime-profile' in sys.argv or '--terrain-scroll' in sys.argv or '--lighting' in sys.argv or '--actor-shadows' in sys.argv or '--movement-profile' in sys.argv or '--stream-travel' in sys.argv or '--submissions' in sys.argv or '--aram-residency' in sys.argv or '--player-chat' in sys.argv or '--jobs' in sys.argv or '--villager-visuals' in sys.argv or '--online-play' in sys.argv or '--resource-play' in sys.argv or '--save-cards' in sys.argv or '--cloud-memory' in sys.argv:
+if observe_iso or any(flag in sys.argv for flag in (
+        '--terrain-scroll','--lighting','--actor-shadows','--player-chat','--jobs',
+        '--villager-visuals','--online-play','--resource-play')):
     config=user/'Config'/'Dolphin.ini'
     config.write_text(config.read_text()+'\n[Movie]\nDumpFrames = True\nDumpFramesSilent = True\n')
     config=user/'Config'/'GFX.ini'
@@ -3197,6 +3195,9 @@ with (root/'emulator.log').open('w') as log:
         process_options['preexec_fn']=allow_shutdown_debugger
     p=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT,**process_options)
     try:
+        if observe_iso:
+            from iso_evidence import IsoEvidence, startup_order
+            iso=IsoEvidence(globals())
         if '--loading' in sys.argv:
             for n,seconds in enumerate((1,1,2,4,8,12,17)):
                 time.sleep(seconds);screenshot(f'loading-{n}.png')
@@ -3227,7 +3228,7 @@ with (root/'emulator.log').open('w') as log:
             try:online_module.run(globals())
             except BaseException:
                 from dolphin_debug import capture_native_stall
-                try:capture_native_stall(p,disc.parent/'native'/'.map',root/'online-native-stall.json')
+                try:capture_native_stall(p,disc,root/'online-native-stall.json')
                 except Exception as diagnostic_error:print('Online native diagnostic failed: '+type(diagnostic_error).__name__,flush=True)
                 raise
             finally:
@@ -3297,82 +3298,63 @@ with (root/'emulator.log').open('w') as log:
             after=committed_card_sequence(root/'MemoryCardA.USA.raw',details=True)
             if after['shop']['stock'][1]!=0 or after['shop']['state'][35]!=1:raise AssertionError('Reload lost shop depletion or NPC purchase')
         elif '--buildings' in sys.argv:
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('A');os.write(controller,b'RELEASE L\nRELEASE R\n')
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('A');send_pad(b'RELEASE L\nRELEASE R\n')
             time.sleep(3);building_view('building-exterior.png',False)
             time.sleep(10);screenshot('building-npc-journey.png')
-            os.write(controller,b'PRESS A\n');time.sleep(.5);screenshot('building-door-opening.png');os.write(controller,b'RELEASE A\n')
+            send_pad(b'PRESS A\n');time.sleep(.5);screenshot('building-door-opening.png');send_pad(b'RELEASE A\n')
             time.sleep(4);building_view('building-interior-0.png',True)
             for view in range(1,5):
-                os.write(controller,b'SET C 0.9 0.5\n');time.sleep(2);os.write(controller,b'SET C 0.5 0.5\n');time.sleep(1);screenshot(f'building-interior-{view}.png')
+                send_pad(b'SET C 0.9 0.5\n');time.sleep(2);send_pad(b'SET C 0.5 0.5\n');time.sleep(1);screenshot(f'building-interior-{view}.png')
             press('L');time.sleep(1)
             building_save();press('B')
             press('A');time.sleep(4);building_view('building-exited.png',False)
         elif '--stream-travel' in sys.argv:
             start_game('--new-town' in sys.argv,'stream-travel')
             time.sleep(12)
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2)
-            os.write(controller,b'PRESS Z\n');time.sleep(1)
-            if '--freeze-textures' in sys.argv:press('D_DOWN')
-            if '--recreate-terrain-meshes' in sys.argv:press('X')
-            os.write(controller,b'RELEASE Z\nRELEASE L\nRELEASE R\n');time.sleep(1)
+            if '--freeze-textures' in sys.argv or '--recreate-terrain-meshes' in sys.argv:
+                raise ValueError('Retired instrumentation options cannot change the measured ISO')
             time.sleep(profile_seconds);screenshot('travel-start.png')
-            def marker(name):
-                pixels=subprocess.check_output(['ffmpeg','-v','error','-i',str(root/name),'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-'])
-                for origin in range(20,36):
-                    for width in range(570,601):
-                        def word(index):
-                            result=0
-                            for bit in range(16):
-                                n=index*16+bit;x=origin+int((n%64+.5)*width/64);y=450+n//64*4
-                                if pixels[(y*800+x)*3]>128:result|=1<<bit
-                            return result
-                        if word(0)!=0x4154:continue
-                        values=[word(n) for n in range(32)];checksum=0
-                        for value in values[:31]:checksum^=value
-                        if values[1] in (5,6) and checksum==values[31]:return values[2]
-                raise AssertionError('No valid travel telemetry in '+name)
-            previous=marker('travel-start.png')
-            travel_report={'disc':str(disc),'freeze_textures':'--freeze-textures' in sys.argv,'recreate_terrain_meshes':'--recreate-terrain-meshes' in sys.argv,'seconds_per_direction':profile_seconds*2,'frame_counters':[previous]}
+            previous=iso.world()['presentation']
+            travel_report={'disc':str(disc),'dol_sha256':iso.observer.dol,'seconds_per_direction':profile_seconds*2,
+                           'freeze_textures':'--freeze-textures' in sys.argv,
+                           'recreate_terrain_meshes':'--recreate-terrain-meshes' in sys.argv,'presentations':[previous]}
             # No inspector teleports: any landscape transition in this capture
             # interrupts ordinary travel and must fail --check-streaming.
             for n,(x,y,running) in enumerate(((1,.5,False),(0,.5,True),(.5,0,False),(.5,1,True),(1,0,True),(0,1,True))):
-                os.write(controller,f'SET MAIN {x} {y}\n'.encode())
-                if running:os.write(controller,b'PRESS B\n')
+                send_pad(f'SET MAIN {x} {y}\n'.encode())
+                if running:send_pad(b'PRESS B\n')
                 time.sleep(profile_seconds*2)
-                os.write(controller,b'SET MAIN .5 .5\nRELEASE B\n');time.sleep(2);screenshot(f'travel-{n}.png')
-                current=marker(f'travel-{n}.png')
-                if ((current-previous)&65535)<30:raise AssertionError('Game stopped presenting frames during travel route '+str(n))
+                send_pad(b'SET MAIN .5 .5\nRELEASE B\n');time.sleep(2);screenshot(f'travel-{n}.png')
+                current=iso.world()['presentation']
+                if current-previous<30:raise AssertionError('Game stopped presenting frames during travel route '+str(n))
                 previous=current
-                travel_report['frame_counters'].append(current)
+                travel_report['presentations'].append(current)
                 (root/'travel-scenario.json').write_text(json.dumps(travel_report,indent=2))
         elif '--movement-profile' in sys.argv:
             start_game('--new-town' in sys.argv,'movement-profile')
             if '--ground-ring' in sys.argv:
-                os.write(controller,b'SET C 0.5 0.95\nPRESS L\nPRESS R\n');time.sleep(.2);press('Z');os.write(controller,b'RELEASE L\nRELEASE R\nSET C 0.5 0.5\n');time.sleep(2)
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('Z');os.write(controller,b'RELEASE L\nRELEASE R\n')
+                send_pad(b'SET C 0.5 0.95\nPRESS L\nPRESS R\n');time.sleep(.2);press('Z');send_pad(b'RELEASE L\nRELEASE R\nSET C 0.5 0.5\n');time.sleep(2)
             time.sleep(profile_seconds);screenshot('movement-stationary.png')
             routes=[(.9,.5,False),(.1,.5,False),(.5,.1,False),(.5,.9,False),(.9,.1,True),(.1,.9,True)]
             for n,(x,y,running) in enumerate(routes):
-                os.write(controller,f'SET MAIN {x} {y}\n'.encode())
-                if running:os.write(controller,b'PRESS B\n')
+                send_pad(f'SET MAIN {x} {y}\n'.encode())
+                if running:send_pad(b'PRESS B\n')
                 time.sleep(profile_seconds)
-                os.write(controller,b'SET MAIN 0.5 0.5\nRELEASE B\n');time.sleep(2);screenshot(f'movement-route-{n}.png')
+                send_pad(b'SET MAIN 0.5 0.5\nRELEASE B\n');time.sleep(2);screenshot(f'movement-route-{n}.png')
             # Existing developer ramp focus verifies north/south reprojection
             # and elevation changes on the same saved town.
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');os.write(controller,b'RELEASE L\nRELEASE R\n')
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');send_pad(b'RELEASE L\nRELEASE R\n')
             for n,y in enumerate((.9,.1)):
-                os.write(controller,f'SET MAIN 0.5 {y}\n'.encode());time.sleep(3)
-                os.write(controller,b'SET MAIN 0.5 0.5\n');time.sleep(2);screenshot(f'movement-ramp-{n}.png')
+                send_pad(f'SET MAIN 0.5 {y}\n'.encode());time.sleep(3)
+                send_pad(b'SET MAIN 0.5 0.5\n');time.sleep(2);screenshot(f'movement-ramp-{n}.png')
             save_menu();time.sleep(12);screenshot('movement-save.png')
         elif '--runtime-profile' in sys.argv:
             import json
             start_game('--new-town' in sys.argv,'runtime-profile')
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('Z');os.write(controller,b'RELEASE L\nRELEASE R\n')
             for mode in range(8):
+                begin=iso.world()['presentation']
                 time.sleep(profile_seconds);screenshot(f'runtime-{mode}.png')
-                if mode<7:
-                    os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('B');os.write(controller,b'RELEASE L\nRELEASE R\n')
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('B');os.write(controller,b'RELEASE L\nRELEASE R\n')
+                if iso.world()['presentation']<=begin:raise AssertionError('Runtime scene stopped presenting')
             press('X');screenshot('runtime-backpack.png');press('B');save_menu();time.sleep(12);screenshot('runtime-save.png')
         elif '--compact-town' in sys.argv:
             start_game(True,'compact-town')
@@ -3380,9 +3362,9 @@ with (root/'emulator.log').open('w') as log:
             if not before or before['dimensions']!=[128,120]:raise AssertionError('New town did not save compact bounds')
             press('Y');time.sleep(2);screenshot('compact-town-map.png');press('B')
             # Inspect actual generated terrain, then walk up its natural ramp.
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(3)
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(3)
             screenshot('compact-town-ramp-low.png')
-            os.write(controller,b'SET MAIN 0.5 0.9\n');time.sleep(1.7);os.write(controller,b'SET MAIN 0.5 0.5\n');time.sleep(2)
+            send_pad(b'SET MAIN 0.5 0.9\n');time.sleep(1.7);send_pad(b'SET MAIN 0.5 0.5\n');time.sleep(2)
             screenshot('compact-town-ramp-high.png')
             save_menu();after=wait_saved_after(before);time.sleep(3);screenshot('compact-town-saved.png')
             if after['dimensions']!=[128,120] or after['terrain_sha256']!=before['terrain_sha256']:raise AssertionError('Traversal/save changed compact terrain')
@@ -3398,17 +3380,17 @@ with (root/'emulator.log').open('w') as log:
         elif '--cliff-kit' in sys.argv:
             start_game('--new-town' in sys.argv,'cliff-kit')
             time.sleep(3);screenshot('cliff-normal.png')
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_UP');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(3);screenshot('cliff-kit-eight.png')
-            os.write(controller,b'SET MAIN 0.9 0.5\n');time.sleep(1);os.write(controller,b'SET MAIN 0.5 0.5\n');time.sleep(2);screenshot('cliff-kit-uv-shift.png')
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_UP');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(2);screenshot('cliff-kit-off.png')
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_UP');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(3);screenshot('cliff-kit-eight.png')
+            send_pad(b'SET MAIN 0.9 0.5\n');time.sleep(1);send_pad(b'SET MAIN 0.5 0.5\n');time.sleep(2);screenshot('cliff-kit-uv-shift.png')
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_UP');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(2);screenshot('cliff-kit-off.png')
             if '--new-town' in sys.argv:
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(3);screenshot('cliff-raised-walls.png')
+                send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(3);screenshot('cliff-raised-walls.png')
         elif '--uv-debug' in sys.argv:
             press('A');time.sleep(3);screenshot('uv-normal.png')
-            def setting(up,name):
+            def setting(option,name):
                 set_debug_visibility(True)
                 press('START');press('R')
-                for _ in range(up):press('D_DOWN')
+                for _ in range(testing_menu_row(option)):press('D_DOWN')
                 screenshot(name+'-setting.png');press('A');time.sleep(2);screenshot(name+'-enabled.png');press('B');time.sleep(3);screenshot(name+'.png')
             setting(2,'uv-colors')
             setting(3,'uv-combined')
@@ -3419,18 +3401,18 @@ with (root/'emulator.log').open('w') as log:
             dialogue_cycles()
         elif '--movement-directions' in sys.argv:
             press('A');time.sleep(2);screenshot('movement-start.png')
-            os.write(controller,b'SET MAIN 0.5 0.0\nPRESS B\n');time.sleep(3)
-            os.write(controller,b'SET MAIN 0.5 0.5\nRELEASE B\n');time.sleep(1)
+            send_pad(b'SET MAIN 0.5 0.0\nPRESS B\n');time.sleep(3)
+            send_pad(b'SET MAIN 0.5 0.5\nRELEASE B\n');time.sleep(1)
             axes=[(.9,.1),(.1,.1),(.1,.9),(.9,.9)]
             pads=[('D_RIGHT','D_DOWN'),('D_LEFT','D_DOWN'),('D_LEFT','D_UP'),('D_RIGHT','D_UP')]
             for mode in ('stick','dpad'):
                 for n in range(4):
-                    if mode=='stick':os.write(controller,f'SET MAIN {axes[n][0]} {axes[n][1]}\n'.encode())
-                    else:os.write(controller,(''.join(f'PRESS {button}\n' for button in pads[n])).encode())
-                    if n%2:os.write(controller,b'PRESS B\n')
+                    if mode=='stick':send_pad(f'SET MAIN {axes[n][0]} {axes[n][1]}\n'.encode())
+                    else:send_pad((''.join(f'PRESS {button}\n' for button in pads[n])).encode())
+                    if n%2:send_pad(b'PRESS B\n')
                     time.sleep(2)
-                    os.write(controller,b'SET MAIN 0.5 0.5\nRELEASE B\n')
-                    if mode=='dpad':os.write(controller,(''.join(f'RELEASE {button}\n' for button in pads[n])).encode())
+                    send_pad(b'SET MAIN 0.5 0.5\nRELEASE B\n')
+                    if mode=='dpad':send_pad((''.join(f'RELEASE {button}\n' for button in pads[n])).encode())
                     time.sleep(.5);screenshot(f'movement-{mode}-{n}.png')
             save_menu();time.sleep(12);screenshot('movement-save.png')
         elif '--cloud-shadows' in sys.argv:
@@ -3441,17 +3423,16 @@ with (root/'emulator.log').open('w') as log:
             press('A');time.sleep(2);screenshot('cloud-exterior-return.png')
         elif '--actor-shadows' in sys.argv:
             start_game(True)
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('A');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(15)
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('Z');os.write(controller,b'RELEASE L\nRELEASE R\n')
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('A');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(15)
             time.sleep(profile_seconds);screenshot('actor-shadow-standing.png')
             for name,axes in [('right',(.72,.5)),('down',(.5,.28)),('left',(.28,.5)),('up',(.5,.72))]:
-                os.write(controller,f'SET MAIN {axes[0]} {axes[1]}\n'.encode());time.sleep(1.4)
-                screenshot('actor-shadow-walking-'+name+'.png');os.write(controller,b'SET MAIN .5 .5\n');time.sleep(1)
+                send_pad(f'SET MAIN {axes[0]} {axes[1]}\n'.encode());time.sleep(1.4)
+                screenshot('actor-shadow-walking-'+name+'.png');send_pad(b'SET MAIN .5 .5\n');time.sleep(1)
             # A fresh doorway position avoids depending on collisions during
             # the walking loop. NPCs keep their normal journeys throughout.
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('A');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(12)
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('A');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(12)
             press('A');time.sleep(5);building_view('actor-shadow-interior.png',True)
-            os.write(controller,b'SET C .9 .5\n');time.sleep(2);os.write(controller,b'SET C .5 .5\n');time.sleep(1);screenshot('actor-shadow-indoor-camera.png')
+            send_pad(b'SET C .9 .5\n');time.sleep(2);send_pad(b'SET C .5 .5\n');time.sleep(1);screenshot('actor-shadow-indoor-camera.png')
             press('L');time.sleep(1);press('A')
             for sample in range(12):
                 time.sleep(3)
@@ -3459,12 +3440,12 @@ with (root/'emulator.log').open('w') as log:
                 except AssertionError:
                     if p.poll() is not None or sample==11:raise
                     if sample in (3,7):press('B');press('B');press('A')
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(15)
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(15)
             screenshot('actor-shadow-ramp-low.png')
-            os.write(controller,b'SET MAIN .5 .8\n');time.sleep(1.5);os.write(controller,b'SET MAIN .5 .5\n');time.sleep(2);screenshot('actor-shadow-ramp-high.png')
-            os.write(controller,b'SET MAIN .28 .5\n');time.sleep(1);os.write(controller,b'SET MAIN .5 .5\n');time.sleep(2);screenshot('actor-shadow-cliff-edge.png')
+            send_pad(b'SET MAIN .5 .8\n');time.sleep(1.5);send_pad(b'SET MAIN .5 .5\n');time.sleep(2);screenshot('actor-shadow-ramp-high.png')
+            send_pad(b'SET MAIN .28 .5\n');time.sleep(1);send_pad(b'SET MAIN .5 .5\n');time.sleep(2);screenshot('actor-shadow-cliff-edge.png')
             press('X');screenshot('actor-shadow-menu.png');press('B')
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(15);screenshot('actor-shadow-water.png')
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(15);screenshot('actor-shadow-water.png')
         elif '--full-resolution-aa' in sys.argv:
             wait_title();default_on=active_edge_smoothing()
             card=root/'MemoryCardA.USA.raw'
@@ -3473,66 +3454,76 @@ with (root/'emulator.log').open('w') as log:
             # Also captures the real compact starter-plot preview on fresh cards.
             start_game(False,'aa-initial');before=committed_card_sequence(card,details=True)
             def restart_title():
-                global p
+                global p,iso
                 if not stop_dolphin(p,30)['clean_exit']:raise AssertionError('Dolphin did not flush the disposable card cleanly')
-                offset=len(runtime_log_text());p=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT)
-                wait_title();return offset
+                iso.finish('aa-'+str(p.pid),restart=True)
+                p=subprocess.Popen(command,env=env,stdout=log,stderr=subprocess.STDOUT)
+                iso=IsoEvidence(globals());wait_title()
             def selector(name):
-                press('D_DOWN');press('D_DOWN');press('A');wait_title(modal=True)
+                press('D_UP');press('A');wait_title(modal=True)
                 press('D_DOWN');press('D_DOWN');screenshot(name+'.png')
             def apply_aa(enabled,name):
-                if active_edge_smoothing()!=enabled:press('D_RIGHT')
-                saved=activate_video_setting(None,None,int(enabled))
-                if active_edge_smoothing()!=enabled:raise AssertionError('Saved smoothing preference differs from the live display')
-                screenshot(name+'.png');return list(saved)
+                if active_edge_smoothing()==enabled:
+                    raise AssertionError('Expected a real edge smoothing change')
+                press('D_RIGHT');activate_video_setting(None,None,int(enabled))
+                if active_edge_smoothing()!=enabled:raise AssertionError('Live smoothing option failed to apply')
+                screenshot(name+'.png')
+                saved=close_video_settings(None,None,int(enabled))
+                press('A');wait_title(modal=True);press('D_DOWN');press('D_DOWN')
+                return list(saved)
             restart_title();selector('aa-menu-default')
+            if not active_edge_smoothing():apply_aa(True,'aa-menu-initial-on')
             off=apply_aa(False,'aa-menu-off');on=apply_aa(True,'aa-menu-on')
             # Rejected 576p must not move the underline or save the draft choice.
             press('D_UP');press('D_UP');press('D_RIGHT');original=options_card_files().get('options')
             offset=len(runtime_log_text());press('A');screenshot('aa-576p-rejected.png')
             if options_card_files().get('options')!=original or not active_edge_smoothing() or 'ANIMALTOWN OPTIONS SAVED' in runtime_log_text()[offset:]:
                 raise AssertionError('576p with smoothing enabled changed saved preferences or the live mode')
-            press('B');press('D_UP');press('D_UP');start_game(False,'aa-on');screenshot('aa-world-on.png')
-            restart_offset=restart_title();selector('aa-menu-restored')
-            if 'ANIMALTOWN AA 1 render 640 480 parts 2' not in runtime_log_text()[restart_offset:]:raise AssertionError('Saved smoothing was not applied at startup')
+            press('B');press('D_DOWN');start_game(False,'aa-on');screenshot('aa-world-on.png')
+            restart_title();selector('aa-menu-restored')
+            display=iso.wait('display')
+            if not active_edge_smoothing() or (display['width'],display['height'])!=(640,480):
+                raise AssertionError('Saved smoothing was not applied at startup')
             wait_options_saved(None,None,1)
             restored_off=apply_aa(False,'aa-menu-restored-off')
-            press('B');press('D_UP');press('D_UP');start_game(False,'aa-off');screenshot('aa-world-off.png')
+            press('B');press('D_DOWN');start_game(False,'aa-off');screenshot('aa-world-off.png')
             if committed_card_sequence(card,details=True)!=before:raise AssertionError('AA setting changed the town save')
             check_runtime_failure()
             (root/'aa-option.json').write_text(json.dumps({'passed':True,'defaultOn':default_on,'freshCard':fresh,'savedOff':off,'savedOn':on,
                 'restoredAfterRestart':True,'restoredOff':restored_off,'rejected576p':True,'townUnchanged':True,'hostMsaa':1,'hardwareTiming':False},indent=2)+'\n')
+        elif '--path-study' in sys.argv:
+            from runpy import run_path
+            run_path(str(Path(__file__).with_name('path-study.py')))['collect'](globals())
         elif '--lighting' in sys.argv:
             start_game(True)
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('A');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(15)
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('A');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(15)
             # Cast shadows follow daylight; capture their motion and receivers.
             time.sleep(profile_seconds);building_view('lighting-standing.png',False)
             time.sleep(20);screenshot('lighting-cloud-drift.png')
             press('A');time.sleep(5);building_view('lighting-interior.png',True)
-            os.write(controller,b'SET C 0.9 0.5\n');time.sleep(2);os.write(controller,b'SET C 0.5 0.5\n');time.sleep(1);screenshot('lighting-indoor-camera.png')
+            send_pad(b'SET C 0.9 0.5\n');time.sleep(2);send_pad(b'SET C 0.5 0.5\n');time.sleep(1);screenshot('lighting-indoor-camera.png')
             press('L');time.sleep(1);press('A');time.sleep(7);building_view('lighting-exited.png',False)
             press('X');screenshot('lighting-menu.png');press('B')
             # A normal water/material pass follows ordinary villager lighting.
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(15);screenshot('lighting-water.png')
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(15);screenshot('lighting-water.png')
         elif '--terrain-scroll' in sys.argv:
             start_game(True)
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(12)
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('Z');os.write(controller,b'RELEASE L\nRELEASE R\n')
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(12)
             time.sleep(profile_seconds);screenshot('scroll-ramp-start.png')
             # Slow axial motion includes fractional steps, cache boundaries and
             # the complete ramp. Then strafe on the terrace and return downhill.
             for name,axes in [('up',(0.5,0.72)),('right',(0.72,0.5)),('left',(0.28,0.5)),('down',(0.5,0.28))]:
-                os.write(controller,f'SET MAIN {axes[0]} {axes[1]}\n'.encode());time.sleep(profile_seconds)
-                os.write(controller,b'SET MAIN 0.5 0.5\n');time.sleep(1);screenshot('scroll-'+name+'.png')
+                send_pad(f'SET MAIN {axes[0]} {axes[1]}\n'.encode());time.sleep(profile_seconds)
+                send_pad(b'SET MAIN 0.5 0.5\n');time.sleep(1);screenshot('scroll-'+name+'.png')
             time.sleep(profile_seconds);screenshot('scroll-rest.png')
             if '--stream-stress' in sys.argv:
                 for name in ['river','corner','bridge','coast']:
-                    os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT');os.write(controller,b'RELEASE L\nRELEASE R\n')
+                    send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT');send_pad(b'RELEASE L\nRELEASE R\n')
                     time.sleep(12+profile_seconds);screenshot('stream-'+name+'.png')
         elif '--river-coast' in sys.argv:
             start_game(True)
             for scene in ['river', 'river-corner', 'bridge', 'coast-beach', 'estuary', 'restored']:
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT');os.write(controller,b'RELEASE L\nRELEASE R\n')
+                send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('D_LEFT');send_pad(b'RELEASE L\nRELEASE R\n')
                 time.sleep(3);screenshot(scene+'.png')
                 if scene=='river':
                     time.sleep(8);screenshot('river-animated.png')
@@ -3549,8 +3540,8 @@ with (root/'emulator.log').open('w') as log:
             # Fresh card: create a player, then use the clear starter reserve
             # to reach the western ocean boundary in any generated town.
             start_game(True,'water')
-            os.write(controller,b'SET MAIN 0.0 0.5\nPRESS B\n');time.sleep(14)
-            os.write(controller,b'SET MAIN 0.5 0.5\nRELEASE B\n');time.sleep(2)
+            send_pad(b'SET MAIN 0.0 0.5\nPRESS B\n');time.sleep(14)
+            send_pad(b'SET MAIN 0.5 0.5\nRELEASE B\n');time.sleep(2)
             def water_frame(name):
                 screenshot(name+'.png')
                 return subprocess.check_output(['ffmpeg','-v','error','-i',str(root/(name+'.png')),'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-'])
@@ -3566,20 +3557,18 @@ with (root/'emulator.log').open('w') as log:
             if wet<1000 or changed<50:raise AssertionError('Expected visible animated ocean; inspect water-a/b.png and water-check.txt')
             # Exercise camera reprojection, then a plain 2D material immediately
             # after dual-texture TEV (state must not leak into menus).
-            os.write(controller,b'SET MAIN 0.5 0.1\n');time.sleep(2)
-            os.write(controller,b'SET MAIN 0.5 0.5\n');time.sleep(2);screenshot('water-camera.png')
+            send_pad(b'SET MAIN 0.5 0.1\n');time.sleep(2)
+            send_pad(b'SET MAIN 0.5 0.5\n');time.sleep(2);screenshot('water-camera.png')
             press('X');screenshot('water-menu.png');press('B');screenshot('water-return.png')
         elif '--terrain-edges' in sys.argv:
             press('A');time.sleep(2);screenshot('terrain-edge-start.png')
             directions=[(.5,0,3),(0,.5,2),(1,.5,4),(.5,0,2),(0,.5,2),(.5,1,2),(1,0,2),(0,1,2)]
             for n,(axis_x,axis_y,duration) in enumerate(directions):
-                os.write(controller,f'SET MAIN {axis_x} {axis_y}\nPRESS B\n'.encode());time.sleep(duration)
-                os.write(controller,b'SET MAIN 0.5 0.5\nRELEASE B\n');time.sleep(.5);screenshot(f'terrain-edge-{n}.png')
+                send_pad(f'SET MAIN {axis_x} {axis_y}\nPRESS B\n'.encode());time.sleep(duration)
+                send_pad(b'SET MAIN 0.5 0.5\nRELEASE B\n');time.sleep(.5);screenshot(f'terrain-edge-{n}.png')
             save_menu();time.sleep(12);screenshot('terrain-edge-save.png')
         elif '--interaction-profile' in sys.argv:
-            press('A');time.sleep(2)
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(1);press('Z')
-            os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(profile_seconds);screenshot('interaction-world.png')
+            press('A');time.sleep(profile_seconds);iso.world();screenshot('interaction-world.png')
             press('A');screenshot('interaction-typing.png');time.sleep(profile_seconds);screenshot('interaction-dialogue.png')
             press('B');press('X');time.sleep(profile_seconds);screenshot('interaction-backpack.png')
             press('A');time.sleep(profile_seconds);screenshot('interaction-actions.png')
@@ -3588,11 +3577,11 @@ with (root/'emulator.log').open('w') as log:
         elif '--terrain-life' in sys.argv:
             start_game(True)
             screenshot('life-world-before.png');time.sleep(20);screenshot('life-world-after.png')
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(2)
+            send_pad(b'PRESS L\nPRESS R\n');time.sleep(.2);press('START');send_pad(b'RELEASE L\nRELEASE R\n');time.sleep(2)
             screenshot('terrain-ramp-low.png')
-            os.write(controller,b'SET MAIN 0.5 0.9\n');time.sleep(1.7);os.write(controller,b'SET MAIN 0.5 0.5\n');time.sleep(2);screenshot('terrain-ramp-high.png')
+            send_pad(b'SET MAIN 0.5 0.9\n');time.sleep(1.7);send_pad(b'SET MAIN 0.5 0.5\n');time.sleep(2);screenshot('terrain-ramp-high.png')
             save_menu();time.sleep(12);screenshot('terrain-high-save.png');press('B')
-            os.write(controller,b'SET MAIN 0.5 0.1\n');time.sleep(1.7);os.write(controller,b'SET MAIN 0.5 0.5\n');time.sleep(2);screenshot('terrain-ramp-return.png')
+            send_pad(b'SET MAIN 0.5 0.1\n');time.sleep(1.7);send_pad(b'SET MAIN 0.5 0.5\n');time.sleep(2);screenshot('terrain-ramp-return.png')
             press('Y');time.sleep(2);screenshot('life-map.png');press('B');save_menu();time.sleep(12);screenshot('terrain-life-save.png')
         elif '--play' in sys.argv:
             start_game(True);screenshot('bubble.png')
@@ -3636,39 +3625,17 @@ with (root/'emulator.log').open('w') as log:
                 press('B');time.sleep(5);save_menu();time.sleep(12);screenshot('split-save-second.png')
             if '--settings-navigation' in sys.argv:settings_navigation()
         if '--profile' in sys.argv:
-            press('B')
-            os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(2);press('Z')
-            os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(profile_seconds);screenshot('profile-world.png')
-            if '--compare-batches' in sys.argv:
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(2);press('X')
-                os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(profile_seconds);screenshot('profile-world-baseline.png')
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(2);press('X')
-                os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(profile_seconds);screenshot('profile-world-batched.png')
-            if '--compare-renderers' in sys.argv:
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(2);press('Y')
-                os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(profile_seconds);screenshot('profile-world-direct.png')
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(2);press('Y')
-                os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(3);screenshot('profile-world-indexed.png')
-            os.write(controller,b'SET MAIN 0.8 0.5\n');time.sleep(12)
-            os.write(controller,b'SET MAIN 0.2 0.5\n');time.sleep(12)
-            os.write(controller,b'SET MAIN 0.5 0.5\n');time.sleep(3)
+            if '--compare-batches' in sys.argv or '--compare-renderers' in sys.argv:
+                raise ValueError('Compare externally recorded runs of the two exact candidate builds')
+            press('B');time.sleep(profile_seconds);iso.world();screenshot('profile-world.png')
+            send_pad(b'SET MAIN 0.8 0.5\n');time.sleep(12)
+            send_pad(b'SET MAIN 0.2 0.5\n');time.sleep(12)
+            send_pad(b'SET MAIN 0.5 0.5\n');time.sleep(3)
             press('X');time.sleep(profile_seconds);screenshot('profile-backpack.png')
-            if '--compare-batches' in sys.argv:
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(2);press('X')
-                os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(profile_seconds);screenshot('profile-backpack-baseline.png')
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(2);press('X')
-                os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(profile_seconds);screenshot('profile-backpack-batched.png')
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(2);press('D_DOWN')
-                os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(profile_seconds);screenshot('profile-backpack-legacy-font.png')
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(2);press('D_DOWN')
-                os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(profile_seconds);screenshot('profile-backpack-font-return.png')
-                press('B');press('Y');time.sleep(max(10,profile_seconds));screenshot('profile-map-batched.png')
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(2);press('X')
-                os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(max(10,profile_seconds));screenshot('profile-map-baseline.png')
-                os.write(controller,b'PRESS L\nPRESS R\n');time.sleep(2);press('X')
-                os.write(controller,b'RELEASE L\nRELEASE R\n');time.sleep(max(10,profile_seconds));screenshot('profile-map-return.png')
+            press('B');press('Y');time.sleep(max(10,profile_seconds));screenshot('profile-map.png')
     finally:
-        stop_dolphin(p)
+        stop_dolphin(p,timeout_seconds=30 if iso else 5)
+    if iso is not None:iso.finish()
 close_display();atexit.unregister(close_display)
 os.close(controller)
 print(root/'screen.png')

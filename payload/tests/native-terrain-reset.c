@@ -164,7 +164,7 @@ int main(void){
     for(int i=0;i<50;i++){
         assert(animaltown_terrain_reset(3)==1&&ta_cache==cache&&creates==1);
         assert(find(cache,BUFFER)->allocation==allocation&&find(cache,BUFFER)->holds==1);
-        assert(total_bytes==TA_CACHE&&ta_bytes==TA_CACHE&&ta_stage==cache);
+        assert(total_bytes==TA_CACHE&&animaltown_terrain_cache_capacity_bytes()==TA_CACHE&&find(cache,BUFFER)->bytes==TA_CACHE&&ta_stage==cache);
     }
     faults=FAIL_ARAM;assert(animaltown_terrain_reset(3)==-2);rolled_back();
     start(0);assert(animaltown_terrain_reset(3)==1);

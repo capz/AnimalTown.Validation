@@ -7,17 +7,20 @@ internal static class NativeWater
     private const int MapBytes=8192;
     private static bool slopes,lookup,active;
     private static int captureBytes,sourceWidth,sourceHeight,attemptWidth,attemptHeight,scope;
+    internal static int ResidentBytes=>Bytes;
+    internal static int SourceWidth=>sourceWidth;
+    internal static int SourceHeight=>sourceHeight;
+    internal static bool LastAllocationFailed {get;private set;}
     internal static int Width=640,Height=480;
     internal static int Bytes=>(slopes?MapBytes:0)+(lookup?MapBytes:0)+captureBytes;
     internal static int Allocations {get;private set;}
-    internal static int Failures {get;private set;}
     internal static int FailAtAllocation;
     internal static int InitializeCalls,PrepareCalls,ShutdownCalls,BeginCalls,ScopeCalls,CaptureCalls;
     internal static Action<int>? BeforeAllocation;
 
     internal static void Reset()
     {
-        ClearOwners();Width=640;Height=480;Allocations=Failures=FailAtAllocation=0;
+        ClearOwners();LastAllocationFailed=false;Width=640;Height=480;Allocations=FailAtAllocation=0;
         InitializeCalls=PrepareCalls=ShutdownCalls=BeginCalls=ScopeCalls=CaptureCalls=0;
         BeforeAllocation=null;
     }
@@ -25,7 +28,7 @@ internal static class NativeWater
     {
         Allocations++;BeforeAllocation?.Invoke(bytes);
         if(Allocations!=FailAtAllocation)return true;
-        Failures++;return false;
+        LastAllocationFailed=true;return false;
     }
     private static void RetireCapture()
     {
@@ -47,7 +50,7 @@ internal static class NativeWater
     }
     internal static int Prepare(float[]? settings,int enabled,int sunlight,int environmentRgb)
     {
-        PrepareCalls++;
+        PrepareCalls++;LastAllocationFailed=false;
         if(GraphicsDevice.Default.IsFrameActive)return 0;
         scope=0;
         if(enabled==0){active=false;RetireCapture();return 0;}
@@ -73,17 +76,6 @@ internal static class NativeWater
         return active&&captureBytes!=0&&GraphicsDevice.Default.IsFrameActive&&Width==sourceWidth&&Height==sourceHeight?1:0;
     }
     internal static int Shutdown(){ShutdownCalls++;ClearOwners();return 1;}
-    internal static int Stats(int kind)=>kind switch{
-        0=>Bytes,
-        8=>captureBytes!=0?sourceWidth/2:0,
-        9=>captureBytes!=0?sourceHeight/2:0,
-        10=>slopes&&lookup?1:0,
-        11=>scope,
-        12=>sourceWidth,
-        13=>sourceHeight,
-        18=>Failures,
-        _=>0
-    };
 }
 
 internal static class WaterTextureAssets

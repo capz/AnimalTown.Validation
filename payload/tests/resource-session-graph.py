@@ -1,6 +1,6 @@
 """Synthetic full graph: only the separately tested AVI decoder is substituted.
 
-Every artifact/packet/native log/cursor/receipt is deliberately synthetic. This
+Every artifact/observation/native log/cursor/receipt is deliberately synthetic. This
 exercises verifier composition and must never be reported as a target run.
 """
 import copy
@@ -20,13 +20,13 @@ def load(name,path):
     spec=importlib.util.spec_from_file_location(name,path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 import resource_sessions as S
 W=load('window_fixture_graph',ROOT/'tests/resource-windows.py')
-from profile_wire import QualificationAssembler,qualification_report,crc
 from resource_provenance import verify_pair
 from resource_windows import GROUPS,PLAN
 
 
 class GraphFixture:
-    def __init__(self,root,**artifacts):
+    def __init__(self,root,full=True,**artifacts):
+        self.full=full
         self.root=root;self.artifact=W.FIX.EvidenceFixture(root,**artifacts);self.reports={};self.videos={}
         self.route=[{'name':'dense-view','room':0,'x':36.5,'z':30.5},
                     {'name':'inside-3','room':18,'building':3},
@@ -64,29 +64,16 @@ class GraphFixture:
         location={'file':'synthetic.avi','file_presentation':at,'file_vi':at*2,'chunk_offset':100+at*32,
                   'payload_offset':108+at*32,'payload_bytes':16}
         video['locations'].append(location);video['presentation_vis'].append(at*2);video['total_vi']=at*2+1
+        video['rgb_sha256'].append('5'*64)
         return location
-    def image(self,role,name):return self.write(role+'/'+name+'.png',b'\x89PNG\r\n\x1a\nSYNTHETIC image reference')
-    def ack(self,role,video,window,sequence,goal,portal=False):
-        sid=window['start_marker']['session'];world=video['live'][(sid,sequence,'world')]['decoded']
-        def evidence(at,name):
-            return {'recording_before':self.cursor(video,at-1),'recording_after':self.cursor(video,at),
-                    'screenshot':self.image(role,str(sid)+'-'+name)}
-        camera={};packets={}
-        for kind in ('camera_eye','camera_target'):
-            value=max((entry for (session,seq,k),entry in video['live'].items() if session==sid and k==kind and seq<sequence),
-                      key=lambda entry:entry['decoded']['sequence'])
-            packets[kind]=value['decoded'];camera[kind]=evidence(value['locations'][0]['file_presentation'],kind+'-'+str(sequence))
-        result={'world':world,**packets,'goal':goal,'camera_evidence':camera,
-                **evidence(video['live'][(sid,sequence,'world')]['locations'][0]['file_presentation'],'world-'+str(sequence))}
-        if portal:result['portal_only']=True
-        return result
+    development=False
 
     def make_run(self,role):
-        online=role=='online';video={'locations':[],'presentation_vis':[],'total_vi':0,'frozen':{},'live':{},'invalid':[],'unrecognized':[]}
+        online=role=='online';video={'locations':[],'presentation_vis':[],'total_vi':0,'rgb_sha256':[]}
         run={'schema':1,'producer':'animaltown-resource-target','run_id':str(__import__('uuid').uuid4()),'role':role,
              'profile':'full','physical_hardware':False,'qualification_decision':'not-evaluated',
-             'plan':dict(PLAN,custom_rtc=False,ai_frozen=False),'actions':[],'windows':[],'start_markers':[],
-             'native_events':[],'companion_commands':[],'artifacts':{'iso':self.write(role+'/exact.iso',(self.root/'AnimalTown-test.nkit.iso').read_bytes()),
+             'plan':dict(PLAN,custom_rtc=False,ai_frozen=False),'actions':[],'windows':[],'dol_sha256':hashlib.sha256(W.FIX.make_dol(1)).hexdigest(),
+             'companion_commands':[],'artifacts':{'iso':self.write(role+'/exact.iso',(self.root/'AnimalTown-test.nkit.iso').read_bytes()),
                 'build_receipt':'online-play-build.json'},'configurations':{},
              'fixture':{'receipt':self.fixture_ref,'initial_records':self.fixture['records'],
                         'canonical':self.write(role+'/canonical-public.bin',b'synthetic public canonical bytes')}}
@@ -99,10 +86,10 @@ class GraphFixture:
                 names.append((group,segment));segments+=1
         text=[];clock=1000;counts={};connection_generation=0
         def line(value):text.append(value+'\n')
-        def event(kind,sid,a,b,when):
-            value=f'ANIMALTOWN QUALIFICATION EVENT {kind:08x} {sid:08x} {a:08x} {b:08x} {when&0xffffffff:08x} {when>>32:08x}'
-            line(value);run['native_events'].append({'kind':kind,'session':sid,'a':a,'b':b,'clock_us':when,'line':value,
-                                                   'recording_observed':self.cursor(video)})
+        if self.development:
+            from resource_pilot_audit import DEVELOPMENT_PLAN
+            run.update(profile='development',plan=copy.deepcopy(DEVELOPMENT_PLAN))
+            names=(['pairing','maximum-sync','wss-setup','cold-rooms','reconnect','positioning'] if online else ['cold-rooms'])+list(GROUPS)
         def command(operation):
             before=self.cursor(video);self.add_frame(video);after=self.cursor(video);number=len(run['companion_commands'])+1
             request={'schema':1,'id':number,'operation':operation}
@@ -110,6 +97,13 @@ class GraphFixture:
                 {'slot':slot,'epoch':17,'room':0,'x':36.5,'z':29.5,'connected':True,'membership_sha256':str(slot)*64} for slot in (1,2)]}
             if operation=='prepare':request['seconds']=300;ack['prepared_access_seconds']=[590,590]
             run['companion_commands'].append({'request':request,'ack':ack,'status':'complete','recording_before':before,'recording_after':after})
+        def action(button,begin):
+            run['actions'].append({'kind':'chord','buttons':[button],'completed':True,
+                                   'before':self.cursor(video,begin),'after':self.cursor(video,begin+1)})
+            return len(run['actions'])-1
+        for n in range(2):
+            self.add_frame(video)
+            action('A',n)
         for item in names:
             name,segment=item if isinstance(item,tuple) else (item,None)
             if online and name=='reconnect':command('fence')
@@ -119,62 +113,45 @@ class GraphFixture:
             row={'id':len(run['windows'])+1,'name':name,'attempt':1 if segment else counts[name],
                  'status':'collected','recording_start':self.cursor(video),'waypoint_acks':[],'actions':[]}
             if segment:row['segment']=segment
-            qualified,records,_,_=W.sample(role,name,1800)
-            if name in ('wss-setup','reconnect','renewal'):connection_generation+=1
-            obs=records[9];obs[6:10]=[clock&0xffffffff,clock>>32,(clock+60000000)&0xffffffff,(clock+60000000)>>32]
-            if online and name not in S.SETUP:obs[56]=obs[57]=connection_generation
-            if name=='pairing':obs[62:64]=[(clock+1000)&0xffffffff,(clock+1000)>>32]
-            if name=='cold-rooms':obs[12]=1|(1<<18)|(1<<24)
-            if name in ('cold-rooms','positioning'):obs[14:18]=[int(36.5*65536)]*2+[int(30.5*65536)]*2
-            marker=f'ANIMALTOWN QUALIFICATION START {sid:08x} 00000000 {clock&0xffffffff:08x} {clock>>32:08x}'
-            row['start_marker']={'session':sid,'sequence':0,'clock_us':clock,'line':marker,'log_byte_offset':len(''.join(text).encode())}
-            row['start_marker_observed']=self.cursor(video);run['start_markers'].append(row['start_marker']);line(marker)
-            if name=='pairing':line('ANIMALTOWN ONLINE ADAPTER BEGIN')
-            if name in ('pairing','renewal'):
-                deadline=clock+599000000;event(1,sid,deadline&0xffffffff,deadline>>32,clock+2000)
-            if name=='maximum-sync':
-                for kind in (2,3,4):event(kind,sid,self.fixture['checkpoint_bytes'],0 if kind==2 else 5 if kind==3 else 10,clock+1000*kind)
-                line('ANIMALTOWN ONLINE JOURNAL phase 0 revision 6')
             if name in ('wss-setup','reconnect','renewal'):
-                line('ANIMALTOWN ONLINE '+('CONNECT BEGIN' if name=='wss-setup' else 'RECONNECT BEGIN'))
-                line('ANIMALTOWN ONLINE WSS BEGIN');line('ANIMALTOWN ONLINE WSS READY')
-                value='ANIMALTOWN ONLINE WORLD SYNC READY';offset=len(''.join(text).encode());line(value)
-                row['world_sync_ready']={'line':value,'log_byte_offset':offset};row['world_exits_before_sync']=0
-            schedule=('world','world','camera_eye','camera_eye','world','world','camera_target','camera_target')
-            for sequence in range(1,1801):
-                location=self.add_frame(video)
-                if name in S.SETUP:continue
-                kind=schedule[(sequence-1)%8];packet={'session':sid,'sequence':sequence,'kind':kind}
-                if kind=='world':
-                    room=18 if name=='cold-rooms' and 200<=sequence<600 else 24 if name=='cold-rooms' and sequence>=600 else 0
-                    packet.update(room=room,local_slot=0 if online else None,flags=159 if online else 153,
-                                  roster_mask=7 if online else 0,remote_draw_mask=6 if online else 0,player_x=36.5,player_z=30.5)
-                else:packet['coordinates']=[36.5,10,40.5] if kind=='camera_eye' else [36.5,0,20.5]
-                video['live'][(sid,sequence,kind)]={'decoded':packet,'locations':[location]}
+                connection_generation+=1
+                line('ANIMALTOWN ONLINE WSS BEGIN')
+            count=4
+            if name=='cold-rooms':count=210
+            elif name in GROUPS:
+                if self.development:count=3601 if name=='extended-dense' else 801
+                elif self.full:count=1801
+            frames=[]
+            for offset in range(count):
+                at=self.add_frame(video)['file_presentation']
+                room=18 if name=='cold-rooms' and 2<=offset<=102 else 24 if name=='cold-rooms' and 104<=offset<=204 else 0
+                frame=W.presentation(role,name,at,run['dol_sha256'],connection_generation,room)
+                if offset==0:
+                    def event(kind,**extra):frame['events'].append(dict(kind=kind,clock_us=frame['clock_us'],**extra))
+                    if name=='pairing':event('adapter')
+                    if name in ('pairing','renewal'):event('credential',deadline_us=frame['clock_us']+300_000_000)
+                    if name=='maximum-sync':
+                        for kind in ('upload','download','publication'):event(kind,bytes=self.fixture['checkpoint_bytes'],verified=True)
+                    if name in ('wss-setup','reconnect','renewal'):event('wss-ready')
+                frames.append(frame)
+            opening=row['recording_start']['presentations']
+            if name=='pairing':row['actions']=[action('Z',opening)]
+            if name=='cold-rooms':row['actions']=[action('A',opening+1),action('A',opening+103)]
+            def ack(offset,goal):
+                item=frames[offset];n=item['presentation']
+                return {'world':dict(item['world'],sequence=n,session=row['id']),'camera':item['camera'],
+                        'goal':goal,'recording_before':self.cursor(video,n-1),'recording_after':self.cursor(video,n)}
+            if name not in S.SETUP:
+                row['waypoint_acks'].append(ack(0,self.route[0]))
             if name=='cold-rooms':
-                for goal,sequence in zip(self.route,(101,301,701)):
-                    ack=self.ack(role,video,row,sequence,goal,goal['room']!=0)
-                    if goal['room']:
-                        ack['settled']=dict(self.ack(role,video,row,sequence+104,goal,True),min_scene_delta=100)
-                    row['waypoint_acks'].append(ack)
-            if name in GROUPS or name=='positioning':row['waypoint_acks'].append(self.ack(role,video,row,101,self.route[0]))
-            packets=W.FIX.QUAL.packets(records);assembler=QualificationAssembler()
-            for packet in packets:
-                packet[2:6]=[sid&65535,sid>>16,1801,0];packet[15]=crc(packet[:15]);assembler.add(packet)
-            qualified=qualification_report(assembler)
-            frozen_lines=['ANIMALTOWN QUALIFICATION PACKET '+' '.join(f'{word:04x}' for word in packet) for packet in packets]
-            row['qualification_log']=self.write(role+'/window-'+str(row['id'])+'.log',('\n'.join(frozen_lines)+'\n').encode())
-            for value in frozen_lines:line(value)
-            row['export_cycle_begin']=self.cursor(video);written=[];observations=[]
-            for number,packet in enumerate(packets*3):
-                before=self.cursor(video);location=self.add_frame(video);written.append({'words':packet,'location':location})
-                if number in (230,246,292,442,487):
-                    at=number%242;wraps=0 if number==230 else 1 if number<484 else 2
-                    observations.append({'words':packet,'packet_index':at,'observed_wraps':wraps,
-                        'recording_before':before,'recording_after':self.cursor(video),'screenshot':self.image(role,str(sid)+'-export-'+str(number))})
-            row['export_cycle_observations']=observations;row['export_cycle_end']=self.cursor(video)
-            row['recording_end']=self.cursor(video);video['frozen'][(sid,1801)]={'assembler':assembler,'packets':written}
-            run['windows'].append(row);clock+=100000000
+                for offset,goal in ((2,self.route[1]),(104,self.route[2])):
+                    portal=ack(offset,goal)
+                    portal.update(portal_only=True,settled=dict(ack(offset+100,goal),portal_only=True,min_scene_delta=100))
+                    row['waypoint_acks'].append(portal)
+            row['observation']=self.write_json(role+'/window-'+str(row['id'])+'.json',
+                {'schema':1,'name':name,'id':row['id'],'dol_sha256':run['dol_sha256'],'frames':frames})
+            row['recording_end']=self.cursor(video)
+            run['windows'].append(row)
         line('ANIMALTOWN ONLINE JOURNAL phase 0 revision 7' if online else 'synthetic baseline end')
         encoded=''.join(text).encode();native=self.write(role+'/original-native.log',encoded)
         run['native_log']=self.write(role+'/observed.log',encoded);run['native_logs']=[self.write(role+'/emulator.log',b''),native]
@@ -198,7 +175,7 @@ class GraphFixture:
         for row in rows:S.reference(inputs,row)
         return self.videos['online' if '/online/' in rows[0]['file'].replace('\\','/') else 'baseline']
     def verify(self):
-        with patch.object(S,'video_packets',side_effect=self.decoder):return verify_pair(self.spec,self.root,self.artifact.expected)
+        with patch.object(S,'video_frames',side_effect=self.decoder):return verify_pair(self.spec,self.root,self.artifact.expected)
 
 
 class FullGraphChecks(unittest.TestCase):
@@ -216,9 +193,10 @@ class FullGraphChecks(unittest.TestCase):
         self.assertIsNone(result['unknown_measurements']['physical_hardware_qualification'])
         original=copy.deepcopy(f.reports['baseline'])
         for change in (lambda r:r.__setitem__('profile','development'),
-                       lambda r:r['windows'][0]['start_marker'].__setitem__('clock_us',123),
+                       lambda r:r.__setitem__('dol_sha256','0'*64),
+                       lambda r:r.__setitem__('actions',[]),
                        lambda r:r['windows'][0]['waypoint_acks'][1]['settled'].__setitem__('min_scene_delta',99),
-                       lambda r:r['windows'][0]['export_cycle_observations'].reverse(),
+                       lambda r:r['windows'][0]['observation'].__setitem__('sha256','1'*64),
                        lambda r:r['stages']['shutdown'].__setitem__('returncode',-11),
                        lambda r:r['windows'].pop(0)):
             try:

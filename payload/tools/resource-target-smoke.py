@@ -1,9 +1,4 @@
-"""Collect actual resource target inputs; strict qualification belongs to B5.
-
-Runs inside the existing Dolphin environment through iso-smoke.py. Live X11
-packets steer controls only. Receipts retain original AVI cursors so the verifier
-can independently decode and join every claimed acknowledgement afterwards.
-"""
+"""Collect debugger observations and controller journals against lossless AVI."""
 import hashlib
 import json
 import math
@@ -15,10 +10,9 @@ import uuid
 
 from resource_capture import BUTTONS, PresentedInputs, startup_observation
 
-START = re.compile(r'ANIMALTOWN QUALIFICATION START ([0-9a-fA-F]{8}) ([0-9a-fA-F]{8}) ([0-9a-fA-F]{8}) ([0-9a-fA-F]{8})')
-EVENT = re.compile(r'ANIMALTOWN QUALIFICATION EVENT' + r' ([0-9a-fA-F]{8})' * 6)
+from external_observer import Observer, scene
+
 PROFILES = {'development': (600, 3600), 'full': (6000, 36000)}
-FROZEN_PRESENTATIONS = 242 * 2 + 16
 PORTAL_SETTLE_SCENES = 100
 MAXIMUM_PREPARES = 127
 
@@ -36,119 +30,6 @@ def save(path, value):
     temporary = path.with_name(path.name + '.tmp')
     temporary.write_text(json.dumps(value, indent=2, allow_nan=False) + '\n')
     temporary.replace(path)
-
-
-def starts(text):
-    result = []
-    offset = 0
-    for line in text.splitlines(keepends=True):
-        match = START.search(line)
-        if match:
-            session, sequence, low, high = (int(value, 16) for value in match.groups())
-            result.append({'line': line.rstrip('\r\n'), 'log_byte_offset': offset,
-                           'session': session, 'sequence': sequence, 'clock_us': low | high << 32})
-        offset += len(line.encode('utf-8'))
-    return result
-
-
-def band(pixels, width=800, height=600, *, origin=0, rendered_width=640, top=0, rendered_height=480):
-    if len(pixels) != width * height * 3 or width < 640 or height < 480:
-        raise ValueError('Expected an intact X11 RGB resource observation')
-    words = [0] * 16
-    for bit in range(256):
-        x = origin + int((bit % 64 + .5) * rendered_width / 64)
-        y = top + int((368 + 2 + bit // 64 * 4) * rendered_height / 480)
-        if pixels[(y * width + x) * 3] > 128:
-            words[bit // 16] |= 1 << (bit % 16)
-    return words
-
-
-def decode_live(words):
-    from profile_wire import resource_live_packet
-    return resource_live_packet(words)
-
-
-def geometries():
-    yield 0, 640, 0, 480
-    yield 0, 800, 0, 600
-    for x in range(20, 37):
-        for width in range(570, 602): yield x, width, 0, 480
-
-
-def live_image(pixels):
-    # Existing X11 captures contain Dolphin's display-correct 640x480 output
-    # within an 800x600 desktop, rather than a stretched desktop framebuffer.
-    # Accept a geometry only through the producer's magic/schema/CRC parser.
-    from profile_wire import QualificationError
-    for origin, width, top, height in geometries():
-        try: packet = decode_live(band(pixels, origin=origin, rendered_width=width, top=top, rendered_height=height))
-        except QualificationError: continue
-        if packet is not None: return packet
-    return None
-
-
-def frozen_image(pixels, identity):
-    import profile_wire
-    QualificationAssembler, QualificationError = profile_wire.QualificationAssembler, profile_wire.QualificationError
-    layouts = getattr(profile_wire, 'QUALIFICATION_LAYOUTS', {1: profile_wire.QUALIFICATION_LENGTHS})
-    for origin, width, top, height in geometries():
-        packet = band(pixels, origin=origin, rendered_width=width, top=top, rendered_height=height)
-        if packet[0] != 0x4151 or (packet[2] | packet[3] << 16, packet[4] | packet[5] << 16) != identity: continue
-        try: QualificationAssembler().add(packet)
-        except QualificationError: continue
-        layout = layouts[packet[1]]
-        kind, offset = packet[6:8]
-        if kind == 1: index = 0
-        elif kind == 255: index = 1 + sum((length + 2) // 3 for length in layout.values())
-        else: index = 1 + sum((length + 2) // 3 for key, length in layout.items() if key < kind) + offset // 3
-        return {'words': packet, 'packet_index': index, 'session': identity[0], 'sequence': identity[1]}
-    return None
-
-
-def events(text):
-    result = []
-    for line in text.splitlines():
-        match = EVENT.search(line)
-        if match:
-            kind, session, a, b, low, high = map(lambda value: int(value, 16), match.groups())
-            result.append({'line': line, 'kind': kind, 'session': session, 'a': a, 'b': b, 'clock_us': low | high << 32})
-    return result
-
-
-def packet_log(text, session):
-    from profile_wire import qualification_log_packet
-    lines, keys = [], set()
-    for line in text.splitlines(keepends=True):
-        packet = qualification_log_packet(line)
-        if packet is not None and packet[2] | packet[3] << 16 == session:
-            lines.append(line if line.endswith('\n') else line + '\n')
-            keys.add(tuple(packet))
-    return ''.join(lines), len(keys)
-
-
-def setup_handoff(text, marker):
-    from profile_wire import QualificationAssembler, qualification_log_packet
-    if [value for value in starts(text) if value['log_byte_offset'] == marker['log_byte_offset']] != [marker]:
-        raise AssertionError('Setup START does not match its original log location')
-    offset, exits, connected = 0, 0, False
-    sync = []
-    for line in text.splitlines(keepends=True):
-        if offset > marker['log_byte_offset']:
-            if START.search(line):
-                raise AssertionError('Another capture START precedes the setup frozen handoff')
-            packet = qualification_log_packet(line)
-            if packet is not None and packet[2] | packet[3] << 16 == marker['session']:
-                QualificationAssembler().add(packet)
-                if len(sync) != 1 or not sync[0][1]:
-                    raise AssertionError('Setup lacks one ordered original WORLD SYNC READY boundary')
-                return {'world_sync_ready': sync[0][0], 'world_exits_before_sync': sync[0][2]}
-            if 'ANIMALTOWN ONLINE WORLD SYNC READY' in line:
-                for _ in range(line.count('ANIMALTOWN ONLINE WORLD SYNC READY')):
-                    sync.append(({'line': line.rstrip('\r\n'), 'log_byte_offset': offset}, connected, exits))
-            if re.search(r'ANIMALTOWN ONLINE (RECONNECT|CONNECT) BEGIN', line): connected = True
-        exits += line.count('ANIMALTOWN ONLINE WORLD EXIT')
-        offset += len(line.encode('utf-8'))
-    raise AssertionError('Setup lacks its original same-session frozen packet boundary')
 
 
 def progress(current, previous):
@@ -172,11 +53,10 @@ class ResourceRun:
         if os.get_blocking(context['controller']):
             raise ValueError('Resource collection requires its owned nonblocking controller')
         self.inputs = PresentedInputs(context['controller'], self.clock, self.alive, 180)
-        self.last = {}
+        self.observer = Observer(context)
         self.current = None
         self.request_id = 0
         self.sample_id = 0
-        self.event_anchors = []
         self.handled_world_exits = 0
         self.position_ready = False
         self.startup_step='before-first-action';self.startup_sequence=0
@@ -184,7 +64,7 @@ class ResourceRun:
         self.fixture_data = json.loads((self.prepared / 'fixture.json').read_text())
         self.report = {'schema': 1, 'producer': 'animaltown-resource-target', 'run_id': str(uuid.uuid4()),
                        'role': role, 'profile': profile, 'physical_hardware': False,
-                       'qualification_decision': 'not-evaluated', 'windows': [], 'start_markers': [],
+                       'qualification_decision': 'not-evaluated', 'windows': [], 'dol_sha256': self.observer.dol,
                        'actions': self.inputs.actions, 'recordings': [], 'configurations': {},
                        'stages': {'scenario_complete': False, 'card_exported': False},
                        'artifacts': {'iso': {'file': str(context['disc']), 'sha256': sha256(context['disc'])}},
@@ -194,29 +74,19 @@ class ResourceRun:
         self.persist()
 
     def persist(self):
-        text = self.c['runtime_log_text']()
         if self.startup_active:
+            events = (event for frame in self.observer.frames() for event in frame['events'])
             self.startup_sequence+=1
             self.report['startup']=startup_observation(self.report['run_id'],self.role,self.startup_step,
-                                                       text,self.inputs.actions,self.startup_sequence)
+                                                       events,self.inputs.actions,self.startup_sequence)
             self.startup_sample_at=time.monotonic()
-        self.report['start_markers'] = starts(text)
-        self.observe_events(text)
-        self.report['native_events'] = self.event_anchors
         save(self.root / 'resource-run.json', self.report)
-
-    def observe_events(self, text):
-        observed = events(text)
-        while len(self.event_anchors) < len(observed):
-            event = observed[len(self.event_anchors)]
-            self.event_anchors.append({**event, 'recording_observed': self.inputs.cursor()})
 
     def alive(self):
         self.c['check_runtime_failure']()
         if self.c['p'].poll() is not None:
             raise AssertionError('Dolphin stopped during resource collection')
         text = self.c['runtime_log_text']()
-        self.observe_events(text)
         # Boot only: do not add sampling writes to measured gameplay windows.
         if self.startup_active and time.monotonic()-self.startup_sample_at>=.5:self.persist()
         if re.search(r'ANIMALTOWN ONLINE (LINK|FLOW|RETURN|PUBLICATION) FAILED', text):
@@ -234,26 +104,6 @@ class ResourceRun:
 
     def press(self, button):
         return self.inputs.chord((button,), hold=4, release=4)
-
-    def prefix(self, button=None, *, release=False):
-        if self.inputs.poisoned: raise RuntimeError('Controller cleanup failed')
-        action = {'kind': 'profiling-prefix', 'buttons': ['L', 'R'] + ([button] if button else []),
-                  'before': self.inputs.cursor(), 'completed': False, 'prefix_preserved': not release}
-        self.inputs.actions.append(action);failure = None
-        try:
-            self.inputs._send(['RELEASE ' + item for item in BUTTONS if item not in ('L', 'R')] +
-                              ['PRESS L', 'PRESS R', 'SET MAIN 0.5 0.5'])
-            action['neutral'] = self.inputs.wait(4)
-            if button:
-                self.inputs._send(['PRESS ' + button]);action['pressed'] = self.inputs.cursor()
-                action['held'] = self.inputs.wait(8)
-        except BaseException as error:
-            failure = error;action['failure_kind'] = type(error).__name__;raise
-        finally:
-            cleanup = self.inputs._cleanup(action, ['RELEASE ' + item for item in BUTTONS if release or item not in ('L', 'R')] + ['SET MAIN 0.5 0.5'])
-            if failure is None and cleanup is not None: raise cleanup
-        action['after'] = self.inputs.wait(4);action['completed'] = True
-        return action
 
     def command(self, operation, **fields):
         self.request_id += 1
@@ -291,41 +141,25 @@ class ResourceRun:
                 self.command('stage', companion=index)
 
     def sample(self, room=None, fresh=None, *, seconds=180):
+        before = self.inputs.cursor()
         def observed():
-            before = self.inputs.cursor()
-            name = 'resource-live.png'
-            self.c['screenshot'](name)
-            packet = live_image(self.c['rgb'](name))
-            if packet is None: return None
-            if packet['kind'] != 'world':
-                self.sample_id += 1
-                preserved = 'resource-camera-' + format(self.sample_id, '06d') + '.png'
-                (self.root / name).replace(self.root / preserved)
-                self.last[packet['kind']] = {'packet': packet, 'recording_before': before,
-                    'recording_after': self.inputs.cursor(), 'screenshot': {'file': preserved, 'sha256': sha256(self.root / preserved)}}
+            frames = self.observer.frames()
+            if not frames: return None
+            end = self.inputs.cursor()
+            ordinal = min(len(frames), end['presentations'])
+            if ordinal <= max(fresh or 0, self.current['recording_start']['presentations']) or ordinal < before['presentations']:
                 return None
-            if room is not None and packet['room'] != room: return None
-            if fresh is not None and not 0 < (packet['sequence'] - fresh) & 0xffffffff < 0x80000000: return None
-            if packet['flags'] & 9 != 9 or packet['flags'] & 64: return None
-            cameras = [self.last.get(kind) for kind in ('camera_eye', 'camera_target')]
-            if any(value is None or value['packet']['session'] != packet['session'] or (packet['sequence'] - value['packet']['sequence']) & 0xffffffff > 16 for value in cameras): return None
-            self.sample_id += 1
-            preserved = 'resource-ack-' + format(self.sample_id, '06d') + '.png'
-            (self.root / name).replace(self.root / preserved)
-            return {'world': packet, 'camera_eye': cameras[0]['packet'], 'camera_target': cameras[1]['packet'],
-                    'camera_evidence': {kind: {key: value for key, value in evidence.items() if key != 'packet'}
-                                        for kind, evidence in zip(('camera_eye', 'camera_target'), cameras)},
-                    'recording_before': before, 'recording_after': self.inputs.cursor(),
-                    'screenshot': {'file': preserved, 'sha256': sha256(self.root / preserved)}}
-        return self.wait(observed, 'live scene packet', seconds)
+            frame = frames[ordinal-1]
+            if not frame.get('world') or frame['world']['scene_kind'] == 4: return None
+            world, camera = scene(frame, self.current['id'])
+            if room is not None and world['room'] != room: return None
+            return {'world': world, 'camera': camera, 'recording_before': before, 'recording_after': end}
+        return self.wait(observed, 'debugger scene and synchronized original frame', seconds)
 
     def start_window(self, name, **metadata):
         row = self.new_window(name)
         row.update(metadata)
         row['attempt'] = 1 + sum(item is not row and item['name'] == name and item.get('segment') == row.get('segment') for item in self.report['windows'])
-        prior = len(starts(self.c['runtime_log_text']()))
-        self.prefix('X', release=True)
-        self.adopt_start(row, prior)
         return row
 
     def new_window(self, name):
@@ -339,149 +173,48 @@ class ResourceRun:
         self.persist()
         return row
 
-    def adopt_start(self, row, prior):
-        marker = self.wait(lambda: next(iter(starts(self.c['runtime_log_text']())[prior:]), None), 'capture START')
-        if len(starts(self.c['runtime_log_text']())[prior:]) != 1:
-            raise AssertionError('An unexpected extra capture START cannot replace this attempt')
-        row['start_marker'] = marker
-        row['start_marker_observed'] = self.inputs.cursor()
-        self.last.clear()
-        self.persist()
-
-    def pairing_entry(self):
-        row = self.new_window('pairing')
-        prior = len(starts(self.c['runtime_log_text']()))
-        before_text = self.c['runtime_log_text']()
-        action = {'kind': 'pairing-entry', 'buttons': ['Z', 'L', 'R', 'X'],
-                  'before': self.inputs.cursor(), 'completed': False}
-        self.inputs.actions.append(action)
-        failure = None
-        try:
-            # One journalled transition, without a wall-time sleep or a second
-            # capture gesture that could discard an incomplete first session.
-            self.inputs._send(['RELEASE ' + button for button in BUTTONS] + ['SET MAIN 0.5 0.5'])
-            action['neutral'] = self.inputs.wait(4)
-            self.inputs._send(['PRESS Z']);action['entry_pressed'] = self.inputs.cursor()
-            action['entry_presented'] = self.inputs.wait(1)
-            self.inputs._send(['RELEASE Z', 'PRESS L', 'PRESS R', 'PRESS X'])
-            action['capture_pressed'] = self.inputs.cursor()
-            action['capture_held'] = self.inputs.wait(8)
-        except BaseException as error:
-            failure = error;action['failure_kind'] = type(error).__name__;raise
-        finally:
-            cleanup = self.inputs._cleanup(action, ['RELEASE ' + button for button in BUTTONS] + ['SET MAIN 0.5 0.5'])
-            if failure is None and cleanup is not None: raise cleanup
-        action['after'] = self.inputs.wait(4);action['completed'] = True
-        self.adopt_start(row, prior)
-        text = self.c['runtime_log_text']()
-        adapter = text.find('ANIMALTOWN ONLINE ADAPTER BEGIN', len(before_text))
-        marker_character = text.find(row['start_marker']['line'], len(before_text))
-        if adapter >= 0 and not 0 <= marker_character < adapter:
-            raise AssertionError('Initial pairing capture did not precede the adapter operation')
-
     def fixture_status(self):
         return json.loads((self.fixture / 'status.json').read_text())
 
-    def pairing_boundary(self):
-        text = self.c['runtime_log_text']()
-        start = text.find(self.current['start_marker']['line'])
-        adapter = text.find('ANIMALTOWN ONLINE ADAPTER BEGIN')
-        if not 0 <= start < adapter:
-            raise AssertionError('Pairing lacks the actual START-before-first-adapter boundary')
-        self.current['adapter_begin_line'] = text[adapter:].splitlines()[0]
+    def pairing_entry(self):
+        self.start_window('pairing')
+        self.press('Z')
 
-    def finish_window(self, automatic=False):
+    def finish_window(self):
         row = self.current
         if row is None: raise RuntimeError('No resource window is active')
-        session = row['start_marker']['session']
-        if not automatic: self.prefix('D_RIGHT')
-        else: self.prefix()
-        def exported():
-            result = packet_log(self.c['runtime_log_text'](), session)
-            return result if result[1] >= 242 else None
-        text, count = self.wait(exported, 'complete original frozen packet log', 180)
-        # Preserve every native line, including duplicate packets; no summary
-        # is substituted for the original checksummed output.
-        path = self.root / ('resource-window-' + str(row['id']) + '-qualification.log')
-        path.write_text(text)
-        row['qualification_log'] = {'file': path.name, 'sha256': sha256(path)}
-        self.persist()
-        from profile_wire import qualification_log_packet
-        first = qualification_log_packet(text.splitlines()[0])
-        self.export_cycle((session, first[4] | first[5] << 16))
         row['recording_end'] = self.inputs.cursor()
+        self.observer.publish(row, self.alive)
         row['actions'] = list(range(self.action_at, len(self.inputs.actions)))
         row['status'] = 'collected'
         self.persist()
-        self.prefix('D_LEFT')
         self.current = None
 
-    def export_cycle(self, identity):
-        # AVI presentations can include loading pulses that draw an unchanged
-        # frozen packet. Observe two actual packet-index wraps as well: there
-        # must be a complete Complete()-driven cycle between those wraps.
-        beginning = self.inputs.cursor();last = None;wraps = 0
-        self.current['export_cycle_observations'] = observations = []
-        deadline = time.monotonic() + 300
-        while wraps < 2 or self.inputs.cursor()['presentations'] - beginning['presentations'] < FROZEN_PRESENTATIONS:
-            if time.monotonic() >= deadline: raise TimeoutError('Frozen pixel export did not show a complete actual packet cycle')
-            self.alive();before = self.inputs.cursor();self.c['screenshot']('resource-export.png')
-            packet = frozen_image(self.c['rgb']('resource-export.png'), identity)
-            if packet is not None:
-                self.sample_id += 1;name = 'resource-export-' + format(self.sample_id, '06d') + '.png'
-                (self.root / 'resource-export.png').replace(self.root / name)
-                index = packet['packet_index']
-                if last is not None and index < last: wraps += 1
-                last = index
-                observations.append({**packet, 'observed_wraps': wraps, 'recording_before': before,
-                                     'recording_after': self.inputs.cursor(), 'screenshot': {'file': name, 'sha256': sha256(self.root / name)}})
-                self.persist()
-            self.inputs.wait(30)
-        self.current['export_cycle_begin'] = beginning
-        self.current['export_cycle_end'] = self.inputs.cursor()
-
     def setup(self, name, *, trigger=None):
-        previous_saved = self.c['runtime_log_text']().count('ANIMALTOWN ONLINE LINK SAVED')
-        previous_ready = self.c['runtime_log_text']().count('ANIMALTOWN READY ')
-        row = self.start_window(name)
+        self.start_window(name)
         if trigger is not None: trigger()
-        session = row['start_marker']['session']
-        continued = False
-        def frozen():
-            nonlocal continued
-            text = self.c['runtime_log_text']()
-            if not continued and text.count('ANIMALTOWN ONLINE LINK SAVED') > previous_saved:
-                self.press('A');continued = True
-            return packet_log(text, session)[1] >= 242
-        self.wait(frozen, 'setup handoff frozen before gameplay', 1200)
-        row.update(setup_handoff(self.c['runtime_log_text'](), row['start_marker']))
-        self.persist()
-        self.wait(lambda: self.c['runtime_log_text']().count('ANIMALTOWN READY ') > previous_ready,
-                  'ordinary loaded world before frozen pixel export', 600)
-        self.finish_window(automatic=True)
+        self.wait(lambda: self.c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD SYNC READY') >
+                  self.handled_world_exits, 'verified world synchronization', 1200)
+        self.wait(lambda: self.observer.frames() and (self.observer.frames()[-1].get('world') or {}).get('online'),
+                  'online world presentation')
+        self.finish_window()
         self.position_ready = False
-        self.handled_world_exits = row['world_exits_before_sync']
+        self.handled_world_exits = self.c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD SYNC READY')
 
     def credential_remaining(self):
-        self.persist()
-        deadlines = [event for event in self.event_anchors if event['kind'] == 1]
+        frames = self.observer.frames()
+        deadlines = [e['deadline_us'] for frame in frames for e in frame['events']
+                     if e['kind'] == 'credential']
         if not deadlines: raise AssertionError('Missing actual credential deadline event')
-        event = deadlines[-1]
-        elapsed = (self.inputs.cursor()['vi_frames'] - event['recording_observed']['vi_frames']) * 1001 / 60000
-        if elapsed < 0: raise AssertionError('Credential recording clock reversed')
-        # Five seconds are reserved beyond the requested 90-second setup
-        # headroom. The strict verifier independently checks source clocks.
-        now = event['clock_us'] + (elapsed + 5) * 1000000
-        return ((event['a'] | event['b'] << 32) - now) / 1000000
+        return (deadlines[-1] - frames[-1]['clock_us']) / 1000000 - 5
 
     def renewal_if_due(self, required=90):
         if self.role != 'online' or self.credential_remaining() >= required: return
         generation = self.fixture_status()['generation']
-        self.prefix()
         next_preparation = time.monotonic() + 120
         def reached_setup():
             nonlocal next_preparation
-            if self.c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD EXIT') > self.handled_world_exits: return True
+            if self.c['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD EXIT') >= self.handled_world_exits: return True
             if time.monotonic() >= next_preparation:
                 # This wait is outside every capture. Server-wall-clock guest
                 # leases may need normal renewal before a slow guest-clock
@@ -494,24 +227,12 @@ class ResourceRun:
         self.prepare_companions()
 
     def wait_sync(self):
-        # A committed upload alone precedes download, production Publish,
-        # card readback and the acknowledged Ready journal. Keep all of them
-        # inside this setup capture and let B5 verify their exact byte count.
-        session = self.current['start_marker']['session']
-        expected = self.fixture_data['checkpoint_bytes']
+        first = self.current['recording_start']['presentations']
         def complete():
-            marker = self.current['start_marker']['line']
-            tail = self.c['runtime_log_text']().split(marker, 1)[-1]
-            stage = 0
-            for line in tail.splitlines():
-                event = events(line)
-                if event and event[0]['session'] == session:
-                    kind, length = event[0]['kind'], event[0]['a']
-                    if stage == 0 and kind == 2 and length == expected: stage = 1
-                    elif stage == 1 and kind == 3 and length >= expected: stage = 2
-                    elif stage == 2 and kind == 4 and length >= expected: stage = 3
-                if stage == 3 and re.search(r'ANIMALTOWN ONLINE JOURNAL phase 0 revision [1-9]', line): return True
-            return False
+            stages = [event['kind'] for frame in self.observer.frames()[first:] for event in frame['events']
+                      if event['kind'] in ('upload', 'download', 'publication')]
+            return stages == ['upload','download','publication'] and re.search(
+                r'ANIMALTOWN ONLINE JOURNAL phase 0 revision [1-9]', self.c['runtime_log_text']())
         self.wait(complete, 'actual maximum upload, verified download, publication and Ready journal', 1800)
 
     def walk(self, goal, tolerance=.28):
@@ -519,7 +240,7 @@ class ResourceRun:
         for _ in range(400):
             ack = self.sample(goal['room'], before)
             world = ack['world']; before = world['sequence']
-            if self.current and world['session'] != self.current['start_marker']['session']:
+            if self.current and world['session'] != self.current['id']:
                 raise AssertionError('Route acknowledgement belongs to another capture')
             dx, dz = goal['x'] - world['player_x'], goal['z'] - world['player_z']
             distance = math.hypot(dx, dz)
@@ -557,7 +278,7 @@ class ResourceRun:
         # cooldown left. Simulation is 30 Hz; ordinary retraced scenes are at
         # most 60 Hz. This conservative progress is not portal-ready telemetry:
         # the next ordinary A must still produce its actual destination ACK.
-        session = self.current['start_marker']['session']
+        session = self.current['id']
         world = entry['world'];previous = first = world['sequence']
         if world['session'] != session:
             raise AssertionError('Portal entry belongs to another capture')
@@ -602,7 +323,7 @@ class ResourceRun:
             raise AssertionError('Actual player pose drifted before the static dense sample')
         first['goal'] = dict(goal);self.current['waypoint_acks'].append(first)
         beginning, previous = first['world']['sequence'], first['world']['sequence']
-        # The window's first cursor precedes the short neutral/X entry. Using
+        # The window starts at the last observed presentation. Using
         # its deadline avoids adding the entire entry/ack delay to every fixed
         # segment; B5 still checks exact source anchors and original video.
         vi_begin = self.current['recording_start']['vi_frames']
@@ -617,14 +338,14 @@ class ResourceRun:
                 break
             self.inputs.wait(30)
             ack = self.sample(0, previous); world = ack['world']; previous = world['sequence']
-            if world['session'] != self.current['start_marker']['session']: raise AssertionError('Dense capture session changed')
-            if world['flags'] & (1 | 8 | 16 | 128) != 1 | 8 | 16 | 128:
+            if world['session'] != self.current['id']: raise AssertionError('Dense capture session changed')
+            if world['weather'] & 235 != 235:
                 raise AssertionError('Dense scene lacks actual scene, camera, winter or complete visible terrain')
             if self.role == 'online':
                 slot = world['local_slot']
-                if slot is None or world['flags'] & 6 != 6 or world['roster_mask'] != 7 or world['remote_draw_mask'] != 7 ^ (1 << slot):
+                if slot is None or not world['roster_fresh'] or world['roster_mask'] != 7 or world['remote_draw_mask'] != 7 ^ (1 << slot):
                     raise AssertionError('Dense resource scene lost its actual three-player roster/draw coverage')
-            elif world['local_slot'] is not None or world['flags'] & 2 or world['roster_mask']:
+            elif world['local_slot'] is not None or world['online'] or world['roster_mask']:
                 raise AssertionError('Baseline has an active online scene')
             self.current['waypoint_acks'].append({'goal': {'name': name}, **ack})
             self.persist()
@@ -664,14 +385,13 @@ def run(context):
         driver.press('A');driver.startup_step='profile-wait';driver.persist()
         context['wait_profiles']();driver.startup_step='second-action';driver.persist();driver.press('A')
         driver.startup_step='home-wait';driver.persist()
-        driver.wait(lambda: 'ANIMALTOWN READY ' in context['runtime_log_text'](), 'home world')
+        driver.wait(lambda: driver.observer.frames() and driver.observer.frames()[-1].get('world'), 'home world')
         driver.startup_step='home-ready';driver.persist();driver.startup_active=False
         if role == 'online':
             driver.press('A')  # Ordinary helipad interaction, then its Online action.
             driver.pairing_entry()
             driver.wait(lambda: driver.fixture_status().get('renewed') is True, 'actual SDK credential renewal', 300)
             driver.wait(lambda: 'ANIMALTOWN ONLINE LINK SAVED' in context['runtime_log_text'](), 'actual saved pairing approval', 300)
-            driver.pairing_boundary()
             driver.finish_window()
             driver.start_window('maximum-sync')
             menu_count = context['runtime_log_text']().count('ANIMALTOWN ONLINE MENU READY')
@@ -693,9 +413,8 @@ def run(context):
         if role == 'online':
             # Fence through the existing disposable fixture, then arm on its
             # ordinary reconnect setup panel. Native ordering is checked later.
-            driver.prefix()
             driver.command('fence')
-            driver.wait(lambda: context['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD EXIT') > driver.handled_world_exits, 'held reconnect setup')
+            driver.wait(lambda: context['runtime_log_text']().count('ANIMALTOWN ONLINE WORLD EXIT') >= driver.handled_world_exits, 'held reconnect setup')
             driver.setup('reconnect')
             driver.wait(lambda: driver.fixture_status().get('reconnected') is True, 'actual replacement connection')
             for companion in (1, 2): driver.command('stage', companion=companion)
@@ -713,9 +432,9 @@ def run(context):
             driver.press('A')
             driver.wait(lambda: driver.fixture_status().get('returned') is True, 'published and acknowledged returned card', 1200)
             driver.wait(lambda: context['runtime_log_text']().count('ANIMALTOWN ONLINE MENU READY') > menu_count, 'returned online menu')
-            ready = context['runtime_log_text']().count('ANIMALTOWN READY ')
+            ready = len(driver.observer.frames())
             driver.press('B')
-            driver.wait(lambda: context['runtime_log_text']().count('ANIMALTOWN READY ') > ready, 'returned home world')
+            driver.wait(lambda: len(driver.observer.frames()) > ready and (driver.observer.frames()[-1].get('world') or {}).get('online') is False, 'returned home world')
         driver.report['stages']['scenario_complete'] = True
     except BaseException as error:
         driver.fail(error)
@@ -737,9 +456,6 @@ def finish(context, shutdown):
     report['native_log'] = {'file': str(runtime), 'sha256': sha256(runtime)}
     report['native_logs'] = [{'file': str(file), 'sha256': sha256(file)} for file in
                              [root / 'emulator.log'] + sorted((Path(context['user']) / 'Logs').glob('*.log')) if file.is_file()]
-    report['start_markers'] = starts(context['runtime_log_text']())
-    context['resource_driver'].observe_events(context['runtime_log_text']())
-    report['native_events'] = context['resource_driver'].event_anchors
     status_path = Path(context['resource_driver'].fixture) / 'status.json'
     if status_path.is_file():
         status = root / 'resource-fixture-status.json';status.write_bytes(status_path.read_bytes())

@@ -53,7 +53,6 @@ internal static class VideoOptionsChecks
     }
 }
 
-internal static class AaStudy {internal static void Reset(){}}
 namespace Dolphin.Input
 {
     internal static class Controller

@@ -1,4 +1,3 @@
-using Hypercube;
 internal static class GraphicsMemory
 {
     internal static int Bytes,Allocations,Failures,FailAfter=-1;
@@ -84,7 +83,6 @@ namespace Dolphin.Graphics
         internal void DrawMeshes(Mesh[] meshes,Transform[] transforms,Material material,int first,int count){for(int i=first;i<first+count;i++)DrawMesh(meshes[i],material,transforms[i]);}
     }
 }
-internal static class FrameProfile {internal static readonly RenderCounters Counters=new RenderCounters();}
 internal static class NativeFrame
 {
     internal static int Uploads;

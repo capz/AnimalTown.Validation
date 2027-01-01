@@ -83,7 +83,7 @@ class OnlineFailureCaptureChecks(unittest.TestCase):
                 }
                 try:
                     clock_module = SimpleNamespace(AviGuestClock=lambda *args, **kwargs: object())
-                    with patch.object(sys, 'argv', ['iso-smoke.py', 'disc', directory, '--online-play-fixture', directory]), patch.object(sys, 'path', list(sys.path)), patch.dict(sys.modules, {'avi_guest_clock': clock_module}), redirect_stdout(StringIO()):
+                    with patch.object(sys, 'argv', ['iso-smoke.py', 'disc', directory, '--online-play-fixture', directory]), patch.object(sys, 'path', list(sys.path)), patch.dict(sys.modules, {'avi_guest_clock': clock_module}), patch('external_observer.Observer', return_value=SimpleNamespace(frames=lambda:[])), redirect_stdout(StringIO()):
                         with self.assertRaisesRegex(AssertionError, 'Native online operation failed'):
                             driver.run(context)
                     self.assertEqual(pressed, ['A', 'A'])
@@ -130,7 +130,7 @@ class OnlineFailureCaptureChecks(unittest.TestCase):
             }
             try:
                 clock_module = SimpleNamespace(AviGuestClock=lambda *args, **kwargs: object())
-                with patch.object(sys, 'argv', ['iso-smoke.py', 'disc', directory, '--online-play-fixture', directory]), patch.object(sys, 'path', list(sys.path)), patch.dict(sys.modules, {'avi_guest_clock': clock_module}), patch.object(driver.time, 'sleep', lambda seconds: None), redirect_stdout(StringIO()):
+                with patch.object(sys, 'argv', ['iso-smoke.py', 'disc', directory, '--online-play-fixture', directory]), patch.object(sys, 'path', list(sys.path)), patch.dict(sys.modules, {'avi_guest_clock': clock_module}), patch('external_observer.Observer', return_value=SimpleNamespace(frames=lambda:[])), patch.object(driver.time, 'sleep', lambda seconds: None), redirect_stdout(StringIO()):
                     with self.assertRaisesRegex(AssertionError, 'Native online operation failed'):
                         driver.run(context)
                 report = json.loads((root / 'online-play-report.json').read_text())
@@ -166,10 +166,14 @@ class OnlineCardExtractionChecks(unittest.TestCase):
         source = Path(__file__).resolve().parents[1] / 'tools' / 'iso-smoke.py'
         parsed = ast.parse(source.read_text())
         definitions = [node for node in parsed.body if isinstance(node, ast.FunctionDef)
-                       and node.name in ('archive_records', 'options_card_files')]
-        namespace = {}
+                       and node.name in ('archive_records', 'options_card_files', 'card_dev_config',
+                                          'debug_visibility', 'set_debug_visibility', 'title_menu_row',
+                                          'fill_matches', 'color_count', 'title_menu_signature',
+                                          'title_bounds', 'testing_menu_options', 'testing_menu_row')]
+        namespace = {'__file__':str(source), 'Path':Path}
         exec(compile(ast.Module(body=definitions, type_ignores=[]), str(source), 'exec'), namespace)
         cls.extract = staticmethod(namespace['options_card_files'])
+        cls.driver = namespace
 
     @staticmethod
     def hash_bytes(data):
@@ -238,6 +242,97 @@ class OnlineCardExtractionChecks(unittest.TestCase):
             path.write_bytes(self.card(files))
             return self.extract(path)
 
+    def test_published_debug_versions(self):
+        def read(data):
+            with tempfile.TemporaryDirectory() as work:
+                path = Path(work)/'MemoryCardA.USA.raw'
+                path.write_bytes(self.card({'AnimalTown-Debug': data}))
+                return self.driver['card_dev_config'](path)
+
+        def seal(data):
+            return bytes(data) + struct.pack('<I', self.hash_bytes(data))
+
+        for version in range(1,16):
+            size = 32 if version == 1 else 36 if version < 6 else 40 if version < 9 else 44 if version < 13 else 48
+            data = bytearray(size)
+            data[:4] = b'ATD' + bytes([version])
+            data[4] = data[25] = 1
+            if version >= 6:data[37] = 3
+            if version >= 14:data[45] = 3
+            if version >= 15:data[46] = 1
+            record = read(seal(data))
+            self.assertEqual(record['version'],version)
+            self.assertEqual(record['mem1_enabled'],version < 15)
+            self.assertEqual(record['texture_preload'],3 if version >= 14 else 0)
+            for slot in (4,25,37,45,46):
+                if slot >= size:continue
+                invalid = data.copy()
+                invalid[slot] += 1
+                with self.assertRaises(AssertionError):read(seal(invalid))
+            with self.assertRaises(AssertionError):read(seal(data)[:-1])
+            with self.assertRaises(AssertionError):read(seal(data)[:-1]+bytes([seal(data)[-1]^1]))
+
+    def test_live_debug_gesture_is_observed_in_this_boot(self):
+        class Observation:
+            def __init__(self):self.rows = [{'visible':False}]
+            def events(self):return self.rows
+            def wait(self,kind,after,seconds):
+                if kind != 'debug_visibility' or not self.rows[after:]:raise AssertionError('No fresh observation')
+                return self.rows[-1]
+        observation = Observation()
+        pressed = []
+        def press(button):
+            pressed.append(button)
+            if len(pressed) == 3:observation.rows.append({'visible':True})
+        with patch.dict(self.driver, iso=observation, press=press):
+            self.driver['set_debug_visibility'](True)
+            self.driver['set_debug_visibility'](True)
+            self.assertEqual(pressed,['Z']*3)
+            with self.assertRaisesRegex(AssertionError,'No fresh'):self.driver['set_debug_visibility'](False)
+            observation.rows.append({'visible':1})
+            with self.assertRaisesRegex(AssertionError,'Missing live'):self.driver['debug_visibility']()
+
+    def test_title_signature_needs_artwork_above_the_focused_ribbon(self):
+        image = bytearray(800*600*3)
+        def fill(x,y,w,h,rgb):
+            line = bytes(rgb)*w
+            for row in range(y,y+h):
+                i = (row*800+x)*3
+                image[i:i+len(line)] = line
+        fill(28,0,584,480,(149,198,186))
+        fill(115,255,410,120,(255,245,221))
+        fill(156,295,328,34,(53,105,84))
+        matches = self.driver['title_menu_signature']
+        self.assertFalse(matches(image))
+        fill(220,310,200,50,(212,123,45))
+        self.assertFalse(matches(image))
+        fill(220,148,200,50,(212,123,45))
+        self.assertTrue(matches(image))
+
+    def test_title_and_town_debug_rows(self):
+        title = self.driver['title_menu_row']
+        self.assertEqual([title(n) for n in (2,56,23,57)],[0,7,9,17])
+        for option in (0,21,33):
+            with self.assertRaises(ValueError):title(option)
+        self.assertEqual(self.driver['title_bounds'](3,False),
+                         ([104,217,432,215],[192,132,256,128],[140,296,360,34]))
+        self.assertEqual(self.driver['title_bounds'](4,True),
+                         ([104,156,432,308],[192,71,256,128],[140,235,360,34]))
+        # The installed payload can query the actual game source. Standalone
+        # validation checkouts use a representative stable-ID list.
+        root = Path(self.driver['__file__']).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as work:
+            if not (root/'game/AnimalTown.GameCube/Program.cs').is_file():
+                root = Path(work)
+                program = root/'game/AnimalTown.GameCube/Program.cs'
+                program.parent.mkdir(parents=True)
+                program.write_text('int[] testingOptions={2,3,11,16,17,50,35,18,39,19,46,47,48,DevConfig.TexturePreloadOption,22,23,34,55,36,37,38,31,32,44,45,49,51,52,53,54,DevConfig.Mem1Option};')
+            with patch.dict(self.driver,__file__=str(root/'tools/iso-smoke.py')):
+                town = self.driver['testing_menu_row']
+                self.assertEqual([town(n) for n in (2,3,16,'DevConfig.TexturePreloadOption','DevConfig.Mem1Option')],[0,1,3,13,30])
+                for option in (0,21,41,42):
+                    with self.assertRaises(AssertionError):town(option)
+
     def test_published_archive_preserves_independent_online_records(self):
         online = {name: ('independent ' + name).encode('ascii') for name in
                   ('AnimalTown-Online0', 'AnimalTown-Online1', 'AnimalTown-Link0',
@@ -263,84 +358,57 @@ class OnlineCardExtractionChecks(unittest.TestCase):
 
 
 class DolphinDiagnosticChecks(unittest.TestCase):
-    def symbols(self):
-        from dolphin_debug import NativeSymbols
-        return NativeSymbols('''.text 0x80004000 0x00001000
-                0x80004100 native_read
-                0x80004200 managed_tick
-                0x80004300 frame_loop
-.data 0x80009000 0x00000100
-                0x80009000 animaltown_online_probe_state
-                0x80009040 PrivatePayload
-''')
+    def test_external_stall_context_is_bounded_and_excludes_private_data(self):
+        from dolphin_debug import capture_native_stall
+        observer=SimpleNamespace(dol='c'*64,frames=lambda:[dict(presentation=8,clock_us=120000,vi=9,
+                                   world={'private':'must not escape'},events=['private'])])
+        with tempfile.TemporaryDirectory() as directory, patch('external_observer.Observer',return_value=observer), redirect_stdout(StringIO()):
+            path=Path(directory)/'diagnostic.json'
+            report=capture_native_stall(SimpleNamespace(pid=999999999),'disc',path)
+            self.assertFalse(report['progressed'])
+            self.assertEqual(report['samples'],[dict(presentation=8,clock_us=120000,vi=9)]*2)
+            self.assertEqual(report['dol_sha256'],'c'*64)
+            self.assertNotIn('private',path.read_text())
 
-    class Target:
-        def __init__(self):self.reads=[]
-        def read_memory(self,address,count):
-            self.reads.append((address,count))
-            memory={0x81700000:struct.pack('>II',0x81700020,0x80004224),
-                    0x81700020:struct.pack('>II',0x81700020,0x80004324),
-                    0x80009000:struct.pack('>IIIII',0x41544e50,10,0x81700000,0x80004124,20)}
-            result=memory[address]
-            if len(result)!=count:raise AssertionError('Unexpected diagnostic read')
-            return result
+    def test_missing_stall_input_is_explicitly_inconclusive(self):
+        from dolphin_debug import capture_native_stall
+        observer=SimpleNamespace(dol='c'*64,frames=lambda:[])
+        with tempfile.TemporaryDirectory() as directory, patch('external_observer.Observer',return_value=observer), redirect_stdout(StringIO()):
+            report=capture_native_stall(SimpleNamespace(pid=999999999),'disc',Path(directory)/'result.json')
+            self.assertEqual(report['diagnostic_error'],'ValueError')
+            self.assertNotIn('progressed',report)
 
-    def test_native_sample_stops_cycles_and_retains_only_code_addresses(self):
-        from dolphin_debug import native_sample
-        target=self.Target();sample=native_sample(target,self.symbols())
-        self.assertEqual(sample['name'],'tls-read')
-        self.assertEqual(sample['caller']['symbol'],'native_read')
-        self.assertTrue(sample['consistent'])
-        self.assertEqual(len(sample['stack']),2)
-        self.assertEqual(target.reads,[(0x80009000,20),(0x81700000,8),(0x81700020,8),(0x80009000,20)])
-        self.assertNotIn('PrivatePayload',json.dumps(sample))
-        self.assertIsNone(self.symbols().describe(0x80009040))
+    def test_all_iso_observations_require_the_exact_dol_and_frame(self):
+        from iso_evidence import check_presentations
+        dol='b'*64
+        frame=dict(presentation=1,vi=2,dol_sha256=dol,rgb_sha256='e'*64)
+        video=dict(rgb_sha256=['e'*64],presentation_vis=[2])
+        check_presentations([frame],video,dol)
+        for rows in ([],[frame,frame],[dict(frame,dol_sha256='a'*64)],[dict(frame,vi=3)],
+                     [dict(frame,presentation=2)],[dict(frame,rgb_sha256='c'*64)]):
+            with self.subTest(rows=rows),self.assertRaises(ValueError):
+                check_presentations(rows,video,dol)
 
-    def test_invalid_stack_pointers_are_not_read(self):
-        from dolphin_debug import stack_trace
-        for address in (0x7ffffff8,0x81800000,0x81700003):
-            target=self.Target()
-            self.assertEqual(stack_trace(target,self.symbols(),address),[])
-            self.assertEqual(target.reads,[])
+    def test_external_jobs_run_requires_240_uninterrupted_gameplay_presentations(self):
+        from iso_evidence import scene_summary
+        frames=[dict(presentation=i,clock_us=i*16667,world=dict(scene_kind=0),camera=dict(width=640)) for i in range(241)]
+        summary=scene_summary(frames[0],frames[1:],'stationary',False)
+        self.assertEqual(summary['frames'],240)
+        self.assertAlmostEqual(summary['frame_ms_p95'],16.667)
+        with self.assertRaises(ValueError):scene_summary(frames[0],frames[1:-1],'stationary',False)
+        frames[120]['world']['scene_kind']=4
+        with self.assertRaises(ValueError):scene_summary(frames[0],frames[1:],'stationary',False)
 
-    def test_shared_memory_reads_have_bounds_and_big_endian_probe_words(self):
-        from dolphin_debug import DolphinMemory,native_sample
-        with tempfile.TemporaryDirectory() as directory:
-            path=Path(directory)/'memory'
-            with path.open('wb') as backing:
-                backing.truncate(0x1800000)
-                backing.seek(0x9000)
-                backing.write(struct.pack('>IIIII',0x41544e50,12,0,0x80004124,24))
-            with DolphinMemory(os.open(path,os.O_RDONLY)) as memory:
-                sample=native_sample(memory,self.symbols())
-                self.assertEqual(sample['name'],'tls-write')
-                self.assertEqual(sample['sequence'],24)
-                self.assertTrue(sample['consistent'])
-                for address,count in ((0x7fffffff,8),(0x817ffffc,8),(0x80000000,65),(0x80000000,0)):
-                    with self.assertRaises(ValueError):memory.read_memory(address,count)
-
-    def test_probe_changes_discard_a_racing_stack(self):
-        from dolphin_debug import native_sample
-        class Moving(self.Target):
-            def read_memory(self,address,count):
-                data=super().read_memory(address,count)
-                if address==0x80009000 and len(self.reads)>1:
-                    return struct.pack('>IIIII',0x41544e50,11,0x81700000,0x80004124,22)
-                return data
-        sample=native_sample(Moving(),self.symbols())
-        self.assertFalse(sample['consistent'])
-        self.assertEqual(sample['stack'],[])
-
-    def test_incomplete_probe_write_is_not_used_as_a_stack_root(self):
-        from dolphin_debug import native_sample
-        class Writing(self.Target):
-            def read_memory(self,address,count):
-                self.reads.append((address,count))
-                if address!=0x80009000:raise AssertionError('A partial probe must not expose a stack')
-                return struct.pack('>IIIII',0x41544e50,10,0x81700000,0x80004124,21)
-        target=Writing();sample=native_sample(target,self.symbols())
-        self.assertFalse(sample['consistent'])
-        self.assertEqual(target.reads,[(0x80009000,20)])
+    def test_startup_order_requires_all_six_species_and_reserved_player(self):
+        from iso_evidence import startup_order
+        rows=[dict(kind=name) for name in ('game_start','terrain_bake_ready','startup_terrain_ready',
+                                            'buildings_load_begin','buildings_load_ready')]
+        rows.extend(dict(kind=name,species=6) for name in ('model_load_begin','player_model_ready','model_load_ready'))
+        rows.extend(dict(kind='model_load_begin',species=i) for i in range(5))
+        self.assertEqual(startup_order(rows)[0]['first_species'],6)
+        for bad in ([],rows[:-1],rows[:5]+[rows[-1]]+rows[5:-1],
+                    rows[:1]+[rows[2],rows[1]]+rows[3:],rows[:6]+[dict(rows[6],species=1)]+rows[7:]):
+            with self.subTest(events=bad),self.assertRaises(ValueError):startup_order(bad)
 
 
 unittest.main()

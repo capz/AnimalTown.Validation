@@ -1,8 +1,4 @@
 using AnimalTown;
-if(args.Length==2&&args[0]=="--qualification-packets"){
-    int total=0;ProfileCaptureChecks.Run((valid,message)=>{total++;if(!valid)throw new Exception(message);});
-    ProfileCaptureChecks.WritePackets(args[1]);Console.WriteLine(total+" capture checks passed; frozen packets exported.");return;
-}
 if(args.Length==3&&args[0]=="--job-fixture"){JobFixture.Write(args[1],args[2]);return;}
 if(args.Length==3&&(args[0]=="--job-report"||args[0]=="--job-verify")){JobFixture.Report(args[1],args[2],args[0]=="--job-verify");return;}
 
@@ -35,7 +31,7 @@ if(Wants("movement")){PlayerMovementChecks.Run(Check);OnlineWireChecks.Run(Check
 if(Wants("dialogue")){DialogueVoiceChecks.Run(Check);TownMusicChecks.Run(Check);TownChatChecks.Run(Check);}
 if(Wants("generation")){TownGenerationChecks.Run(Check);PathChecks.Run(Check);}
 if(Wants("life"))TerrainLifeChecks.Run(Check);
-if(Wants("saves")){CheckpointExportChecks.Run(Check);SplitSaveChecks.Run(Check);DevConfigChecks.Run(Check);UserOptionsChecks.Run(Check);ProfileChecks.Run(Check);ProfileCaptureChecks.Run(Check);SaveFormatCompatibilityChecks.Run(Check);}
+if(Wants("saves")){CheckpointExportChecks.Run(Check);SplitSaveChecks.Run(Check);DevConfigChecks.Run(Check);UserOptionsChecks.Run(Check);ProfileChecks.Run(Check);SaveFormatCompatibilityChecks.Run(Check);}
 if(Wants("buildings")){BuildingChecks.Run(Check);BuildingGraphicsDemandChecks.Run(Check);BuildingKobanChecks.Run(Check);HelipadFlightChecks.Run(Check);ModelResidencyDemandChecks.Run(Check);ModelResidencyChecks.Run(Check);VillagerModelLodChecks.Run(Check);ModelTextureResidencyChecks.Run(Check);}
 if(Wants("saves"))OnlineCredentialChecks.Run(Check);
 if(Wants("core")||Wants("saves"))TownItemPermissionChecks.Run(Check);

@@ -31,7 +31,7 @@ cold=[domain+owner+'_'+method+'_abc123' for owner,method in (
     ('TownPathPlanner','Route'),('TownPathPlanner','Build'),('PathShape','Tessellate'),
     # Prefix similarities must not widen the live-method exemption.
     ('KobanSite','ContainsStored'),('KobanSite','get_XOffset'),('TownPaths','AtRoad'),('TownPaths','AnyRoute'))]
-cold+=[game+method+'_abc123' for method in ('TerrainSection_AppendPath','TerrainSection__AppendPath','PathProfile_Record','PathProfile_Flush')]
+cold+=[game+method+'_abc123' for method in ('TerrainSection_AppendPath','TerrainSection__AppendPath')]
 unrelated=[domain+'Town_At_abc123',domain+'TileTraffic_Refresh_abc123',domain+'VillagerNavigation_Tick_abc123']
 
 def definition(name):return 'intptr_t '+name+'(intptr_t a0) {\n    return a0;\n}\n'

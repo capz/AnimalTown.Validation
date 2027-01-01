@@ -11,11 +11,11 @@ import struct
 import zipfile
 import math
 
-from resource_join import reference,native_text,waypoint,actions,frozen_window,scene_video
-from resource_provenance import Inputs,capture,config_identity,schema,HEX64,CONFIG_NAMES,verify_build,EvidenceError
-from resource_video import VideoIndex,video_packets
-from resource_windows import PLAN,GROUPS,SETUP,require,markers,validate_window,validate_groups
-from profile_wire import qualification_log_packet
+from resource_join import reference,native_text,waypoint,actions
+from resource_provenance import Inputs,config_identity,schema,HEX64,CONFIG_NAMES,verify_build,EvidenceError
+from resource_video import VideoIndex,video_frames
+from resource_windows import PLAN,GROUPS,SETUP,require,validate_window,validate_groups
+from external_observer import verify_window
 
 MAXIMUM_PREPARES=127
 MAXIMUM_UPGRADES=2+2*MAXIMUM_PREPARES
@@ -150,77 +150,6 @@ def run_header(inputs,path,role,build):
     return local,run,data,configs,text,proof
 
 
-def native_claims(run,text,index):
-    starts,events=markers(text);offset=0;expected=[]
-    for line in text.splitlines(keepends=True):
-        value=next((start for start in starts if start['line']==line.rstrip('\r\n')),None)
-        if value is not None:
-            expected.append({key:value[key] for key in ('session','sequence','clock_us','line')})
-            expected[-1]['log_byte_offset']=offset
-        offset+=len(line.encode('utf-8'))
-    declared_starts=run.get('start_markers')
-    require(type(declared_starts) is list and all(type(value) is dict and
-                all(type(value.get(key)) is int for key in ('session','sequence','clock_us','log_byte_offset'))
-                for value in declared_starts) and declared_starts==expected and len({start['session'] for start in starts})==len(starts),
-            'Reported START markers differ from the original native log or reuse sessions')
-    declared=run['native_events']
-    require(type(declared) is list and len(declared)==len(events),'Original native events were omitted or added')
-    prior=0;prior_clock=0
-    for observed,actual in zip(declared,events):
-        require(type(observed) is dict and all(type(observed.get(key)) is int for key in ('kind','session','a','b','clock_us')) and
-                actual['kind'] in (1,2,3,4) and {key:observed.get(key) for key in ('kind','session','a','b','clock_us','line')}==
-                {key:actual[key] for key in ('kind','session','a','b','clock_us','line')},
-                'Reported native event differs from its original source record')
-        ordinal=index.cursor(observed['recording_observed'])
-        require(ordinal>=prior and actual['clock_us']>=prior_clock,'Native event recording observations or clocks were reordered')
-        prior=ordinal;prior_clock=actual['clock_us']
-        if actual['kind']==1:
-            remaining=(actual['a']|actual['b']<<32)-actual['clock_us']
-            require(0<remaining<=600_000_000,'Actual credential deadline exceeds the unchanged access lifetime')
-    return starts,events
-
-
-def native_window(inputs,text,row,qualified,records,start,events,fixture_data):
-    log_path=reference(inputs,row['qualification_log'])
-    session=qualified['session'];selected=[];first_frozen=None
-    for number,line in enumerate(text.splitlines(),1):
-        packet=qualification_log_packet(line)
-        if packet is not None and packet[2]|packet[3]<<16==session:
-            selected.append(line)
-            if first_frozen is None:first_frozen=number
-    actual=log_path.read_text(encoding='utf-8',errors='strict').splitlines()
-    require(actual==selected and first_frozen is not None,'Frozen packet log was substituted or differs from original native output')
-    lines=text.splitlines();body=lines[start['line_number']-1:first_frozen-1]
-    if row['name']=='pairing':
-        adapters=[number for number,line in enumerate(lines,1) if 'ANIMALTOWN ONLINE ADAPTER BEGIN' in line]
-        require(adapters and start['line_number']<adapters[0]<first_frozen,
-                'Initial pairing START does not precede the actual first adapter operation')
-    if row['name']=='maximum-sync':
-        inside=[event for event in events if event['session']==session and
-                qualified['observations']['start_anchor_us']<=event['clock_us']<=qualified['observations']['end_anchor_us']]
-        publication=next(event for event in inside if event['kind']==4)
-        require(any(re.search(r'ANIMALTOWN ONLINE JOURNAL phase 0 revision [1-9][0-9]*',line)
-                    for line in lines[publication['line_number']:first_frozen-1]),
-                'Maximum sync lacks its subsequent acknowledged Ready journal')
-        ordered=[next(event['line_number'] for event in inside if event['kind']==kind) for kind in (2,3,4)]
-        require(ordered==sorted(ordered) and len(set(ordered))==3,'Native transfer completion lines were reordered')
-    if row['name'] in ('wss-setup','reconnect','renewal'):
-        positions=[]
-        for marker in ('ANIMALTOWN ONLINE '+('CONNECT BEGIN' if row['name']=='wss-setup' else 'RECONNECT BEGIN'),
-                       'ANIMALTOWN ONLINE WSS BEGIN','ANIMALTOWN ONLINE WSS READY','ANIMALTOWN ONLINE WORLD SYNC READY'):
-            positions.append(next((at for at,line in enumerate(body) if marker in line),-1))
-        require(all(value>=0 for value in positions) and positions==sorted(positions),
-                'Setup START lacks the ordered actual ticket/WSS/world handoff')
-        ready=[(number,line) for number,line in enumerate(lines,1) if start['line_number']<=number<first_frozen and
-               'ANIMALTOWN ONLINE WORLD SYNC READY' in line]
-        require(len(ready)==1,'Setup has no unique original world synchronization boundary')
-        number,line=ready[0];offset=sum(len(value.encode('utf-8')) for value in text.splitlines(keepends=True)[:number-1])
-        require(row.get('world_sync_ready')=={'line':line,'log_byte_offset':offset} and
-                type(row.get('world_exits_before_sync')) is int and row['world_exits_before_sync']==
-                text.encode('utf-8')[:offset].decode('utf-8').count('ANIMALTOWN ONLINE WORLD EXIT'),
-                'Setup exit baseline includes output after its original synchronization boundary')
-
-
 def companion_journal(run,index,windows,proof):
     rows=run.get('companion_commands',[])
     require(type(rows) is list and len(rows)<=10000,'Excessive companion command journal')
@@ -265,46 +194,43 @@ def companion_journal(run,index,windows,proof):
             'Actual fenced reconnect acknowledgement is missing')
 
 
-def fixed_video_span(video,index,window):
-    # A same-session replay after this window cannot supply missing measured
-    # time. Use only packets already joined to the original capture range.
-    live=[location for (sid,_,_),entry in video['live'].items() if sid==window['session']
-          for location in entry['locations'] if index.inside(location,window['video_bounds'])]
-    ordinals=sorted({index.location(location) for location in live})
-    require(ordinals and 56<= (index.vis[ordinals[-1]-1]-index.vis[ordinals[0]-1])*1001/60000 <=64,
-            'Original live video does not corroborate the fixed guest-time segment')
-
-
 def verify_report(inputs,path,role,build):
     local,run,fixture_data,configs,text,proof=run_header(inputs,path,role,build)
-    video=video_packets(local,run['recordings']);index=VideoIndex(video)
-    actions(index,run['actions']);starts,events=native_claims(run,text,index)
+    index=VideoIndex(video_frames(local,run['recordings']))
+    windows=verify_observations(local,run,index,role,build,fixture_data,text,proof)
+    groups=validate_groups(windows,role,{key:run['plan'][key] for key in PLAN})
+    return {'run_id':run['run_id'],'fixture':fixture_data,'fixtureSha256':run['fixture']['receipt']['sha256'],
+            'canonicalSha256':run['fixture']['canonical']['sha256'],'configurations':configs,'groups':groups,
+            'windows':windows,'card':proof,'recording_count':len(run['recordings'])}
+
+
+def verify_observations(local,run,index,role,build,fixture_data,text,proof,development=False):
+    require(run.get('dol_sha256')==build['isoDolSha256'],'Missing/mismatched boot DOL hash')
+    actions(index,run['actions'])
+    require(len(run['actions'])>=2 and all(a.get('kind')=='chord' and a.get('buttons')==['A']
+            for a in run['actions'][:2]),'Missing title and resident-selection input journal')
+    pid=None
+    deadline=0
     rows=run['windows'];require(type(rows) is list and 0<len(rows)<=128,'Missing or excessive original target windows')
-    require(len(rows)==len(starts),'A START or failed capture attempt was omitted from the run')
     windows=[];prior_clock=0;prior_video=0;counts={}
-    for number,(row,start) in enumerate(zip(rows,starts),1):
+    for number,row in enumerate(rows,1):
         name=row['name'];counts[name]=counts.get(name,0)+1
         require(row.get('id')==number and type(row.get('id')) is int and row.get('status')=='collected' and
                 not any('failure' in key for key in row),'Failed, incomplete or reordered capture attempt')
         expected_attempt=1 if name in GROUPS else counts[name]
         require(type(row.get('attempt')) is int and row['attempt']==expected_attempt,'Capture attempts were selected or omitted')
-        marker=row['start_marker']
-        require(marker==run['start_markers'][number-1] and start['sequence']==0,
-                'Window START belongs to another original capture')
-        index.cursor(row['start_marker_observed'])
-        qualified,records=capture(local,row['qualification_log']['file'])
-        require(qualified['schema']==2 and qualified['source_commit']==build['source'],'Frozen observation schema/source differs from the exact game')
-        window=validate_window(qualified,records,name,role,fixture_data,start,events)
-        if role=='online' and name not in SETUP:
-            assigned=[event for event in events if event['kind']==1 and event['clock_us']<=window['start_us']]
-            require(assigned and window['end_us']<(assigned[-1]['a']|assigned[-1]['b']<<32),
-                    'Measured gameplay exceeds the actual unchanged credential deadline')
-        if name=='renewal':
-            assigned=[event for event in events if event['kind']==1 and event['session']==window['session'] and
-                      window['start_us']<=event['clock_us']<=window['end_us']]
-            require(len(assigned)==1,'Renewal lacks its actual new credential assignment inside setup')
-        native_window(local,text,row,qualified,records,start,events,fixture_data)
-        window['video_bounds']=frozen_window(local,video,index,row,qualified,records)
+        frames=verify_window(local,index,row,build['isoDolSha256'])
+        if pid is None:pid=frames[0]['pid']
+        require(pid==frames[0]['pid'],'Scenario windows originate from different Dolphin processes')
+        window=validate_window(frames,row,role,fixture_data,deadline)
+        for frame in frames:
+            for event in frame['events']:
+                if event['kind']=='credential':
+                    require(name in ('pairing','renewal') and event['deadline_us']>event['clock_us'],
+                            'Unexpected or expired credential')
+                    deadline=event['deadline_us']
+        window['video_bounds']=index.bounds(row['recording_start'],row['recording_end'])
+        window['session']=run['run_id']+'/'+str(number)
         require(window['start_us']>prior_clock and window['video_bounds'][0]>=prior_video,
                 'Capture anchors overlap or were reordered')
         prior_clock=window['end_us'];prior_video=window['video_bounds'][1]
@@ -317,16 +243,23 @@ def verify_report(inputs,path,role,build):
             if action['kind']=='move':last=max(last,index.cursor(action['released']))
             if window['video_bounds'][0]<=first and last<=window['video_bounds'][1]:expected_actions.append(action_number)
         require(listed==expected_actions,'Capture controller journal is missing or contains unrelated actions')
+        if name=='pairing':
+            require([run['actions'][i].get('buttons') for i in listed]==[['Z']],
+                    'Pairing must include the first real online menu action')
+        if name=='cold-rooms':
+            doors=sum(a.get('portal_only') is True for a in row['waypoint_acks'])
+            require(doors>0 and sum(run['actions'][i].get('buttons')==['A'] for i in listed)>=doors,
+                    'Room transitions lack corresponding controller input')
         sequences=[];goals=[]
         require(type(row['waypoint_acks']) is list and len(row['waypoint_acks'])<=20000,'Missing bounded waypoint observations')
         for ack in row['waypoint_acks']:
-            sequence=waypoint(local,video,index,ack,window,fixture_data);goals.append(ack['goal']['name'])
+            sequence=waypoint(index,ack,window,fixture_data);goals.append(ack['goal']['name'])
             if ack.get('portal_only') is True:
                 settled=ack.get('settled')
                 require(type(settled) is dict and settled.get('min_scene_delta')==100 and
                         type(settled.get('min_scene_delta')) is int and settled.get('portal_only') is True and
                         settled.get('goal')==ack['goal'],'Portal lacks its retained source-scene settling acknowledgement')
-                later=waypoint(local,video,index,settled,window,fixture_data)
+                later=waypoint(index,settled,window,fixture_data)
                 require(later-sequence>=100 and settled['world']['room']==ack['world']['room'] and
                         index.cursor(settled['recording_before'])>=index.cursor(ack['recording_after']),
                         'Portal settling did not retain actual same-room source progress')
@@ -342,16 +275,19 @@ def verify_report(inputs,path,role,build):
                 last=row['waypoint_acks'][-1]['world'];goal=next(point for point in fixture_data['route'] if point['name']=='dense-view')
                 require(abs(last['player_x']-goal['x'])<=.10 and abs(last['player_z']-goal['z'])<=.10,
                         'Positioning did not settle the actual dense pose')
-        window['live_video']=scene_video(video,index,window,role)
         if name in GROUPS:
-            require(type(row.get('segment')) is int,'Missing fixed sample segment index');window['segment']=row['segment']
-            # The full outer range includes frozen export; the source anchors
-            # establish measured duration. Live scene packets corroborate its
-            # actual VI span without counting loading/export as game intervals.
-            fixed_video_span(video,index,window)
+            if development:
+                require(len(window['intervals'])>=(3600 if name=='extended-dense' else 600),
+                        'Insufficient development gameplay observations')
+            else:
+                require(type(row.get('segment')) is int,'Missing fixed sample segment index')
+                window['segment']=row['segment']
+                duration=(frames[-1]['vi']-frames[0]['vi'])*1001/60000
+                require(56<=duration<=64,'Original AVI does not cover the fixed guest-time segment')
+        del window['frames']
         windows.append(window)
     if role=='baseline':
-        require(not events and not re.search(r'ANIMALTOWN ONLINE (ADAPTER|WSS) BEGIN',text),'Baseline initialized an online session')
+        require(not re.search(r'ANIMALTOWN ONLINE (ADAPTER|WSS) BEGIN',text),'Baseline initialized an online session')
     else:
         require(all(counts.get(name)==1 for name in ('pairing','maximum-sync','wss-setup','cold-rooms','reconnect')),
                 'A required setup/reconnect/cold window is missing or was retried')
@@ -367,11 +303,8 @@ def verify_report(inputs,path,role,build):
         require(text.count('ANIMALTOWN ONLINE WSS BEGIN')==generation,
                 'An actual WSS setup was omitted from the original capture sequence')
     require(counts.get('cold-rooms')==1,'Cold-room capture is missing or repeated')
-    groups=validate_groups(windows,role,{key:run['plan'][key] for key in PLAN})
     companion_journal(run,index,windows,proof)
-    return {'run_id':run['run_id'],'fixture':fixture_data,'fixtureSha256':run['fixture']['receipt']['sha256'],
-            'canonicalSha256':run['fixture']['canonical']['sha256'],'configurations':configs,'groups':groups,
-            'windows':windows,'card':proof,'recording_count':len(run['recordings'])}
+    return windows
 
 
 def plan_order(windows,role):
@@ -461,7 +394,7 @@ def verify_reports(inputs,specification,build):
         return {'run_id':run['run_id'],'fixtureSha256':run['fixtureSha256'],'canonicalSha256':run['canonicalSha256'],
                 'configurations':run['configurations'],'card':{key:value for key,value in run['card'].items() if key!='protocol_status'},
                 'recording_count':run['recording_count'],
-                'windows':[{key:value for key,value in window.items() if key not in ('records',)} for window in run['windows']]}
+                'windows':[{key:value for key,value in window.items() if key!='intervals'} for window in run['windows']]}
     return {'baseline':public(baseline),'online':public(online),'groups':groups,
             'comparison':{'result':result,'target_us':1000,'scope':'Every fixed segment pooled in each of four matched groups'},
             'qualification_provenance_verified':True,'physical_hardware':False,
@@ -472,7 +405,7 @@ def verify_reports(inputs,specification,build):
 
 def verify_session_pair(specification,base,expected):
     inputs=Inputs(base);artifact_verified=False;build=None
-    errors=(EvidenceError,KeyError,TypeError,ValueError,OSError,zipfile.BadZipFile,struct.error)
+    errors=(EvidenceError,KeyError,IndexError,AttributeError,OverflowError,TypeError,ValueError,OSError,zipfile.BadZipFile,struct.error)
     try:
         require(schema(specification,2) and set(specification)=={'schema','build','baseline_report','online_report'},
                 'Unknown or malformed session-bound resource evidence specification')

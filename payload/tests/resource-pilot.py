@@ -42,7 +42,7 @@ class PilotChecks(unittest.TestCase):
         return {'schema':1,'producer':'animaltown-resource-target','run_id':run,'role':'baseline',
                 'profile':'development','qualification_decision':'not-evaluated','stages':{},
                 'failure_reason':'PRIVATE-ERROR-SENTINEL',
-                'startup':startup_observation(run,'baseline','home-wait','ANIMALTOWN GAME CONSTRUCT BEGIN',
+                'startup':startup_observation(run,'baseline','home-wait',[{'kind':'game_construct_begin'}],
                     [{'completed':True},{'held':{},'completed':False}],sequence)}
 
     def test_startup_sampling_missing_malformed_and_raced_reads_never_reuse_old_data(self):
@@ -218,7 +218,7 @@ class PilotChecks(unittest.TestCase):
             proof = write(pair / (role + '-card-verification.json'), {'passed': True, 'physical_hardware': False})
             canonical = write(prepared / role / 'canonical.bin', b'Original public canonical bytes')
             status = write(root / 'resource-fixture-status.json', {'kind': 'resource-target'})
-            packets = write(root / 'window-1.log', b'Original source packet bytes')
+            observations = write(root / 'window-1.log', b'Original debugger observations')
             screenshot = write(root / 'ack-1.png', b'\x89PNG\r\n\x1a\nOriginal pixels')
             report = {'role': role, 'profile': 'development', 'qualification_decision': 'not-evaluated',
                       'recordings': [video], 'native_logs': [native], 'native_log': observed,
@@ -227,8 +227,7 @@ class PilotChecks(unittest.TestCase):
                                     'build_receipt': receipt['file']},
                       'stages': {'card_verification': {'receipt': proof['file'], 'sha256': proof['sha256']}},
                       'fixture': {'receipt': fixture_ref, 'canonical': canonical, 'initial_records': [record], 'protocol_status': status},
-                      'windows': [{'qualification_log': packets, 'waypoint_acks': [{'screenshot': screenshot}],
-                                   'export_cycle_observations': [{'screenshot': screenshot}]}]}
+                      'windows': [{'observation': observations, 'waypoint_acks': [{'screenshot': screenshot}]}]}
             write(root / 'resource-run.json', report)
         write(pair / 'fixture/online/card/AT-Credential0', b'PRIVATE-SYNTHETIC-SENTINEL')
         write(pair / 'baseline/MemoryCardA.USA.raw', b'PRIVATE-SYNTHETIC-SENTINEL')
@@ -291,7 +290,7 @@ class PilotChecks(unittest.TestCase):
         originals = {role: (pair / role / 'resource-run.json').read_bytes() for role in ('baseline', 'online')}
         write(pair / 'fixture/online/card/AT-Credential0', b'PRIVATE-SYNTHETIC-SENTINEL')
         def audit(root, reports):
-            with patch.object(A, 'video_packets', side_effect=lambda inputs, rows: fixture.videos[inputs.base.name]):
+            with patch.object(A, 'video_frames', side_effect=lambda inputs, rows: fixture.videos[inputs.base.name]):
                 return A.audit_pair(context, root, reports)
         original = audit(pair, {role: pair / role / 'resource-run.json' for role in ('baseline', 'online')})
         public, reports = P.export_graph(context, pair)

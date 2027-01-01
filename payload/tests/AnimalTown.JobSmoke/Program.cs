@@ -12,7 +12,7 @@ internal sealed class Draws : IJobRandom
 internal static partial class Program
 {
     private static void Require(bool value,string message){if(!value)throw new InvalidOperationException(message);}
-    private static int Main(){JobMemory.ReclaimTemporaryText=ReclaimText;CoreBudget();NativeJobBlocks.Report(0);Console.WriteLine("Native normal jobs");NormalJobs();RetrievalLimit();CustodyRecovery();NativeJobBlocks.Report(1);Console.WriteLine("Native travel");TravelJobs();NativeJobBlocks.Report(2);Console.WriteLine("Native capacity");Capacity();NativeJobBlocks.Report(3);Console.WriteLine("Native full-card travel");FullCardTravel();NativeJobBlocks.Report(4);MaximumEconomy();NativeJobBlocks.Report(5);MaximumEconomyTravel();NativeJobBlocks.Report(6);ArchiveCopyBudget();NativeJobBlocks.Report(7);OnlineCheckpointBudget();NativeJobBlocks.Report(8);return 0;}
+    private static int Main(){JobMemory.ReclaimTemporaryText=ReclaimText;CoreBudget();NativeJobBlocks.Report(0);Console.WriteLine("Native normal jobs");NormalJobs();RetrievalLimit();CustodyRecovery();NativeJobBlocks.Report(1);Console.WriteLine("Native travel");TravelJobs();NativeJobBlocks.Report(2);Console.WriteLine("Native capacity");Capacity();NativeJobBlocks.Report(3);Console.WriteLine("Native full-card travel");FullCardTravel();NativeJobBlocks.Report(4);MaximumEconomy();NativeJobBlocks.Report(5);MaximumEconomyTravel();NativeJobBlocks.Report(6);ArchiveCopyBudget();LegacyArchiveBudget();NativeJobBlocks.Report(7);OnlineCheckpointBudget();NativeJobBlocks.Report(8);return 0;}
     private static void RetrievalLimit()
     {
         var s=new GameState(24){Tutorial=7};for(int n=0;n<6;n++)s.Town.Residents[n].HomeX=5+n*20;
@@ -100,10 +100,13 @@ internal static partial class Program
         public void Read(int block,byte[] bytes){if(NativeJobBlocks.Io(card,1,block,bytes)<0)throw new InvalidOperationException("Native card read");}
         public void Write(int block,byte[] bytes){if(NativeJobBlocks.Io(card,2,block,bytes)<0)throw new InvalidOperationException("Native card write");}
     }
-    private sealed class Card : ISaveStorage,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage
+    private sealed class Card : ISaveStorage,IArchivePages,ISaveSnapshotStorage,ISaveVerifiedPrefixStorage,ISaveVerifiedRecordStorage
     {
         private readonly TownCardRecords records;
         internal Card(int card,bool reset=false){records=new TownCardRecords(new CardBlocks(card,reset),true);}
+        public int Length(string name)=>records.Length(name);
+        public void ReadPage(string name,int length,int offset,byte[] page)=>records.ReadPage(name,length,offset,page);
+        public void ValidateHash(string name,uint hash)=>records.ValidateHash(name,hash);
         public byte[] Read(string name)=>records.Read(name);
         internal string[] Names()=>records.Names();
         public byte[] ReadVerifiedPrefix(string name,int count,int sequence,int length,uint checksum)=>records.ReadVerifiedPrefix(name,count,sequence,length,checksum);
@@ -207,6 +210,25 @@ internal static partial class Program
         var world=new byte[64][];for(int i=0;i<world.Length;i++){world[i]=new byte[32768];world[i][0]=(byte)i;}
         home.X+=.25f;new SaveRepository(new Card(0)).Save(home);
         Require(home.MailCount==128&&!home.Visiting&&home.Town.Jobs.Job(19).Occupying&&world[0][0]==0&&world[63][0]==63,"post-travel checkpoint retains the full mailbox, personal jobs and two MiB of reloaded world buffers");
+    }
+    private static void LegacyArchiveBudget()
+    {
+        const string name="legacy",mirror="mirror";
+        var world=new byte[2*1024*1024];world[0]=17;world[world.Length-1]=91;
+        var source=new TownCardRecords(new CardBlocks(0,true),true);
+        var target=new TownCardRecords(new CardBlocks(1,true),true);
+        var original=SaveStaging.Allocate(1669744);
+        for(int i=0;i<original.Length;i++)original[i]=(byte)(i*11+(i>>10));
+        source.Write(name,original);
+        // Keep both the original and the contiguous world alive. There is
+        // insufficient space for a second full record during copy or repair.
+        target.CopyFrom(source,name);
+        target.CopyPages(target,name,mirror,original.Length);
+        var reopened=new TownCardRecords(new CardBlocks(1,false),false);
+        reopened.VerifyFrom(source,name);
+        Require(reopened.Matches(name,original,-1,original.Length,0,false)&&
+            reopened.Matches(mirror,original,-1,original.Length,0,false)&&world[0]==17&&world[world.Length-1]==91,
+            "1,669,744-byte legacy record and mirror survived paged transfer and remount beside the full world");
     }
     private static void ArchiveCopyBudget()
     {

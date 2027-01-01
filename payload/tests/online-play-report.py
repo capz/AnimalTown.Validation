@@ -315,18 +315,18 @@ class OnlineReportChecks(unittest.TestCase):
         package=self.root/'package.json';package.write_bytes(b'{"schema":1}')
         report={'fixture_run_id':'12345678123442348234123456789abc','controller_actions':[],
                 'companion_controls':[]}
-        with patch.object(ONLINE,'DOLPHIN_PACKAGE',package),patch.object(ONLINE,'guest_markers',return_value=(b'ANIMALTOWN READY\n',{'kind':'explicit-test-derivation'})):
+        with patch.object(ONLINE,'DOLPHIN_PACKAGE',package),patch.object(ONLINE,'guest_markers',return_value=(b'ANIMALTOWN ONLINE WSS READY\n',{'kind':'explicit-test-derivation'})):
             ONLINE.guest_original_evidence({'root':self.root,'user':user,'runtime_log_text':lambda:'PRIVATE-LOG-SENTINEL'},report)
         original=report['originals']
         self.assertEqual(set(original),{'native_markers','marker_derivation','recordings','configurations','dolphin_package','controller_journal','control_journal'})
         self.assertEqual(len(original['recordings']),1)
         self.assertNotIn('controller_actions',report);self.assertNotIn('companion_controls',report)
-        self.assertEqual((self.root/original['native_markers']['file']).read_bytes(),b'ANIMALTOWN READY\n')
+        self.assertEqual((self.root/original['native_markers']['file']).read_bytes(),b'ANIMALTOWN ONLINE WSS READY\n')
         self.assertEqual((self.root/original['recordings'][0]['file']).read_bytes(),b'original AVI bytes')
         public=json.dumps(original)
         self.assertNotIn('PRIVATE',public);self.assertNotIn('MemoryCard',public);self.assertNotIn('emulator.log',public)
-        self.assertEqual(report['return_marker_end'],len(b'ANIMALTOWN READY\n'))
-        with patch.object(ONLINE,'DOLPHIN_PACKAGE',package),patch.object(ONLINE,'guest_markers',return_value=(b'ANIMALTOWN READY\n',{})),self.assertRaises(FileExistsError):
+        self.assertEqual(report['return_marker_end'],len(b'ANIMALTOWN ONLINE WSS READY\n'))
+        with patch.object(ONLINE,'DOLPHIN_PACKAGE',package),patch.object(ONLINE,'guest_markers',return_value=(b'ANIMALTOWN ONLINE WSS READY\n',{})),self.assertRaises(FileExistsError):
             ONLINE.guest_original_evidence({'root':self.root,'user':user,'runtime_log_text':lambda:''},report)
 
     def test_guest_original_reference_rejects_escape_and_replacement(self):
@@ -350,6 +350,7 @@ class OnlineReportChecks(unittest.TestCase):
         report.update(build_receipt=ONLINE.guest_original(self.root,'online-guest-build.json',build.read_bytes()),
                       fixture_public=ONLINE.guest_json(self.root,'online-guest-fixture.json',{'run_id':report['fixture_run_id']}),
                       windows=[],return_marker_start=0,return_marker_end=1,return_recording={'recording_before':{},'recording_after':{}})
+        report['return_recording']['home']={'observation':ONLINE.guest_json(self.root,'online-guest-home-debugger.json',{'synthetic':True})}
         native=self.root/'native.log';native.write_text('\n')
         status=ONLINE.guest_json(self.root,'online-guest-status-movement.json',{'run_id':report['fixture_run_id']})
         report['movement'].update(status_before={'reference':status},status_after={'reference':status},
@@ -367,7 +368,7 @@ class OnlineReportChecks(unittest.TestCase):
 
     def test_guest_settling_uses_new_source_scenes_and_rejects_mask_loss(self):
         scenes=object.__new__(ONLINE.GuestScenes);scenes.current={'name':'house','observations':[]}
-        scenes.persist=lambda:None;scenes.control=types.SimpleNamespace(receipts=[])
+        scenes.persist=lambda:None;scenes.preview=lambda ack:None;scenes.control=types.SimpleNamespace(receipts=[])
         scenes.status_snapshot=lambda name:(None,{'reference':{'file':name+'.json'}})
         scenes.module=types.SimpleNamespace(progress=lambda after,before:(after-before)&0xffffffff)
         goal={'room':1,'x':2,'z':1.35};world=lambda sequence,mask=3:dict(sequence=sequence,session=5,room=1,local_slot=2,roster_mask=7,remote_draw_mask=mask,player_x=2,player_z=1.35)
@@ -407,16 +408,14 @@ class OnlineReportChecks(unittest.TestCase):
         build['version']='missing.json';build_map.write_text(json.dumps(build))
         with self.assertRaises(ValueError):ONLINE.write_guest_catalog(build_map,output,paths)
 
-    def test_guest_capture_adapts_original_b4_screenshot_refs_without_editing_them(self):
+    def test_guest_capture_adapts_original_preview_refs_without_editing_them(self):
         path=self.root/'observed.png';path.write_bytes(b'original PNG stand-in, no video qualification')
         original={'file':path.name,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()}
-        capture={'observations':[{'screenshot':dict(original),'camera_evidence':{'camera_eye':{'screenshot':dict(original)}}}],
-                 'export_cycle_observations':[{'screenshot':dict(original)}]}
+        capture={'observations':[{'screenshot':dict(original),'camera':{'eye':[0.,0.,1.]}}]}
         result=ONLINE.guest_capture_references(self.root,capture)
         expected=ONLINE.guest_file(path,self.root)
         self.assertEqual(result['observations'][0]['screenshot'],expected)
-        self.assertEqual(result['observations'][0]['camera_evidence']['camera_eye']['screenshot'],expected)
-        self.assertEqual(result['export_cycle_observations'][0]['screenshot'],expected)
+        self.assertEqual(result['observations'][0]['camera'],capture['observations'][0]['camera'])
         self.assertNotIn('bytes',capture['observations'][0]['screenshot'])
         path.write_bytes(b'mutated original')
         with self.assertRaisesRegex(AssertionError,'screenshot changed'):ONLINE.guest_capture_references(self.root,capture)
@@ -515,18 +514,11 @@ class OnlineReportChecks(unittest.TestCase):
                          'private_inventory','home_seed','resident_ids','distinct_destination')})
             inputs=root/'assembly-inputs';inputs.mkdir()
             (inputs/'status.json').write_text(json.dumps(status));(inputs/'card-verification.json').write_text(json.dumps(proof))
-            text='ANIMALTOWN VIDEO 0 0 output 640x480\n'
+            text='ANIMALTOWN ONLINE WSS READY\n'
             windows=[]
-            for index,capture in enumerate(original['captures'],1):
-                text+='ANIMALTOWN QUALIFICATION START '+format(index,'08x')+' 00000001 00000001 00000000\n'
-                window=json.loads(json.dumps(capture));window.update(id=index,name=capture['label'],status='collected',
-                    start_marker={'session':index,'sequence':1,'clock_us':1})
-                # The actual reused B4 producer emits two-field screenshots.
-                def b4_refs(value):
-                    if type(value) is list:return [b4_refs(item) for item in value]
-                    if type(value) is not dict:return value
-                    return {name:({'file':item['file'],'sha256':item['sha256']} if name=='screenshot' else b4_refs(item)) for name,item in value.items()}
-                windows.append(b4_refs(window))
+            for capture in original['captures']:
+                window=json.loads(json.dumps(capture));window.update(name=capture['label'],status='collected')
+                windows.append(window)
             markers,derivation=guest.native_marker_export(text,fixture.manifest)
             native=root/original['native_markers']['file'];native.write_bytes(markers)
             original['native_markers']=ONLINE.guest_file(native,root);original['marker_derivation']=derivation
@@ -540,7 +532,7 @@ class OnlineReportChecks(unittest.TestCase):
                     'movement':{'before':self.pose(1,10),'after':self.pose(2,10.5),
                         'status_before':{'reference':movement['before_status']},'status_after':{'reference':movement['after_status']},
                         'recording_before':movement['recording_before'],'recording_after':movement['recording_after'],'input_actions':[0]},
-                    'return_recording':{name:original['return'][name] for name in ('recording_before','recording_after')},
+                    'return_recording':{name:original['return'][name] for name in ('recording_before','recording_after','home')},
                     'return_marker_start':0,'return_marker_end':len(markers)}
             report.update({name:True for name in ('passed','gameplay_passed','shutdown_passed','card_exported','card_verification_passed',
                          'sdk_https','sdk_wss','three_humans','remote_actors_drawn','sdk_movement','published_and_acknowledged',

@@ -1,19 +1,12 @@
 #include "dnd_managed.h"
-#include "native-frame-counters.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-TownFrameCounters town_frame_counters;
 size_t job_heap_peak;
 int job_report(int stage,DndManagedHeap *heap){
     static clock_t started;clock_t now=clock();dnd_gc_collect(heap,NULL);
-    uint32_t memory[16];
-    if(animaltown_managed_qualification(heap,memory)!=TOWN_QUAL_MANAGED_VALID||memory[0]!=2||
-       memory[2]!=heap->qualification_occupied||memory[3]!=heap->used||memory[4]!=heap->capacity||
-       memory[14]!=heap->qualification_epoch||memory[15]!=heap->qualification_peak){
-        fprintf(stderr,"Native job heap qualification failed at stage %d\n",stage);exit(1);
-    }
+    if(heap->capacity!=5248*1024u||heap->used>heap->capacity)abort();
     printf("JOB RESOURCE stage=%d heap_peak=%zu heap_after_gc=%zu capacity=%zu host_cpu_ms=%.3f\n",stage,job_heap_peak,heap->used,heap->capacity,started?1000.0*(now-started)/CLOCKS_PER_SEC:0.0);
     started=clock();job_heap_peak=heap->used;return (int)heap->used;
 }
@@ -22,10 +15,8 @@ void dnd_console_write_managed_line(DndString *text) { if(text){for(uint32_t i=0
 extern intptr_t dnd_aot_entry(DndManagedHeap *heap);
 int main(void) {
     setvbuf(stdout,NULL,_IONBF,0);
-    static unsigned char memory[8*1024*1024];DndManagedHeap heap;
-    int mib=getenv("ANIMALTOWN_JOB_HEAP_MIB")?atoi(getenv("ANIMALTOWN_JOB_HEAP_MIB")):4;
-    if(mib<1||mib>8)return 2;
-    dnd_managed_heap_init(&heap,memory,(size_t)mib*1024*1024);
+    static _Alignas(8) unsigned char memory[5248*1024];DndManagedHeap heap;
+    dnd_managed_heap_init(&heap,memory,sizeof(memory));
     dnd_gc_set_stress(getenv("ANIMALTOWN_JOB_GC_STRESS")!=NULL);
     intptr_t result=dnd_aot_entry(&heap);
     if(result||dnd_exception_pending()) {

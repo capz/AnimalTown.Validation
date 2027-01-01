@@ -76,7 +76,7 @@ class GuestEvidenceFixture:
                          sourceArchiveSha256='a'*64, headlessBuildId=package_id,
                          matchingSymbols='/usr/lib/debug/.build-id/ee/'+package_id[2:]+'.debug',
                          packages={name:dict(version='synthetic',sourceVersion='synthetic') for name in ('dolphin-emu','dolphin-emu-dbgsym')})
-            data,derivation=G.native_marker_export('ANIMALTOWN VIDEO 0 0 output 640x480\n',self.manifest)
+            data,derivation=G.native_marker_export('ANIMALTOWN ONLINE WSS READY\n',self.manifest)
             shutdown=dict(clean_exit=True,forced_kill=False,returncode=0)
             before=dict(file='synthetic.avi',vi=0);after=dict(file='synthetic.avi',vi=1)
             movement=dict(before_status=status_ref,after_status=status_ref,recording_before=before,recording_after=after,action_indices=[0])
@@ -95,7 +95,9 @@ class GuestEvidenceFixture:
                      controller_journal=put('controller.json',dict(schema=1,kind='console-guest-controller',run_id=case['run_id'],actions=[])),
                      control_journal=put('controls.json',controls),movement=movement,
                      captures=[],reconnect=None)
-            run['return']=dict(status=status_ref,recording_before=before,recording_after=after,marker_start=0,marker_end=len(data))
+            run['return']=dict(status=status_ref,recording_before=before,recording_after=after,marker_start=0,marker_end=len(data),
+                home=dict(name='returned-private-home',id=4,recording_start=before,recording_end=after,
+                          observation=put('home-debugger.json',dict(synthetic_nonqualifying=True))))
             for name in G.CONFIG_NAMES:
                 body=(self.root/'online'/name).read_bytes()
                 if name=='AnimalTown-Video':
@@ -109,13 +111,11 @@ class GuestEvidenceFixture:
                 observations=[]
                 for state in names:
                     for phase in ('entry','settled'):
-                        observations.append(dict(name=state+'-'+phase,world={},camera_eye={},camera_target={},
-                            camera_evidence={kind:dict(recording_before=before,recording_after=after,screenshot=screenshot)
-                                             for kind in ('camera_eye','camera_target')},recording_before=before,
+                        observations.append(dict(name=state+'-'+phase,world={},camera={},recording_before=before,
                             recording_after=after,screenshot=screenshot,status=status_ref,control_ids=[1]))
-                run['captures'].append(dict(label=label,start_marker={},qualification_log=put(label+'-qualification.log',b'SYNTHETIC NONQUALIFYING CAPTURE\n'),
-                    recording_start=before,recording_end=after,export_cycle_begin=before,export_cycle_end=after,
-                    export_cycle_observations=[dict(screenshot=screenshot)]*3,observations=observations,
+                run['captures'].append(dict(label=label,id=len(run['captures'])+1,
+                    observation=put(label+'-debugger.json',dict(synthetic_nonqualifying=True)),
+                    recording_start=before,recording_end=after,observations=observations,
                     settles=[dict(entry=name+'-entry',exit=name+'-settled',min_scene_delta=100) for name in names]))
             if mode=='guest-reconnect':
                 run['reconnect']=dict(before_status=status_ref,after_status=status_ref,recording_before=before,recording_after=after,
@@ -184,23 +184,20 @@ class GuestChecks(unittest.TestCase):
                           for mode, slot in G.CASES]}
 
     def video(self, count=108):
-        video = dict(locations=[], presentation_vis=[], total_vi=count*2+1, live={})
-        schedule = ('world', 'world', 'camera_eye', 'camera_eye', 'world', 'world', 'camera_target', 'camera_target')
+        video = dict(locations=[], presentation_vis=[], total_vi=count*2+1, rgb_sha256=['d'*64]*count)
+        frames = []
         for sequence in range(1, count+1):
             location = dict(file='synthetic.avi', file_presentation=sequence, file_vi=sequence*2,
                             chunk_offset=100+sequence*32, payload_offset=108+sequence*32, payload_bytes=16)
             video['locations'].append(location); video['presentation_vis'].append(sequence*2)
-            kind = schedule[(sequence-1) % 8]
-            packet = dict(kind=kind, session=1, sequence=sequence)
-            if kind == 'world':
-                packet.update(room=0, local_slot=2, roster_mask=7, remote_draw_mask=3, flags=15, player_x=2., player_z=1.35)
-            else: packet['coordinates'] = [0., 0., 0.]
-            video['live'][(1, sequence, kind)] = dict(decoded=packet, locations=[location])
-        qualified = dict(session=1, observations=dict(first_sequence=1, last_sequence=count,
-                         room_mask=1, player_bounds=dict(x_min=2., x_max=2., z_min=1.35, z_max=1.35),
-                         remote_draw_any=3, camera_eye_bounds=dict(minimum=[0.]*3, maximum=[0.]*3),
-                         camera_target_bounds=dict(minimum=[0.]*3, maximum=[0.]*3)))
-        return video, qualified
+            world = dict(online=True, session=1, sequence=sequence, room=0, scene_kind=0,
+                         local_slot=2, roster_mask=7, remote_draw_mask=3, player_x=2., player_z=1.35,
+                         roster_fresh=True, connection_generation=1, epoch=1,
+                         protocol=dict(validated_upgrade=True,wire_version=1,pong_header_words=[0x501,1,2]))
+            frames.append(dict(world=world, camera=dict(eye=[0.,0.,1.],target=[0.,0.,0.],width=640,height=480),
+                          presentation=sequence, clock_us=sequence*16666, vi=sequence*2, rgb_sha256='d'*64,
+                          pid=120, complete=True, events=[], dol_sha256='b'*64))
+        return video, frames
 
     @staticmethod
     def cursor(video, ordinal):
@@ -330,7 +327,7 @@ class GuestChecks(unittest.TestCase):
                 '[clock] ANIMALTOWN ONLINE CONNECT BEGIN\n'
                 'ANIMALTOWN ONLINE JOURNAL phase 3 revision 4\n'
                 'ANIMALTOWN ONLINE RETURN FAILED private-message=DO-NOT-EXPORT\n'
-                'ANIMALTOWN VIDEO 0 0 output 640x480\nANIMALTOWN READY private-home-name\n')
+                'ANIMALTOWN ONLINE WSS READY\nANIMALTOWN READY private-home-name\n')
         data, derivation = G.native_marker_export(text, self.manifest)
         self.assertNotIn(b'DO-NOT-EXPORT', data); self.assertNotIn(b'private-home-name', data)
         self.assertIn(b'ANIMALTOWN ONLINE RETURN FAILED\n', data)
@@ -389,37 +386,56 @@ class GuestChecks(unittest.TestCase):
         self.assertEqual(G.MASKS['inside-other-guest-only'], 2)
 
     def test_original_scene_component_checks_every_sequence_and_guest_seat(self):
-        video, qualified = self.video(); index = VideoIndex(video)
-        result = G.original_scenes(video, index, dict(video_bounds=(0, 108)), qualified)
-        self.assertEqual(len(result), 108)  # Component only; never a verifier pass.
-        for mutate in ('gap', 'owner', 'roster', 'camera', 'schedule'):
-            bad = copy.deepcopy(video)
-            if mutate == 'gap': bad['live'].pop((1, 35, 'camera_eye'))
-            elif mutate == 'owner': bad['live'][(1, 1, 'world')]['decoded']['local_slot'] = 0
-            elif mutate == 'roster': bad['live'][(1, 1, 'world')]['decoded']['roster_mask'] = 3
-            elif mutate == 'camera': bad['live'][(1, 3, 'camera_eye')]['decoded']['coordinates'][0] = 100.
-            else: bad['live'][(1, 3, 'camera_eye')]['decoded']['kind'] = 'world'
-            with self.subTest(mutate=mutate), self.assertRaises((G.EvidenceError, KeyError)):
-                G.original_scenes(bad, index, dict(video_bounds=(0, 108)), qualified)
+        video, frames = self.video()
+        self.assertEqual(len(G.guest_scenes(frames, 1, 'outdoor')), 108)
+        for mutate in ('gap','owner','roster','stale','camera','generation','epoch','protocol','sequence'):
+            bad = copy.deepcopy(frames)
+            world = bad[34]['world']
+            if mutate == 'gap': bad.pop(34)
+            elif mutate == 'owner': world['local_slot'] = 0
+            elif mutate == 'roster': world['roster_mask'] = 3
+            elif mutate == 'stale': world['roster_fresh'] = False
+            elif mutate == 'camera': bad[34]['camera']['width'] = 854
+            elif mutate == 'generation': world['connection_generation'] = 2
+            elif mutate == 'epoch': world['epoch'] = 2
+            elif mutate == 'protocol': world['protocol']['pong_header_words'][2] = 0
+            else: world['sequence'] += 1
+            with self.subTest(mutate=mutate), self.assertRaises(G.EvidenceError):
+                G.guest_scenes(bad, 1, 'outdoor')
+
+    def test_guest_observation_requires_unbroken_matching_dol_and_original_frame_hashes(self):
+        video, frames = self.video(4)
+        index = VideoIndex(video)
+        data = dict(schema=1,id=1,name='outdoor',dol_sha256='b'*64,frames=frames)
+        def verify(value, dol='b'*64):
+            row=dict(id=1,name='outdoor',observation=self.write('original.json',value),
+                     recording_start=self.cursor(video,0),recording_end=self.cursor(video,4))
+            return G.verify_window(G.GuestInputs(self.root),index,row,dol)
+        self.assertEqual(verify(data),frames)
+        with self.assertRaises(G.EvidenceError):verify(data,'a'*64)
+        for mutate in ('empty','missing','other-dol','edited-rgb','other-process'):
+            bad=copy.deepcopy(data)
+            if mutate=='empty':bad['frames'].clear()
+            elif mutate=='missing':bad['frames'].pop()
+            elif mutate=='other-dol':bad['frames'][1]['dol_sha256']='a'*64
+            elif mutate=='edited-rgb':bad['frames'][1]['rgb_sha256']='a'*64
+            else:bad['frames'][1]['pid']=999
+            with self.subTest(mutate=mutate),self.assertRaises(G.EvidenceError):verify(bad)
 
     def test_only_explicit_room_loading_can_omit_camera_between_settled_states(self):
-        observation=dict(scene_kind_mask=19,missing_camera_scenes=2,scene_frames=100,complete_camera_coverage=False)
-        G.camera_coverage(observation,'house')  # Component only, not a decoded capture.
-        for mutate in ('outdoor','unexplained','all-missing','modal','claimed-complete'):
-            value=copy.deepcopy(observation);label='shop'
-            if mutate=='outdoor':label='outdoor'
-            elif mutate=='unexplained':value['scene_kind_mask']=3
-            elif mutate=='all-missing':value['missing_camera_scenes']=100
-            elif mutate=='modal':value['scene_kind_mask']|=4
-            else:value['complete_camera_coverage']=True
-            with self.subTest(mutate=mutate),self.assertRaises(G.EvidenceError):G.camera_coverage(value,label)
-        video,qualified=self.video();packet=video['live'][(1,1,'world')]['decoded'];packet['flags']=7;packet['remote_draw_mask']=0
-        qualified['observations'].update(missing_camera_scenes=1,scene_kind_mask=19)
-        G.original_scenes(video,VideoIndex(video),dict(video_bounds=(0,108)),qualified)
-        with self.assertRaises(G.EvidenceError):G.world_packet(packet,0,0)  # Settled proof still needs camera.
+        _, frames = self.video()
+        frames[1]['world']['scene_kind']=4
+        frames[1]['camera']=None
+        G.guest_scenes(frames, 1, 'house')
+        with self.assertRaises(G.EvidenceError):G.guest_scenes(frames, 1, 'outdoor')
+        with self.assertRaises(G.EvidenceError):G.guest_world(frames[1]['world'])
+        frames[1]['world']['scene_kind']=0
+        with self.assertRaises(G.EvidenceError):G.guest_scenes(frames, 1, 'house')
+        for frame in frames:frame['world']['scene_kind']=4
+        with self.assertRaises(G.EvidenceError):G.guest_scenes(frames, 1, 'shop')
 
     def test_settling_checks_every_intermediate_world_pose_and_movement_window(self):
-        video,_=self.video();entries={sequence:value['decoded'] for (_,sequence,_),value in video['live'].items()}
+        _,frames=self.video();entries=G.guest_scenes(frames,1,'outdoor')
         first=dict(sequence=1,world=entries[1]);last=dict(sequence=105,world=entries[105])
         G.settled_worlds(entries,first,last,dict(x=2.,z=1.35))  # Nonqualifying component.
         entries[49]['player_x']=2.5
@@ -477,32 +493,34 @@ class GuestChecks(unittest.TestCase):
                     'sdk_wss','three_humans','remote_actors_drawn','sdk_movement','published_and_acknowledged','distinct_destination',
                     'ordered_return_journal','ready_after_ack','returned_home_world','other_card_unchanged')})
         original=('ANIMALTOWN ONLINE JOURNAL phase 3 revision 2\nANIMALTOWN ONLINE JOURNAL phase 4 revision 2\n'
-                  'ANIMALTOWN ONLINE JOURNAL phase 0 revision 2\nANIMALTOWN ONLINE MENU READY\nANIMALTOWN READY\n')
-        def verify(s,p,r,text):
+                  'ANIMALTOWN ONLINE JOURNAL phase 0 revision 2\nANIMALTOWN ONLINE MENU READY\n')
+        def verify(s,p,r,text,offline=True):
             sr=self.write('return-status.json',s)
             run=dict(run_id=identifier,slot='A',mode='guest-return',protocol_status=sr,card_receipt=self.write('card-verification.json',p),
                      report=self.write('report.json',r),card_verifier_exit_code=0,shutdown=r['shutdown'])
-            run['return']=dict(status=sr,recording_before=self.cursor(video,1),recording_after=self.cursor(video,10),marker_start=0,marker_end=len(text))
-            return G.checked_return(G.GuestInputs(self.root),run,index,text)
+            run['return']=dict(status=sr,recording_before=self.cursor(video,1),recording_after=self.cursor(video,10),marker_start=0,marker_end=len(text),home={})
+            return G.checked_return(G.GuestInputs(self.root),run,index,text,
+                                    [dict(presentation=9,world=dict(online=not offline,scene_kind=0),camera={})])
         self.assertEqual(verify(status,proof,report,original)[0]['checkpoint_sha256'],'d'*64)
         for mutate in ('revision','order','home-ready','scope','checkpoint','private-inventory','forced','raw-other-card'):
             s,p,r=copy.deepcopy((status,proof,report));text=original
             if mutate=='revision':text=text.replace('phase 4 revision 2','phase 4 revision 1')
             elif mutate=='order':text=text.replace('phase 3','phase 4',1)
-            elif mutate=='home-ready':text=text.replace('ANIMALTOWN READY\n','')
+            elif mutate=='home-ready':pass
             elif mutate=='scope':p['untouched_other_card_scope']='raw-image'
             elif mutate=='checkpoint':p['checkpoint_sha256']='e'*64
             elif mutate=='private-inventory':p['private_inventory']=False
             elif mutate=='forced':r['shutdown']['forced_kill']=True
             else:r['other_card_unchanged']=False
-            with self.subTest(mutate=mutate),self.assertRaises(G.EvidenceError):verify(s,p,r,text)
+            with self.subTest(mutate=mutate),self.assertRaises(G.EvidenceError):verify(s,p,r,text,mutate!='home-ready')
 
     def test_reconnect_component_requires_fresh_connection_bound_fence_sync_and_new_movement(self):
         identifier=uuid.uuid4().hex;video,_=self.video();index=VideoIndex(video)
         before=self.active_status(identifier);after=self.active_status(identifier,connection='e'*64)
         moved=self.active_status(identifier,connection='e'*64,ack=5,x=2.5)
-        for (session,sequence,kind),value in video['live'].items():
-            if kind=='world' and sequence>=70:value['decoded']['player_x']=2.5
+        _,frames=self.video()
+        for value in frames[69:]:value['world']['player_x']=2.5
+        entries=G.guest_scenes(frames,1,'outdoor')
         movement=dict(before_status=self.write('fresh.json',after),after_status=self.write('moved.json',moved),
                       recording_before=self.cursor(video,60),recording_after=self.cursor(video,80),action_indices=[0])
         action=dict(kind='move',axes=[1.,.5],before=self.cursor(video,61),after=self.cursor(video,79))
@@ -511,7 +529,7 @@ class GuestChecks(unittest.TestCase):
                  recording_before=self.cursor(video,30),recording_after=self.cursor(video,50),fence_control_id=1,
                  world_sync_ready=dict(line='ANIMALTOWN ONLINE WORLD SYNC READY',marker_stream_byte_offset=text.index('ANIMALTOWN ONLINE WORLD SYNC READY')),
                  marker_start=0,marker_end=len(text),movement=movement)
-        windows={key:dict(video_bounds=bounds,qualified=dict(observations=dict(first_connection_generation=generation)))
+        windows={key:dict(video_bounds=bounds,entries=entries,connection_generation=generation)
                  for key,bounds,generation in (('outdoor-before',(1,20),1),('outdoor-after',(60,100),2))}
         controls={1:dict(request=dict(op='fence'),bounds=(35,40))};run=dict(run_id=identifier,slot='A')
         G.checked_reconnect(G.GuestInputs(self.root),run,row,video,index,controls,[action],windows,text)
@@ -521,7 +539,7 @@ class GuestChecks(unittest.TestCase):
             elif mutate=='reservation':a['console']['reservation_sha256']='f'*64
             elif mutate=='missing-fence':c[1]['request']['op']='stop'
             elif mutate=='stale-sync':r['world_sync_ready']['marker_stream_byte_offset']+=1
-            elif mutate=='no-generation':w['outdoor-after']['qualified']['observations']['first_connection_generation']=1
+            elif mutate=='no-generation':w['outdoor-after']['connection_generation']=1
             elif mutate=='old-movement':a['console']['connection_sha256']='f'*64
             elif mutate=='earlier-window':w['outdoor-after']['video_bounds']=(81,108)
             else:r['movement']['action_indices']=[]
@@ -560,7 +578,7 @@ class GuestChecks(unittest.TestCase):
             package=dict(schema=1, headlessVersion='synthetic', headlessSha256='d'*64, upstreamCommit='f'*40, sourceArchiveSha256='a'*64,
                          headlessBuildId=identifier, matchingSymbols='/usr/lib/debug/.build-id/ee/'+identifier[2:]+'.debug',
                          packages={name:dict(version='synthetic', sourceVersion='synthetic') for name in ('dolphin-emu','dolphin-emu-dbgsym')})
-            data, derivation = G.native_marker_export('ANIMALTOWN VIDEO 0 0 output 640x480\n', self.manifest)
+            data, derivation = G.native_marker_export('ANIMALTOWN ONLINE WSS READY\n', self.manifest)
             run = {key: None for key in G.RUN_KEYS}
             run.update(schema=1, kind='animaltown-console-guest-run', run_id=case['run_id'], mode=case['mode'], slot=case['slot'], selected_profile=1, local_slot=2,
                        build_receipt=put('build.json', receipt), fixture_public=put('fixture.json', fixture), dolphin_package=put('package.json', package),

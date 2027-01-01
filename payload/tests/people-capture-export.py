@@ -85,7 +85,7 @@ class PeopleExportChecks(unittest.TestCase):
         for key in ('GITHUB_ACTIONS', 'GITHUB_RUN_ID', 'GITHUB_RUN_ATTEMPT', 'GITHUB_WORKFLOW_SHA'):
             os.environ.pop(key, None)  # Component checks are local, never pretend to be genuine target CI.
         self.source = self.root / 's'
-        tools = ('resource_provenance.py', 'profile_wire.py', 'online-play-smoke.py', 'people_capture.py')
+        tools = ('resource_provenance.py', 'online-play-smoke.py', 'people_capture.py')
         files = {'payload/tools/' + name: (ROOT / 'tools' / name).read_bytes() for name in tools}
         manifest = {'schema': 1, 'sourceRepository': 'capz/AnimalTown', 'files': [
             {'path': 'tools/' + name, 'sha256': hashlib.sha256(files['payload/tools/' + name]).hexdigest()}
@@ -361,7 +361,7 @@ raise SystemExit(entry.main(sys.argv[3:]))
         tools = self.source / 'out/validation/repository/payload/tools'
         sentinel = self.root / 'EXECUTED'
         malicious = ('from pathlib import Path\nPath(' + repr(str(sentinel)) + ').write_text("bad")\nraise RuntimeError("cache")\n').encode()
-        for name in ('resource_provenance', 'profile_wire', 'online-play-smoke'):
+        for name in ('resource_provenance', 'online-play-smoke'):
             source = tools / (name + '.py');original = source.read_bytes()
             source.write_bytes(malicious)
             py_compile.compile(str(source), invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH, doraise=True)
@@ -372,7 +372,7 @@ raise SystemExit(entry.main(sys.argv[3:]))
         os.environ['PYTHONPATH'] = str(self.source / 'tools')
         self.test_actual_cli_successful_early_failure_export_never_claims_qualification()
         self.assertFalse(sentinel.exists())
-        self.assertEqual(len(list(tools.glob('__pycache__/*.pyc'))), 3)
+        self.assertEqual(len(list(tools.glob('__pycache__/*.pyc'))), 2)
 
     @unittest.skipUnless(shutil.which('ffmpeg'), 'Actual PNG encoder check requires the existing FFmpeg capability')
     def test_existing_ffmpeg_png_writer_is_accepted_without_transforming_originals(self):

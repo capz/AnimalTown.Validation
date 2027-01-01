@@ -45,7 +45,7 @@ internal static class IncrementalSaveChecks
         Same(s,repo.Load()!,check,"mail and job progress reload independently");
         var original=d.Files.ToDictionary(f=>f.Key,f=>(byte[])f.Value.Clone());d.Reset();int seq=s.Sequence;
         long start=GC.GetAllocatedBytesForCurrentThread();repo.Save(s);long allocated=GC.GetAllocatedBytesForCurrentThread()-start;
-        check(d.Names.Count==0&&repo.LastWrittenRecords==0&&s.Sequence==seq&&original.All(f=>f.Value.SequenceEqual(d.Files[f.Key])),"healthy unchanged save is a true no-op, including publication sequence and every file byte");
+        check(d.Names.Count==0&&!repo.DidWrite&&s.Sequence==seq&&original.All(f=>f.Value.SequenceEqual(d.Files[f.Key])),"healthy unchanged save is a true no-op, including publication sequence and every file byte");
         check(allocated<256*1024,"unchanged save stays inside the previous 256 KiB validation budget");Console.WriteLine("Incremental no-op allocated "+allocated+" bytes");
         var terrain=(byte[])d.Files["AT-Town1"].Clone();s.Wallet++;d.Reset();repo.Save(s);Only(d,"AT-Player",check);check(d.Bytes<4096&&d.Files["AT-Town1"].SequenceEqual(terrain),"wallet save writes under 4 KiB and leaves town bytes untouched");
         d.Reset();s.Town.Residents[0].PosX+=.25f;s.Town.Residents[0].Dwell=99;repo.Save(s);Only(d,"AT-Residents",check);check(d.Files["AT-Town1"].SequenceEqual(terrain),"NPC wandering/timers do not dirty static town data");
@@ -71,10 +71,10 @@ internal static class IncrementalSaveChecks
         var cachedDisk=baseDisk.Copy();var cachedCandidate=SaveCodec.Decode(before);
         cachedCandidate.Wallet+=5;cachedCandidate.Town.Spending++;cachedCandidate.Town.Residents[0].Dwell++;
         var cachedReads=new SaveReadCache(cachedDisk);new SaveRepository(cachedReads).Save(cachedCandidate);
-        check(cachedReads.CacheHits>0&&cachedDisk.Reads<measured.Reads,"transaction cache reduces physical reads without reducing writes");
+        check(cachedDisk.Reads>0&&cachedDisk.Reads<measured.Reads,"transaction cache reduces physical reads without reducing writes");
         check(cachedDisk.Names.SequenceEqual(measured.Names),"cache preserves write and publication ordering");
         Same(desired,new SaveRepository(cachedDisk).Load()!,check,"cached transaction saves the identical snapshot");
-        Console.WriteLine("Save physical reads: "+measured.Reads+" -> "+cachedReads.PhysicalReads+" with "+cachedReads.CacheHits+" cache hits");
+        Console.WriteLine("Save physical reads: "+measured.Reads+" -> "+cachedDisk.Reads+" with a transaction cache");
         for(int mode=0;mode<3;mode++)for(int cut=1;cut<=writes;cut++){
             var fault=baseDisk.Copy();fault.Mode=mode;fault.CutAt=cut;var candidate=SaveCodec.Decode(before);candidate.Wallet+=5;candidate.Town.Spending++;candidate.Town.Residents[0].Dwell++;
             check(Fails(()=>new SaveRepository(new SaveReadCache(fault)).Save(candidate))&&candidate.Sequence==baseline.Sequence,"every interrupted cached update reports failure without changing the live sequence");

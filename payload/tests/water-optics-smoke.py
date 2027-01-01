@@ -17,15 +17,15 @@ read=namespace['water_draw_state'];measure=namespace['water_material_pixels']
 
 def draw(*,frame=31,scene=1,stages=12,indirect=3,texgens=7,blend=0,sun=255):
     shallow=scene in (1,2,3)
-    constants=(f'k0=367f91{int(.18*sun+.5):02x} k1=d3f2ec1a ' if indirect==3
-               else 'k0=367f91ff k1=d3f2ecff ') if shallow else 'k0=c4e4deff k1=e5f5edff '
-    factors='1:0' if shallow and indirect==3 and blend==0 else '4:5'
-    return (f'ANIMALTOWN WATER DRAW scene={scene} frame={frame} tev={stages} indirect={indirect} '
-            f'strength={24 if shallow else 76} tex0=64x64 tex1=64x64 '
-            +('uv0=2400000,0,0,2400000,200000,300000 uv1=2800000,0,0,2800000,400000,500000 '
-              if shallow else 'uv0=1350000,0,0,1350000,200000,300000 uv1=1000000,0,0,1000000,400000,500000 ')
-            +f'layers=0:0,1:0 texgens={texgens} matrices=30,33 '
-            +constants+f'blend={blend}:{factors} depth=1:3:{0 if shallow else 1} layerstages=1,{3 if shallow else 2}\n')
+    colors=([f'367f91{int(.18*sun+.5):02x}','d3f2ec1a'] if indirect==3 else
+            ['367f91ff','d3f2ecff']) if shallow else ['c4e4deff','e5f5edff']
+    factors=[1,0] if shallow and indirect==3 and blend==0 else [4,5]
+    scales=(2400000,2800000) if shallow else (1350000,1000000)
+    return [dict(kind='water_draw',scene=scene,presentation=frame,frame=frame,tev_stages=stages,
+                 indirect_stages=indirect,strength=24 if shallow else 76,tex0=[64,64],tex1=[64,64],
+                 uv0=[scales[0],0,0,scales[0],200000,300000],uv1=[scales[1],0,0,scales[1],400000,500000],
+                 layers=[[0,0],[1,0]],texgens=texgens,matrices=[30,33],foam_constants=colors,
+                 blend=[blend,*factors],depth=[1,3,0 if shallow else 1],layer_stages=[1,3 if shallow else 2])]
 
 def optics(**changes):
     fields=dict(scene=1,frame=31,ready=1,scope=2,part=91,captured=91,valid=1,
@@ -36,7 +36,13 @@ def optics(**changes):
                 wave0='2200000,0,0,2200000,100000,200000',wave1='3100000,0,0,3100000,400000,500000',
                 controls='140000,1500000,180000,100000')
     fields.update(changes)
-    return 'ANIMALTOWN WATER OPTICS '+' '.join(f'{key}={value}' for key,value in fields.items())+'\n'
+    import re
+    fields['environment']=int(fields['environment'],16)
+    for key in ('size','source','draws','wave0','wave1','controls'):
+        fields[key]=list(map(int,re.split('[x,]',fields[key])))
+    for key in ('textures','indirect','stages','generators'):
+        fields[key]=[list(map(int,re.split('[x:]',row))) for row in fields[key].split(',')]
+    return [dict(fields,kind='water_optics',presentation=fields['frame'])]
 
 def rejected(log,fragment,*,legacy=False,require=True):
     try:read(log,1,legacy,require)
@@ -55,9 +61,9 @@ assert read(draw()+optics(),1,legacy=True,require_optics=True) is None
 assert read(draw(),1,require_optics=True) is None
 assert read(draw()+optics(frame=30),1,require_optics=True) is None
 assert read(draw()+optics()+draw(frame=61),1,require_optics=True) is None
-assert read(draw()+optics().rstrip(),1,require_optics=True) is None
-assert read(draw()+optics()[:-20],1,require_optics=True) is None
-rejected(draw()+optics().replace(' controls=140000,1500000,180000,100000',''),'Incomplete water optics evidence')
+assert read(draw()+[dict(optics()[0],presentation=99)],1,require_optics=True) is None
+missing=optics();del missing[0]['controls']
+rejected(draw()+missing,'Incomplete water optics evidence')
 
 # Ordinary coast/fallback programs retain the established exact contract.
 assert read(draw(scene=4,stages=4,indirect=1,texgens=2),4)['surface']=='ocean'
@@ -71,7 +77,7 @@ bump_only=draw(stages=7,texgens=6,blend=1)+optics(mask=3,valid=0,captured=90,
     stages='5:256,5:4,255:255,255:255,255:255,255:255,255:255,255:255')
 assert read(bump_only,1)['optics']['mask']==3
 rejected(bump_only,'safe fallback')
-rejected(fallback+'ANIMALTOWN WATER OPTICS unavailable; keeping transparent water\n','allocation failed')
+rejected(fallback+[dict(kind='water_unavailable')],'allocation failed')
 
 # Neither arbitrary larger budgets nor planned-but-unbound resources count as
 # evidence. A current-part capture is mandatory whenever the shader samples it.
@@ -92,9 +98,9 @@ for changes in ({'captured':90},{'valid':0},{'copies':0},{'part':0,'captured':0}
                 {'textures':'64x64:3,64x64:3,320x240:4,320x240:3'},{'bytes':16384}):
     rejected(draw()+optics(**changes),'current-part capture')
 rejected(draw(blend=1)+optics(),'blend/depth state')
-rejected(draw().replace('blend=0:1:0','blend=0:4:5')+optics(),'blend/depth state')
+rejected([dict(draw()[0],blend=[0,4,5])]+optics(),'blend/depth state')
 rejected(draw(sun=0)+optics(),'ripple colour constant')
-rejected(draw().replace('367f912e','007f912e')+optics(),'ripple colour constant')
+rejected([dict(draw()[0],foam_constants=['007f912e','d3f2ec1a'])]+optics(),'ripple colour constant')
 rejected(draw()+optics(draws='5,6,0'),'draw accounting')
 rejected(draw()+optics(scope=0),'scope/capabilities')
 rejected(draw()+optics(sun=256),'scope/capabilities')
@@ -145,7 +151,7 @@ class Camera:
         self.pending=self.scene+1;self.polls=0;self.steps.append(self.pending)
     def alive(self):
         if self.failed:raise AssertionError('Emulator stopped during terrain material capture')
-    def log(self):
+    def events(self):
         self.polls+=1
         # Terrain residency can take longer than the chord's fixed sleeps.
         # Until then, the log and world screenshot still describe the old view.
@@ -154,7 +160,7 @@ class Camera:
         return draw(scene=self.scene,stages=4,indirect=1,texgens=2,
                     blend=1 if self.scene in (1,2,3) else 0)
     def install(self):
-        namespace.update(time=self,chord=self.chord,alive=self.alive,runtime_log_text=self.log)
+        namespace.update(time=self,chord=self.chord,alive=self.alive,iso=self)
 
 camera=Camera();camera.install()
 for scene in (2,3,4):

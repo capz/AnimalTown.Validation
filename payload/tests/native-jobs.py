@@ -3,7 +3,7 @@
 from pathlib import Path
 import os
 import re
-import shutil
+import sys
 import subprocess
 import tempfile
 
@@ -12,7 +12,9 @@ SDK=ROOT/'out/sdk-native'
 
 def main():
     sources=('managed_runtime.c','async_runtime.c','stw.c','gc_stw.c','text.c','numeric.c','bcl.c')
-    generated=(ROOT/'out/job-smoke.c').read_text()
+    sys.path.insert(0,str(ROOT/'tools'))
+    from sdk_save_staging import bind_save_staging
+    generated=bind_save_staging((ROOT/'out/job-smoke.c').read_text())
     pattern=r'intptr_t (dnd_value_AnimalTown_JobSmoke_NativeJobBlocks_Io_[a-z0-9]+)\(intptr_t (\w+), intptr_t (\w+), intptr_t (\w+), intptr_t (\w+)\) \{.*?\n\}'
     def bridge(match):
         fn,card,op,block,data=match.groups()
@@ -31,21 +33,19 @@ def main():
         include=Path(temporary)/'include';include.mkdir()
         header=(SDK/'include/dnd_managed.h').read_text()
         if header.count('    void *free_list;')!=1:raise AssertionError('Pinned heap layout changed')
-        fields=('allocation_tail','qualification_occupied','qualification_peak','qualification_epoch')
-        if any(field in header for field in fields):raise AssertionError('Expected a fresh, unpatched SDK heap layout')
-        # Match the game-owned allocator and qualification reader's layout.
+        if 'allocation_tail' in header:raise AssertionError('Expected a fresh, unpatched SDK heap layout')
         (include/'dnd_managed.h').write_text(header.replace('    void *free_list;',
-            '    void *free_list;\n    void *allocation_tail;\n    size_t qualification_occupied;\n    size_t qualification_peak;\n    uint32_t qualification_epoch;'))
-        for name in ('native-frame-counters.h','native-qualification-memory.inc'):
-            shutil.copyfile(ROOT/'tools'/name,include/name)
+            '    void *free_list;    void *allocation_tail;'))
         runtime=Path(temporary)/'managed_runtime.c'
         code=(SDK/'source/managed_runtime.c').read_text()
         start=code.index('static void rebuild_free_list(DndManagedHeap *heap) {')
         end=code.index('DndObject *dnd_object_new(',start)
         allocator=(ROOT/'tools/native-managed-allocator.inc').read_text()
-        allocator=allocator.replace('TOWN_COUNT(TOWN_ALLOCATIONS);return object;','if(heap->used>job_heap_peak)job_heap_peak=heap->used;TOWN_COUNT(TOWN_ALLOCATIONS);return object;')
+        allocator=allocator.replace('    return b;', '    if(heap->used>job_heap_peak)job_heap_peak=heap->used;return b;')
         diagnostic=r'fprintf(stderr,"OOM request=%zu live=",bytes); size_t live=0,available=0,largest=0; for(DndHeapBlock *b=first_block(heap);b;b=b->next){if(b->free){available+=b->size;if(b->size>largest)largest=b->size;}else{live+=b->size;if(b->size>65536)fprintf(stderr," [%s:%u]",block_object(b)->type->name,b->size);}}fprintf(stderr," %zu free=%zu largest=%zu\n",live,available,largest);'
-        allocator=allocator.replace('dnd_exception_throw(DND_EXCEPTION_OUT_OF_MEMORY,"Managed heap exhausted.");',diagnostic+'dnd_exception_throw(DND_EXCEPTION_OUT_OF_MEMORY,"Managed heap exhausted.");')
+        oom='dnd_exception_throw(DND_EXCEPTION_OUT_OF_MEMORY,"Managed heap exhausted.");'
+        if allocator.count(oom)!=1:raise AssertionError('Managed OOM path changed')
+        allocator=allocator.replace(oom,'{'+diagnostic+oom+'}')
         code=code[:start]+allocator+'\n'+code[end:]
         runtime.write_text('#include <stdio.h>\nextern size_t job_heap_peak;\n'+code)
         binary=Path(temporary)/'jobs'
@@ -54,7 +54,7 @@ def main():
                         '-pthread','-I'+str(include),'-I'+str(SDK/'include'),str(source),str(ROOT/'tests/native-jobs.c'),
                         *(str(runtime) if s=='managed_runtime.c' else str(SDK/'source'/s) for s in sources),'-Wl,--gc-sections','-lm','-o',str(binary)],check=True)
         for stress in (False,True):
-            env=os.environ.copy();env.setdefault('ANIMALTOWN_JOB_HEAP_MIB','6')
+            env=os.environ.copy();env.pop('ANIMALTOWN_JOB_GC_STRESS',None)
             if stress:env['ANIMALTOWN_JOB_GC_STRESS']='1'
             subprocess.run([str(binary)],env=env,check=True,timeout=60)
 

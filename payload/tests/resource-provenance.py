@@ -16,13 +16,6 @@ sys.dont_write_bytecode = True
 TOOLS = Path(__file__).resolve().parents[1] / 'tools'
 sys.path.insert(0, str(TOOLS))
 from resource_provenance import CAPACITY, PREFIX, verify_pair
-from profile_wire import crc
-
-spec = importlib.util.spec_from_file_location('qualification_fixture', Path(__file__).with_name('profile-qualification.py'))
-QUAL = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(QUAL)
-
-
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -98,9 +91,8 @@ class EvidenceFixture:
             self.write(role + '/fixture.json', b'{"seed":1838,"scene":"controlled test fixture"}')
             self.write(role + '/canonical.bin', b'disposable opaque canonical fixture; no credentials')
             self.write(role + '/capture.avi', b'RIFF controlled recording artifact fixture')
-            self.write_capture(role)
             self.inputs[role] = {
-                'build_receipt': role + '/online-play-build.json', 'qualification_log': role + '/emulator.log',
+                'build_receipt': role + '/online-play-build.json',
                 'fixture': role + '/fixture.json', 'canonical': role + '/canonical.bin',
                 'recordings': [role + '/capture.avi'], 'configurations': {}}
             configurations = {
@@ -183,27 +175,6 @@ class EvidenceFixture:
             for name, data in {**self.app_payload, 'depot-package.json': canonical(value)}.items():
                 archive.writestr(PREFIX + name, data)
 
-    def capture_records(self, role, bucket=133):
-        records = QUAL.data(bucket)
-        records[2][4] = records[2][10] = records[2][14] = records[2][28] = 100
-        records[2][7] = 0 if role == 'baseline' else 23
-        records[7] = [0xaaaaaaaa] * 5
-        records[5][1:6] = [1, 24 * 1024 * 1024, 16 * 1024 * 1024, 0, 8 * 1024 * 1024]
-        records[8][13] = 4208
-        if role == 'baseline':
-            records[8][3:12] = [0] * 9
-        return records
-
-    def write_capture(self, role, records=None):
-        records = self.capture_records(role) if records is None else records
-        values = QUAL.packets(records)
-        if role == 'online':
-            for packet in values:
-                packet[2] += 1
-                packet[15] = crc(packet[:15])
-        text = '\n'.join('ANIMALTOWN QUALIFICATION PACKET ' + ' '.join(f'{word:04x}' for word in packet) for packet in values)
-        self.write(role + '/emulator.log', text.encode())
-
     def protocol(self):
         key = base64.b64encode(bytes(range(16))).decode()
         accept = base64.b64encode(hashlib.sha1((key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()).decode()
@@ -245,10 +216,7 @@ class ProvenanceChecks(unittest.TestCase):
         self.assertEqual(result['build']['source'], self.fixture.expected['source'])
         self.assertEqual(result['build']['main'], self.fixture.expected['main'])
         self.assertEqual(result['build']['harness'], self.fixture.expected['harness'])
-        self.assertTrue(result['zero_allocations_within_native_window_only'])
-        self.assertEqual(result['numerical_p95_bounds_only']['result'], 'pass')
         self.assertEqual(result['comparison']['result'], 'inconclusive')
-        self.assertTrue(result['required_producer_extensions'])
         self.assertNotIn(str(self.fixture.root), json.dumps(result))
 
     def test_missing_required_artifact(self):
@@ -262,12 +230,6 @@ class ProvenanceChecks(unittest.TestCase):
     def test_dirty_source(self):
         self.fixture.change_json('version.json', lambda value: value.update(dirty=True))
         self.rejected('source/main')
-
-    def test_stale_embedded_source(self):
-        values = self.fixture.capture_records('online')
-        values[7] = [0x33333333] * 5
-        self.fixture.write_capture('online', values)
-        self.rejected('embedded source')
 
     def test_changed_iso(self):
         path = self.fixture.root / 'AnimalTown-test.nkit.iso'
@@ -371,107 +333,6 @@ class ProvenanceChecks(unittest.TestCase):
     def test_private_configuration_input_is_not_read(self):
         self.fixture.inputs['online']['configurations']['credentials.json'] = 'unread-private-input'
         self.rejected('configuration files')
-
-    def test_mixed_capture(self):
-        path = self.fixture.root / 'online/emulator.log'
-        path.write_bytes(path.read_bytes() + b'\n' + (self.fixture.root / 'baseline/emulator.log').read_bytes())
-        self.rejected('Mixed capture')
-
-    def test_reused_capture(self):
-        # Preserve a valid baseline counter set while reusing its identity.
-        source = (self.fixture.root / 'online/emulator.log').read_bytes()
-        self.fixture.write_capture('baseline')
-        path = self.fixture.root / 'online/emulator.log'
-        lines = []
-        for line in source.decode().splitlines():
-            values = [int(value, 16) for value in line.split('PACKET ', 1)[1].split()]
-            values[2] -= 1;values[15] = crc(values[:15])
-            lines.append('ANIMALTOWN QUALIFICATION PACKET ' + ' '.join(f'{value:04x}' for value in values))
-        path.write_text('\n'.join(lines))
-        self.rejected('sessions were reused')
-
-    def test_baseline_counters_cannot_be_relabelled_as_an_online_run(self):
-        self.fixture.write_capture('online', self.fixture.capture_records('baseline'))
-        self.rejected('lacks native TLS')
-
-    def test_setup_capture(self):
-        values = self.fixture.capture_records('online');values[2][0] = 255 | 0x20000
-        self.fixture.write_capture('online', values)
-        self.rejected('wrong phase')
-
-    def test_incomplete_presentations(self):
-        values = self.fixture.capture_records('online');values[2][0] &= ~128
-        self.fixture.write_capture('online', values)
-        self.rejected('incomplete')
-
-    def test_counter_overflow(self):
-        values = self.fixture.capture_records('online');values[2][1] = 1
-        self.fixture.write_capture('online', values)
-        self.rejected('invalid')
-
-    def test_zero_counter_forgery(self):
-        values = self.fixture.capture_records('online');values[2][3] = 0
-        self.fixture.write_capture('online', values)
-        self.rejected('all-zero')
-
-    def test_inconsistent_exact_maximum(self):
-        values = self.fixture.capture_records('online');values[2][3] = 1
-        self.fixture.write_capture('online', values)
-        self.rejected('impossible histogram')
-
-    def test_fake_zero_physical_memory(self):
-        values = self.fixture.capture_records('online')
-        values[3][9:11] = [0, 0];values[5][2:6] = [0] * 4;values[2][20:22] = [0, 0]
-        self.fixture.write_capture('online', values)
-        self.rejected('physical MEM1')
-
-    def test_fake_zero_managed_memory(self):
-        values = self.fixture.capture_records('online')
-        values[3][2] = values[3][15] = values[2][15] = 0
-        self.fixture.write_capture('online', values)
-        self.rejected('heap accounting')
-
-    def test_unavailable_physical_memory_flag(self):
-        values = self.fixture.capture_records('online');values[3][1] &= ~2
-        self.fixture.write_capture('online', values)
-        self.rejected('heap accounting')
-
-    def test_mismatched_cadence(self):
-        values = self.fixture.capture_records('online');values[2][23] = 2
-        self.fixture.write_capture('online', values)
-        self.rejected('presentation cadence')
-
-    def test_inconsistent_zero_window(self):
-        values = self.fixture.capture_records('online');values[2][8] = 1
-        self.fixture.write_capture('online', values)
-        self.rejected('allocation counters')
-
-    def test_editable_zero_report_is_ignored(self):
-        values = self.fixture.capture_records('online');values[2][31] = 4
-        self.fixture.write_capture('online', values)
-        self.fixture.write_json('online/fake-report.json', {'zero_steady_network_managed_allocations_established': True})
-        self.fixture.inputs['online']['precomputed_report'] = 'online/fake-report.json'
-        result = self.fixture.verify()
-        self.assertTrue(result['artifact_provenance_verified'], result)
-        self.assertIsNone(result['zero_allocations_within_native_window_only'])
-        self.assertEqual(result['comparison']['result'], 'inconclusive')
-
-    def test_native_accounting_invalid(self):
-        values = self.fixture.capture_records('online');values[8][1] = 73
-        self.fixture.write_capture('online', values)
-        self.rejected('native TLS')
-
-    def test_baseline_active_tls(self):
-        self.fixture.write_capture('baseline', self.fixture.capture_records('online'))
-        self.rejected('Baseline has native TLS')
-
-    def test_overflow_quantile_cannot_pass(self):
-        values = self.fixture.capture_records('online', 511)
-        self.fixture.write_capture('online', values)
-        result = self.fixture.verify()
-        self.assertTrue(result['artifact_provenance_verified'], result)
-        self.assertEqual(result['numerical_p95_bounds_only']['result'], 'inconclusive')
-        self.assertEqual(result['comparison']['result'], 'inconclusive')
 
     def test_observed_protocol_version_mismatch(self):
         self.fixture.protocol();self.fixture.write('online/pong.bin', struct.pack('<BBHII', 2, 5, 0, 17, 1))

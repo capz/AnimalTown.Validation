@@ -1,100 +1,55 @@
-# Resource observation contract
+# External Dolphin observations
 
-Qualification wire schema 2 retains the schema 1 packet structure and kinds 2–8,
-and adds kind 9, OBS64. It has 709 canonical u32 words, 240 data packets and two
-receipts. Each record is split into at most three u32 values per packet. Meta is
-`[2,709,aggregateCRC]`; End is `[240,709,aggregateCRC]`. Packet CRC, aggregate CRC,
-strict zero padding and complete record coverage retain their previous rules.
-The decoder continues to accept schema 1 independently; mixed schemas fail.
+The validation harness runs the packaged disc and checks the boot DOL directly. It reads a separate debugger stream and the original lossless video. The controller journal records the actual AVI position before and after each action. Each measured window has a SHA-256 reference to its own JSON file. The verifier decodes every original frame and checks its position and RGB digest against the observer.
 
-OBS64 is scalar storage in the admitted capture object. The seven recording
-arrays are unchanged. OBS64 words are:
+## Collect or replay a run
 
-| Words | Meaning |
+The adapter needs the exact candidate ISO, the Dolphin process ID, an external trace and one frame per presentation. Keep the candidate's ELF, linker map and process ID with the private trace. Use the same PID namespace as the test process. Have the external debugger record the boot DOL hash from the same disc. Hash the bytes beginning at the boot offset in the disc header through the end of the last DOL section, excluding all filesystem padding. The adapter independently checks this span and executable section ranges.
+
+From the installed candidate root, use the two live input pipes supplied by the emulator observer. The adapter writes a new file beside the run's controller and video evidence. Feed it RGB24 frames at 640 by 480 pixels in row-major order. Use nearest-neighbor scaling matching the pinned FFmpeg decoder. Supply every new frame exactly once and omit zero-size repeated VI chunks.
+
+```sh
+python3 -B tools/external_observer.py --iso "$ISO" --pid "$DOLPHIN_PID" \
+  --trace "$RUN/observer-trace.pipe" --rgb "$RUN/observer-pixels.pipe" \
+  --output "$RUN/debugger.jsonl"
+```
+
+For offline replay use an empty output location and pass the retained AVI files in chronological order.
+
+```sh
+python3 -B tools/external_observer.py --iso "$ISO" --pid "$DOLPHIN_PID" \
+  --trace "$RUN/raw-observations.jsonl" --avi "$RUN"/Frames/*.avi \
+  --output "$REPLAY/debugger.jsonl"
+```
+
+The debugger must start before the first presentation and keep observing until clean shutdown. For every restart use a fresh PID, trace and output. Clock values are monotonic guest microseconds. A run that stops guest execution for debugger inspection cannot supply the unpaused frame pacing comparison.
+
+**Current integration boundary.** The adapter converts observations and video. Stock Dolphin does not provide the game-specific trace by itself. A tracing host must resolve the candidate's symbols, collect the fields below, and perform the allocator checks independently. The harness does not install code in the game, manufacture missing events, invoke an allocator in the live session or grant physical hardware coverage. Without the host trace the affected target checks fail. The synthetic and FFV1 round-trip tests check the harness only.
+
+## Trace records
+
+Supply one UTF-8 JSON object per line. Each record includes `pid`, `dol_sha256`, `clock_us` and `record`. Every raw record must belong to the same process and DOL. The adapter accepts three values for `record`.
+
+| Record | Required data |
 | --- | --- |
-| 0–5 | OBS schema 1, availability, invalid flags, scene count, first and last scene sequence |
-| 6–9 | Start and freeze guest clocks, low/high u32 each |
-| 10–13 | First room, last room, observed room mask, scene kind mask |
-| 14–17 | Player X min/max, Z min/max |
-| 18–29 | Camera eye X/Y/Z min/max, then target X/Y/Z min/max |
-| 30–37 | Weather, NPC draw, remote draw, human roster: AND/OR pair each |
-| 38–45 | Fresh/missing roster scene counts, first/last epoch and changes, first/last local slot and changes |
-| 46–51 | Validated upgrade scene count, actual sent public protocol length/FNV32, actual accepted response status and public protocol length/FNV32 |
-| 52–58 | Actual accepted Pong header three little-endian u32 words, Pong scene count, first/last connection generation and changes |
-| 59 | NPC min/max and remote min/max in low four nibbles; missing-camera scene count in high 16 bits |
-| 60–63 | Adapter-begin count, first sequence, first guest clock low/high |
+| `present` | `presentation` is the consecutive 1-based original frame ordinal. `vi` is the original 1-based VI count including empty repeats. Set `complete` only after the presentation and its events have been observed. Include the current world and camera when rendered. |
+| `event` | `kind` identifies an observed transition. Include the measured fields used by its scenario. Events are ordered between the preceding and current presentation. |
+| `allocator` | `serial` increases by one from 1. `op` is `begin` at the previous presentation clock (zero at boot), the actual allocator operation for each change, or `end` at the current clock. Each record gives the allocator identity and memory state below. |
 
-Coordinates are signed Q16.16. Room zero is outdoors. Scene kinds are 0 outdoor
-world, 1 indoor world, 2 map, 3 menu/other, 4 loading without world camera, 5 review.
-Draw masks identify successful renderer submissions/batch execution. They do not
-prove visible pixels. The roster is accepted public state from the current
-connected generation. Offline local slot is 255 in OBS64.
+The adapter adds `rgb_sha256` computed from the actual pixels, groups the events in order and calculates allocator minima between presentations. It rejects missing images, extra images, stale process IDs, mismatched DOLs, reversed clocks and gaps in the event sequence. The verifier independently checks the recorded AVI chunk offsets, frame order, VI counts, pixels, exact DOL and window identity.
 
-Availability bits: 1 start, 2 end, 4 scenes, 8 some camera, 16 weather, 32 draws,
-64 connection, 128 validated upgrade, 256 validated Pong, 512 fresh roster,
-1024 complete scene/connection coverage, 2048 adapter event.
-Invalid bits: 1 numeric, 2 sequence, 4 scene coverage, 8 missing world/review
-camera, 16 missing online roster, 32 epoch changed, 64 slot changed, 128 connection
-changed, 256 protocol, 512 overflow, 1024 clock, 2048 room, 4096 draw mask.
-The missing-camera count saturates at 65535 with overflow invalidation. Loading,
-map and menu camera absence is counted; steady windows require zero absent cameras.
+## Runtime fields
 
-Weather bits: 1 actual town winter, 2 actual outdoor render season winter,
-4 actual successful snow draw, 8 snow enabled, 16 actual successful rain draw,
-32 terrain ready, 64 model scene ready, 128 terrain ready with no missing visible
-pages or urgent stages. Snow work is observed only when it is actually submitted.
+For ISO menu and chat scenarios, emit `debug_visibility` once at boot and again after each accepted three-Z gesture, with a boolean `visible` read from the live menu state. The old video preference byte is ignored. Emit `sdk_overlay` with boolean `visible` when the SDK panel changes visibility, including automatic suppression and restoration around Settings. Record a `display` event at startup and after each video activation, even on a repeated choice. It carries the active `mode`, `wide`, `smoothing`, `parts`, `width` and `height`. Record `title_logo` on load with native dimensions and texture bytes and `title_layout` on changes with `rows`, `status`, `step` and `panel`, `logo` and `menu` rectangles in logical pixels.
 
-Only public protocol evidence is retained. The request fingerprint is computed
-from the actual request buffer after its write loop completes. Response fields
-are retained only after the actual upgrade response passes the existing status,
-nonce-accept and protocol validation. Pong words are copied only after the real
-header parser accepts the initial Pong, before the receive buffer is cleared.
-This is numeric evidence of validated public fields, not retained nonce proof.
-No account, ticket, credential, hostname, private payload or raw request is exported.
+When a scenario uses existing public console status lines, read the actual SDK console write argument at the call site and emit a `console` event with a single-line `text` field. The hidden console ring does not reliably reach Dolphin's process log. Include only the public status lines required by the scenario. Exclude user-entered messages, credentials, private records and network payloads. These observations come from the host debugger with no guest logging patch.
 
-The one-time native marker is emitted before the continuous allocation and
-network windows start, with no managed allocation:
+For gameplay, `world` contains `scene_kind` (0 outdoor, 1 indoor, 4 transition), `room`, `player_x`, `player_z`, `online`, `npc_draws`, `weather`, `local_slot`, `roster_mask`, `remote_draw_mask` and `remote_draws`. Use the actual scene and submitted actors. Online scenes also include `epoch`, `connection_generation`, `roster_fresh` and `protocol`. Observe the validated handshake, wire version and actual Pong header as `validated_upgrade`, `wire_version` and `pong_header_words`. Never retain credentials or private frame payloads. The guest verifier requires the third local slot and the observed epoch. Offline scenes use a null local slot and zero roster masks. The `camera` contains the three-component arrays `eye` and `target` and the observed `width` and `height`. Preserve the original viewport for projection checks.
 
-`ANIMALTOWN QUALIFICATION START <session8hex> <sequence8hex> <clocklo8hex> <clockhi8hex>`
+Resource runs also record `retraces`, `paused`, `tls_bytes` and `network_managed_allocations` per frame. Observe `adapter`, `credential` with `deadline_us`, verified `upload`, `download` and `publication` with `bytes` and `verified`, and `wss-ready` at their actual boundaries. The [ISO scenarios](payload/tools/iso-smoke.py) and [startup checks](payload/tools/iso_evidence.py) specify the extra scene events for title, daylight, water and residency. ISO events include `world_ready`, `title_ready`, `game_start`, `display`, `save_committed` with quit flag and sequence, `flight_land` with seed and `path_residency` with path bytes. Track both suspension and restoration of terrain and floors, model demotions and restores, and `water_draw` and `water_optics` when applicable. ISO verification checks every original VI position and RGB digest and retains the controller events. After each clean shutdown, multi-boot tests rename the observer file and recording directory before starting the next child. Inputs, prompts, device identity, card readback and companion acknowledgements remain independently checked.
 
-The existing adapter-begin log is separately bound into OBS64. A setup capture
-records its final ordinary setup presentation and freezes before entering play.
-There is a normal setup presentation/control poll before connect/reconnect work.
-When debug menus are enabled, bare L+R reserves the profiling prefix. Hold it
-through world disposal, press X at the first setup presentation, then release
-the prefix to allow network work to start. Existing frozen captures are preserved.
+## MEM1 and pacing
 
-Profiling-enabled lifecycle completions use one bounded native record:
-`ANIMALTOWN QUALIFICATION EVENT <kind8hex> <session8hex> <a8hex> <b8hex> <clocklo8hex> <clockhi8hex>`.
-Kind 1 follows actual credential assignment; a/b are the public credential expiry
-guest clock low/high. Kind 2 follows successful upload completion acknowledgement
-(including an idempotent already-completed acknowledgement); a is checkpoint
-length, b is zero. Kind 3 follows `download.Verify`; a is position, b is download
-stage. Kind 4 follows successful publication/readback; a is download position,
-b is repository publication stage. These are completion anchors, not page logs.
-Events are disabled with profiling, retain no strings/payloads, and add no capture
-storage. The session at an event is the current profiler session; a later capture
-has a new session and must be joined using the original logs and guest clocks.
+Trace each change to arena or allocator ownership, including temporary allocations. Report `allocator`, `native_free`, `managed_bytes`, `protected_bytes`, `ordinary_block` and `protected_block` in bytes. The last two are independently usable largest managed payloads after headers. The required capacities are 5,248 KiB managed and 512 KiB protected. Every native minimum must leave at least 819,200 bytes. For the lowest sample in each window include an independent `probe` with the same `allocator`, `at_us`, `bytes` and returned 32-byte-aligned `address` inside MEM1. When several intervals tie, verify each tied minimum. In a disposable emulator fork use `method` equal to `fork` and record `discarded` after disposal. Offline replay uses `method` equal to `replay` with positive `requests` and `matched_requests` that agree for the exact allocator. Unverified minima block certification.
 
-While recording, the existing band at Y368 carries live magic 0x4152/schema 1,
-the capture session and last completed scene sequence. Kinds 0x90 world, 0x91
-camera eye and 0x92 camera target cycle A,A,B,B,A,A,C,C. Three u32 payload words
-reuse the existing packet scratch; no per-frame log or recording array is added.
-World word 0 packs room in bits 0–7, local slot in 8–9 (3 means offline), roster
-in 10–12, remote draw mask in 13–15 and flags in 16–31; words 1–2 are player X/Z.
-Camera words are X/Y/Z. Flags: 1 scene, 2 online, 4 validated current roster,
-8 camera, 16 town winter, 32 snow submitted, 64 recovering/needs snapshot,
-128 actual visible terrain complete (the same observed predicate as weather128).
-CRC covers the same first fifteen u16 words; offset/count are 0/3.
-
-`profile_wire.resource_live_packet(words)` returns `None` for another magic,
-raises `QualificationError` for malformed live packets, and returns `session`,
-`sequence`, `kind`, `raw_values` plus world fields `room`, `local_slot`,
-`roster_mask`, `remote_draw_mask`, `flags`, `player_x`, `player_z`, or camera
-`coordinates`. `local_slot` is `None` offline. Numeric coordinates are decoded.
-Frozen reports expose `observations`, including `complete_scene_coverage`,
-`complete_camera_coverage`, `missing_camera_scenes`, coordinate bounds, actual
-weather/draw/roster masks, public `protocol`, generation changes and `adapter_begin`.
-
-Live data steers a driver; frozen records bind the entire selected window.
-Neither is an independent video, route, target execution or hardware proof.
+The full baseline and online runs use the same release ISO, settings, setup records and route. Each full steady group has four 60-second segments and the extended group has 21. The verifier pools the observed intervals and computes the nearest-rank 95th percentile. The development pilot cannot qualify a release. The VI clock, lossless frame hashes and controller boundaries must agree independently. A passing host fixture is separate from target evidence.
