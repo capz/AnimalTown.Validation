@@ -4,36 +4,36 @@
     "net8.0": {
       "Capz.Hypercube.GameCube": {
         "type": "Direct",
-        "requested": "[0.1.0-preview.64.1, 0.1.0-preview.64.1]",
-        "resolved": "0.1.0-preview.64.1",
-        "contentHash": "BZ1VReAT/IZU+ngxVJrR0kIe40fhrMUAB69kWtQ9hkBhjWdgoEdXGQDrMeuKvmmUpS8tTLk+NoCrHNKFsNLscQ==",
+        "requested": "[0.1.0-preview.69.1, 0.1.0-preview.69.1]",
+        "resolved": "0.1.0-preview.69.1",
+        "contentHash": "+m2/B0TyJuRje4Hj30Gq+OFdfSoJOh1eNnpmrSL7uRskzzpiV8nInyiFLKhNAIz9707UkqSmQwmB/odvsDODMA==",
         "dependencies": {
-          "Capz.Hypercube.Core": "0.1.0-preview.64.1",
-          "DolphinDotNet.GameCube": "[0.4.0]"
+          "Capz.Hypercube.Core": "0.1.0-preview.69.1",
+          "DolphinDotNet.GameCube": "[0.6.0]"
         }
       },
       "Capz.Hypercube.Core": {
         "type": "Transitive",
-        "resolved": "0.1.0-preview.64.1",
-        "contentHash": "2BTlr3a24pm5gEQW8Ti1q0rCcAQQbJtbtzx/PQxPigm9evtJqUkZ1NeR4OKU3YmlI4vB+TyMB2NRjORJn14Eag=="
+        "resolved": "0.1.0-preview.69.1",
+        "contentHash": "rVPCcpBGN9Vjx8VCZib7WmcA7bptsMYAMf7utAH09pr+jOdtyySr9zG3XXu1/ecuWMCg9UcH+cJdikhfUfoNsw=="
       },
       "DolphinDotNet.Core": {
         "type": "Transitive",
-        "resolved": "0.4.0",
-        "contentHash": "+BiObGoj6YibdgsHgrIlOi+Tm+8UedhN5mokjOyNDTpxAegK9P1CJBCfOVXpRHTqJ6SNp9GEf4Ji5iIZ6b8RHQ=="
+        "resolved": "0.6.0",
+        "contentHash": "+XjYiUZ5nsrbLOIYu4MtBRIy1xsGIfhYPkG7I/cikTqvg5t5koOEEOtIu9vB6wI9O0lNM5OqasqlMoivpodyMg=="
       },
       "DolphinDotNet.GameCube": {
         "type": "Transitive",
-        "resolved": "0.4.0",
-        "contentHash": "mN/2Ko2AgciRnC3tzZuvX2CQEiLlMPZKRzfl6MnuGIccKvqZYCY6xOIKOVvc1wmlgOdsDSSXJCNbYH2hViK66Q==",
+        "resolved": "0.6.0",
+        "contentHash": "4AusjnQY5KJrZNBTniQxKcOGk/nvARbXlO2RcB0pTKPxcZFBNOqNPDxvaPaUNMSnpT+eHu5Cl1CFE/BkFMrchg==",
         "dependencies": {
-          "DolphinDotNet.Core": "0.4.0"
+          "DolphinDotNet.Core": "0.6.0"
         }
       },
       "animaltown.domain": {
         "type": "Project",
         "dependencies": {
-          "Capz.Hypercube.Core": "[0.1.0-preview.64.1, 0.1.0-preview.64.1]"
+          "Capz.Hypercube.Core": "[0.1.0-preview.69.1, 0.1.0-preview.69.1]"
         }
       }
     }
