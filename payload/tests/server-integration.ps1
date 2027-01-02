@@ -420,6 +420,23 @@ try {
         Request POST "/v1/friends/$($card.id)" @{} $guest.token | Out-Null
     }
     Assert ((Request POST '/v1/gate' @{} $card.token).Body.open -eq $true) 'Open gate did not report open'
+    Assert ((Request POST '/v1/visits' @{host=$card.id} $a.token).Status -eq 403) 'Account friendship alone admitted a visitor to an imported town'
+    RestartBackend 'Seat fixture server did not become ready'
+    # Existing gameplay accounts have nonzero revisions. Import distinct fresh
+    # guest cards so the seat and reconnect checks use reciprocal town links.
+    $seatGuests=foreach($n in 1..3){
+        $guest=(Request POST '/v1/auth/register' @{name="SeatGuest$n";password='test-password-long'} $null).Body
+        $guestFixture=Join-Path $serverRoot "out/seat-guest-$n.bin"
+        try{
+            dotnet tests/AnimalTown.ServerChecks/bin/Release/net10.0/AnimalTown.ServerChecks.dll write-initial-save $guestFixture 11 4356 "435244544F574E0$($n+1)" | Out-Null
+            if($LASTEXITCODE){throw 'Seat guest save fixture failed'}
+            Assert ((UploadSave "/v1/towns/$($guest.id)/initial-save" ([IO.File]::ReadAllBytes($guestFixture)) $guest.token).Status -eq 200) 'Seat guest card import failed'
+        }finally{if(Test-Path $guestFixture){Remove-Item -LiteralPath $guestFixture}}
+        $guest
+    }
+    $a,$b,$third=$seatGuests
+    dotnet tests/AnimalTown.ServerChecks/bin/Release/net10.0/AnimalTown.ServerChecks.dll link-towns $card.id $a.id $b.id $third.id
+    if($LASTEXITCODE){throw 'Seat guest link fixture failed'}
     $seat1=(Request POST '/v1/visits' @{host=$card.id} $a.token).Body
     $seat2=(Request POST '/v1/visits' @{host=$card.id} $b.token).Body
     Assert ($seat1.id -and $seat2.id) 'Two guests could not reserve seats'

@@ -81,6 +81,7 @@ internal static class GuestGameplaySettlementChecks
         var oracle = new GuestGameplayReturnOracle(run, originalHome, destination.Town.Seed, destination.Town.Jobs.TownId);
         await Request(HttpMethod.Post, $"/v1/friends/{guest.Id}", new { }, owner.Browser);
         await Request(HttpMethod.Post, $"/v1/friends/{owner.Id}", new { }, guest.Browser);
+        await TownLinks.Link(api,owner.Access,guest.Access);
         await Request(HttpMethod.Post, "/v1/online/gate/open", new { }, owner.Access);
         Guid visit = (await Request(HttpMethod.Post, "/v1/online/visits", new { host = owner.Id }, guest.Access)).GetProperty("id").GetGuid();
         async Task<Guid> Reserve(Player player, Guid membership, int profile)

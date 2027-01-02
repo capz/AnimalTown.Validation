@@ -36,6 +36,8 @@ if(args[0]=="seed-legacy"){
     void WriteRecord(byte[] record){output.Write(record.Length);output.Write(record);}
     WriteRecord(SplitSaveCodec.EncodeCommit(town,records));
     foreach(var record in records)WriteRecord(record);
+}else if(args[0]=="link-towns"){
+    await HostedNpcVisitChecks.LinkTowns(c,Guid.Parse(args[1]),args.Skip(2).Select(Guid.Parse).ToArray());
 }else if(args[0]=="seed-placement-review"){
     var host=Guid.Parse(args[1]);var guest=Guid.Parse(args[2]);var town=await FixtureState(host);
     if(!town.PlaceHouse(12,22,false))throw new Exception("Review fixture needs a home");

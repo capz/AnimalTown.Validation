@@ -75,6 +75,7 @@ static class UnattendedVisitChecks
         {
             await Request(HttpMethod.Post,$"/v1/friends/{guest.Id}",new{},owner.Account);
             await Request(HttpMethod.Post,$"/v1/friends/{owner.Id}",new{},guest.Account);
+            await TownLinks.Link(api,owner.Device,guest.Device);
         }
         foreach(var guest in new[]{first,second,third})await Befriend(guest);
         async Task<string> Visit(Player player)=>(await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},player.Device)).GetProperty("id").GetString()!;

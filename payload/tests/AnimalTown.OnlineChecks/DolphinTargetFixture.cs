@@ -104,6 +104,8 @@ static partial class DolphinTargetFixture
             }
             if(guest.Visit==Guid.Empty)
             {
+                // The console's card is imported only after launch.
+                await TownLinks.Link(api,owner.Access,guest.Access);
                 guest.Visit=(await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},guest.Access)).GetProperty("id").GetGuid();
                 Guid reservation=Guid.NewGuid();string hash=Convert.ToHexString(SHA256.HashData(Envelope(guest.Card)));
                 await Request(HttpMethod.Post,"/v1/online/reservations",new{id=reservation,host=owner.Id,visit=guest.Visit,revision=1,fingerprint=hash,profile=0},guest.Access);
