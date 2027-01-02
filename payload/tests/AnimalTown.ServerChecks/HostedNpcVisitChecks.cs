@@ -19,7 +19,7 @@ internal static class HostedNpcVisitChecks
     {
         using var http = new HttpClient { BaseAddress = new Uri(server), Timeout = TimeSpan.FromSeconds(10) };
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60L * offset;
-        int day = (int)((now - 21600) / 86400);
+        int day = CalendarMath.Day(now);
         ulong hostTown = Identity();
         var host = await Seed(connection, hostTown, "NPCHost");
         var source = await Seed(connection, QualifiedHome(hostTown, day), "NPCSource");
@@ -49,6 +49,7 @@ internal static class HostedNpcVisitChecks
                 ($1,$2),($2,$1),($1,$3),($3,$1),($1,$4),($4,$1),($1,$5),($5,$1)
                 """, host.Id, source.Id, second.Id, firstGuest.Id, nextGuest.Id);
         }
+        await LinkTowns(connection,host.Id,source.Id,second.Id,firstGuest.Id,nextGuest.Id);
         await Send(http, host, HttpMethod.Post, "/v1/online/gate/open", HttpStatusCode.OK, new { });
 
         Guid authority = await Activate(http, source);
@@ -139,6 +140,7 @@ internal static class HostedNpcVisitChecks
         var open = await Seed(connection, Identity(), "NightOpen");
         await Execute(connection, "INSERT INTO friends(sender,recipient) VALUES ($1,$2),($2,$1),($1,$3),($3,$1)", owner.Id, first.Id, second.Id);
         await Execute(connection, "INSERT INTO blocks(blocker,blocked) SELECT $1,host FROM gates WHERE host<>$1 ON CONFLICT DO NOTHING", owner.Id);
+        await LinkTowns(connection,owner.Id,first.Id,second.Id,open.Id);
         await Send(http, owner, HttpMethod.Post, "/v1/online/gate/open", HttpStatusCode.OK, new { });
         async Task<Guid> Reserve(Player guest) => (await Send(http, guest, HttpMethod.Post, "/v1/online/visits", HttpStatusCode.OK, new { host = owner.Id }))
             .GetProperty("id").GetGuid();
@@ -159,7 +161,7 @@ internal static class HostedNpcVisitChecks
             fallback = data.GetGuid(0);
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             long offset = offsetMinutes * 60L;
-            Check(data.GetInt64(3) == ((now + offset) / 86400 + 1) * 86400 - offset, "Return was not set to the next day");
+            Check(data.GetInt64(3) == (CalendarMath.Day(now + offset) + 1L) * 86400 + CalendarMath.Boundary - offset, "Overnight visitor must return at the next 05:00 town boundary");
         }
         await Send(http, open, HttpMethod.Post, "/v1/online/gate/open", HttpStatusCode.OK, new { });
         var secondVisit = await Reserve(second);
@@ -221,7 +223,11 @@ internal static class HostedNpcVisitChecks
             view.Profiles.All(profile => profile.Name.Length == 0) && view.Town.StockCount == 0,
             "The postcard scene must contain destination scenery without private profile or shop data");
 
+        // An old postcard must not bypass revocation of a town link.
+        await Send(http, host, HttpMethod.Delete, $"/v1/online/towns/{source.Id}", HttpStatusCode.OK);
         await Send(http, source, HttpMethod.Post, "/v1/online/visits", HttpStatusCode.Forbidden, new { host = host.Id });
+        await Send(http, source, HttpMethod.Post, route, HttpStatusCode.Forbidden, new { });
+        await LinkTowns(connection,host.Id,source.Id);
         await Send(http, other, HttpMethod.Post, route, HttpStatusCode.NotFound, new { });
         var reserved = await Send(http, source, HttpMethod.Post, route, HttpStatusCode.OK, new { });
         Guid seat = reserved.GetProperty("id").GetGuid();
@@ -254,7 +260,7 @@ internal static class HostedNpcVisitChecks
         for (int i = 0; i < newer.Length; i++)
             Check(cards[i].GetProperty("id").GetGuid() == newer[3 - i], "Postcards are not ordered newest first");
         await Send(http, source, HttpMethod.Post, route, HttpStatusCode.NotFound, new { });
-        Console.WriteLine("Travel postcards passed: non-friend visit, scene privacy, admission, blocks and oldest-first eviction.");
+        Console.WriteLine("Travel postcards passed: town-link revocation, scene privacy, admission, blocks and oldest-first eviction.");
     }
 
     private static async Task CheckReturnedCheckpoint(HttpClient http, Player source, int slot)
@@ -266,6 +272,7 @@ internal static class HostedNpcVisitChecks
         await Send(http, source, HttpMethod.Post, reservations, HttpStatusCode.OK, new
         {
             id = reservation, host = source.Id, visit = Guid.Empty, profile = 0,
+            calendarProtocol = 1, localSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 19800,
             revision = head.GetProperty("revision").GetInt64(), fingerprint = head.GetProperty("sha256").GetString()
         });
         await Send(http, source, HttpMethod.Post, path + "/activate", HttpStatusCode.OK, new { });
@@ -290,6 +297,7 @@ internal static class HostedNpcVisitChecks
         var records = new byte[7][];
         for (int i = 0; i < records.Length; i++) records[i] = reader.ReadBytes(reader.ReadInt32());
         var returned = SplitSaveCodec.DecodeCommitted(commit, records);
+        Check(returned.Town.CalendarZone == -1051, "Classic town did not retain the UTC+05:30 calendar binding");
         Check(returned.Town.Shop.NpcCount[slot] == 1 && returned.Town.Shop.NpcItems[slot * TownShop.NpcCapacity] == Catalog.Pear,
             "The published home card did not contain the visiting NPC's returned possession");
         await Send(http, source, HttpMethod.Post, path + "/published", HttpStatusCode.OK, new { fingerprint });
@@ -456,6 +464,26 @@ internal static class HostedNpcVisitChecks
         var activated = await Send(http, owner, HttpMethod.Post, activation, HttpStatusCode.OK, new { });
         Check(activated.GetProperty("status").GetString() == "active", "Published consent did not activate hosted travel");
         return id;
+    }
+
+    internal static async Task LinkTowns(NpgsqlConnection connection, Guid host, params Guid[] guests)
+    {
+        foreach (var guest in guests)
+        {
+            // Match the current imported-town admission model. These private
+            // fixtures deliberately exercise friendly towns without requiring
+            // the older account-only friendship relation.
+            await using var q=Sql(connection, """
+                INSERT INTO friendly_towns(home,destination,slot)
+                SELECT a.town_identity,b.town_identity,
+                    (SELECT n FROM generate_series(1,20) n
+                     WHERE NOT EXISTS(SELECT 1 FROM friendly_towns f WHERE f.home=a.town_identity AND f.slot=n)
+                     ORDER BY n LIMIT 1)
+                FROM initial_town_imports a CROSS JOIN initial_town_imports b
+                WHERE (a.player=$1 AND b.player=$2) OR (a.player=$2 AND b.player=$1)
+                """,host,guest);
+            if(await q.ExecuteNonQueryAsync()!=2)throw new Exception("Missing fixture town identity");
+        }
     }
 
     private static async Task<Player> Seed(NpgsqlConnection connection, ulong identity, string name)

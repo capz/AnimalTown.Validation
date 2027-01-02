@@ -28,8 +28,9 @@ static class VisitChecks
             string id=account.GetProperty("id").GetString()!,browser=account.GetProperty("token").GetString()!;
             ulong townId=BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8));if(townId==0)townId=1;
             var state=new GameState(seed){Name=role,Sequence=11,Wallet=4356,Savings=9021,Tutorial=7};
-            state.ResidentJobs.Enable(townId,DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-            state.Rollover((int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds()/86400),DateTime.UtcNow.Year*12+DateTime.UtcNow.Month-1);
+            long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();state.ResidentJobs.Enable(townId,now);
+            var calendar=CalendarMath.FromUtc(now,0);
+            state.Rollover(calendar.TownDay,calendar.TownMonth);
             state.Pockets[2]=Catalog.WritingPaper;state.Pockets[3]=10;
             state.Pockets[4]=Catalog.Apple;state.Pockets[5]=Catalog.Pear;
             if(role=="GuestA")
@@ -46,15 +47,15 @@ static class VisitChecks
                 HostedVisitChecks.PrepareToolTown(state);
                 state.X=32.5f;state.Z=28.5f;
                 if(!HelipadSite.TryArrival(state,out float arrivalX,out float arrivalZ))throw new Exception("Fixture arrival is blocked");
-                // Keep residents nearby for the ordinary approach checks, with
-                // model-sized clearance and an unobstructed arrival route.
-                for(int npc=0;npc<3;npc++)
+                // A borrowed item can be referred to any quiet neighbour. Keep
+                // every eligible target outdoors with its own walking clearance.
+                for(int npc=0;npc<Town.SavedVillagerCount;npc++)
                 {
-                    float x=arrivalX+(npc-1)*2,z=arrivalZ+3;
+                    float x=arrivalX+(npc%3-1)*2,z=arrivalZ+3-(npc/3)*2;
                     var resident=state.Town.Residents[npc];resident.Space=0;resident.PosX=x;resident.PosZ=z;
                     resident.X=(int)x;resident.Z=(int)z;resident.JourneyPhase=0;resident.Dwell=36000;
                 }
-                for(int npc=0;npc<3;npc++)
+                for(int npc=0;npc<Town.SavedVillagerCount;npc++)
                     check(BuildingWorld.CanStand(state,0,state.Town.Residents[npc].PosX,state.Town.Residents[npc].PosZ,npc+1,true),
                         "Fixture residents retain separated model-sized clearance on navigable ground");
                 check(HelipadSite.TryArrival(state,out _,out _),"Fixture residents leave the real helipad arrival route open");
@@ -98,18 +99,20 @@ static class VisitChecks
         await Request(HttpMethod.Put,$"{social}/friends/{owner.Id}",token:first.Device);
         await Request(HttpMethod.Post,$"/v1/friends/{second.Id}",new{},owner.Account);
         await Request(HttpMethod.Post,$"/v1/friends/{owner.Id}",new{},second.Account);
+        await TownLinks.Link(api,owner.Device,first.Device);
+        await TownLinks.Link(api,owner.Device,second.Device);
         await Request(HttpMethod.Post,"/v1/online/gate/open",new{},owner.Device);
         var friends=await Request(HttpMethod.Get,"/v1/online/friends?page=0",token:first.Device);
         var openTown=friends.GetProperty("friends").EnumerateArray().SingleOrDefault(f=>f.GetProperty("id").GetString()==owner.Id);
         check(openTown.ValueKind!=JsonValueKind.Undefined&&openTown.GetProperty("capacity").GetInt32()==2&&
             openTown.GetProperty("guests").GetInt32()==0,"Open-towns UI discovers the mutual friend with its authoritative empty guest capacity");
         var revoked=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},first.Device);
-        await Request(HttpMethod.Delete,$"{social}/friends/{first.Id}",token:owner.Device);
+        await Request(HttpMethod.Delete,$"/v1/online/towns/{first.Id}",token:owner.Device);
         var open=(await Request(HttpMethod.Get,"/v1/online/gate",token:owner.Device)).GetProperty("guests");
-        check(open.GetArrayLength()==0,"Removing a friendship immediately frees the former friend's reserved seat");
-        await Request(HttpMethod.Put,$"{social}/friends/{first.Id}",token:owner.Device);
+        check(open.GetArrayLength()==0,"Removing a town link immediately frees the former friend's reserved seat");
+        await TownLinks.Link(api,owner.Device,first.Device);
         var visitA=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},first.Device);
-        check(visitA.GetProperty("id").GetGuid()!=revoked.GetProperty("id").GetGuid(),"Restoring a friendship requires a fresh visit");
+        check(visitA.GetProperty("id").GetGuid()!=revoked.GetProperty("id").GetGuid(),"Restoring a town link requires a fresh visit");
         var visitB=await Request(HttpMethod.Post,"/v1/online/visits",new{host=owner.Id},second.Device);
         string reservationA=Guid.NewGuid().ToString();
         foreach(var entry in new[]{(owner,Guid.Empty.ToString(),Guid.NewGuid().ToString()),(first,visitA.GetProperty("id").GetString()!,reservationA),(second,visitB.GetProperty("id").GetString()!,Guid.NewGuid().ToString())})

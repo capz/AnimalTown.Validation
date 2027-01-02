@@ -57,11 +57,12 @@ namespace Dolphin.Input
 {
     internal static class Controller
     {
+        internal const int PortCount=4;
         internal static bool HoldX;
         internal static void Update(){}
         internal static ControllerState GetState(int port)=>new ControllerState();
     }
-    internal readonly struct ControllerState {internal ButtonState X=>new ButtonState();}
+    internal readonly struct ControllerState {internal bool IsConnected=>true;internal ButtonState X=>new ButtonState();}
     internal readonly struct ButtonState {internal bool IsHeld=>Controller.HoldX;}
 }
 namespace Dolphin.Graphics

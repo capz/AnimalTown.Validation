@@ -16,12 +16,16 @@ internal static class TownDaylightChecks
         check(clock.CivilDay==Day(2028,2,29)&&clock.CalendarMonth==2028*12+1&&clock.DayMonth=="29 February","RTC year makes leap-day solar and save dates agree");
         Clock(clock,2028,3,1,0,0);
         check(clock.CivilDay==Day(2028,3,1)&&clock.MinuteOfDay==0,"the civil clock advances across leap-day midnight");
+        int marchDay=10957+clock.CivilDay;
+        check(clock.TownDay==marchDay-1&&clock.TownMonth==2028*12+1,"civil March starts during the last town day of February");
+        Clock(clock,2028,3,1,5,0);
+        check(clock.TownDay==marchDay&&clock.TownMonth==2028*12+2,"the gameplay day and accounting month advance at 05:00 together");
         foreach(var (month,day,hour,minute,bloom) in new[]{
-            (2,29,23,59,false),(3,1,5,59,false),(3,1,6,0,true),
-            (3,10,23,59,true),(3,11,5,59,true),(3,11,6,0,false),(4,1,6,0,false)
+            (2,29,23,59,false),(3,1,4,59,false),(3,1,5,0,true),
+            (3,10,23,59,true),(3,11,4,59,true),(3,11,5,0,false),(4,1,5,0,false)
         }){
             Clock(clock,2028,month,day,hour,minute);
-            check(clock.CherryBlossomsBloom==bloom,"cherry blossoms follow the first ten 06:00 town days of spring");
+            check(clock.CherryBlossomsBloom==bloom,"cherry blossoms follow the first ten 05:00 town days of spring");
         }
 
         int amsterdam=Location("Amsterdam");

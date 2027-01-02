@@ -26,7 +26,7 @@ internal static class ResourceTownFixture
         if(!DateTimeOffset.TryParseExact(value,"yyyy-MM-dd'T'HH:mm:ss'Z'",CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out var instant))
             throw new ArgumentException("Supply an explicit UTC fixture instant: yyyy-MM-ddTHH:mm:ssZ");
         var clock=Clock(instant,out _);
-        if(TerrainTiles.Season(clock.CalendarMonth)!=3)throw new ArgumentException("Resource fixture requires a real winter calendar month; it does not change the console clock");
+        if(TerrainTiles.Season(clock.TownMonth)!=3)throw new ArgumentException("Resource fixture requires a real winter calendar month; it does not change the console clock");
         return instant;
     }
     internal static TownClock Clock(DateTimeOffset instant,out int packed)
@@ -38,7 +38,7 @@ internal static class ResourceTownFixture
     internal static Bundle Build(DateTimeOffset instant)
     {
         var clock=Clock(instant,out int packed);
-        if(TerrainTiles.Season(clock.CalendarMonth)!=3)throw new ArgumentException("A render preview cannot establish winter");
+        if(TerrainTiles.Season(clock.TownMonth)!=3)throw new ArgumentException("A render preview cannot establish winter");
         var state=Home("Console",Seed,0,OwnerTown,instant);
         // Keep generated service buildings, homes, water and elevation outside
         // this bounded fixture acre. The route is selected before adding trees.
@@ -95,7 +95,7 @@ internal static class ResourceTownFixture
         }
         state.SelectProfile(0);state.Wallet=4356;state.Savings=9021;state.Shirt=species==1?Catalog.BerryShirt:Catalog.StripedShirt;
         state.ResidentJobs.Enable(town,instant.ToUnixTimeSeconds());
-        state.Rollover(10957+clock.CivilDay-(clock.MinuteOfDay<TownClock.DayRolloverMinute?1:0),clock.CalendarMonth);
+        state.Rollover(clock.TownDay,clock.TownMonth);
         if(!state.PlaceHouse(12,22,false,true))throw new Exception("Resource fixture home plot blocked");
         state.Pockets[2]=Catalog.WritingPaper;state.Pockets[3]=10;return state;
     }

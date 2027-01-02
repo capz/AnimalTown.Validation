@@ -18,9 +18,13 @@ if(args[0]=="seed-legacy"){
     await using var insert=new NpgsqlCommand("INSERT INTO players(id,name,salt,password,state,revision) VALUES($1,$2,$3,$4,$5,17)",c);
     insert.Parameters.AddWithValue(id);insert.Parameters.AddWithValue(original.Name);insert.Parameters.AddWithValue(salt);insert.Parameters.AddWithValue(password);insert.Parameters.AddWithValue(SaveCodec.EncodeLegacy(original));await insert.ExecuteNonQueryAsync();
 }else if(args[0]=="verify-calendar"){
-    var current=await FixtureState(Guid.Parse(args[1]));var now=DateTime.UtcNow;
-    if(current.Town.Month!=now.Year*12+now.Month-1)throw new Exception("Backend calendar must use the card's zero-based month, without advancing its season");
-    Console.WriteLine("Backend/card calendar month agrees with UTC; hosted towns cannot enter winter one month early.");
+    var before=CalendarMath.FromUtc(DateTimeOffset.UtcNow.ToUnixTimeSeconds(),0);
+    var current=await FixtureState(Guid.Parse(args[1]));
+    var after=CalendarMath.FromUtc(DateTimeOffset.UtcNow.ToUnixTimeSeconds(),0);
+    if((current.Town.Month!=before.TownMonth||current.Town.Day!=before.TownDay)&&
+       (current.Town.Month!=after.TownMonth||current.Town.Day!=after.TownDay))
+        throw new Exception("Backend calendar must advance the town day and month together at 05:00");
+    Console.WriteLine("Backend and card agree on the gameplay day and zero-based month for a UTC town.");
 }else if(args[0]=="write-initial-save"){
     int sequence=args.Length>2?int.Parse(args[2]):11;
     int wallet=args.Length>3?int.Parse(args[3]):4356;
@@ -32,6 +36,8 @@ if(args[0]=="seed-legacy"){
     void WriteRecord(byte[] record){output.Write(record.Length);output.Write(record);}
     WriteRecord(SplitSaveCodec.EncodeCommit(town,records));
     foreach(var record in records)WriteRecord(record);
+}else if(args[0]=="link-towns"){
+    await HostedNpcVisitChecks.LinkTowns(c,Guid.Parse(args[1]),args.Skip(2).Select(Guid.Parse).ToArray());
 }else if(args[0]=="seed-placement-review"){
     var host=Guid.Parse(args[1]);var guest=Guid.Parse(args[2]);var town=await FixtureState(host);
     if(!town.PlaceHouse(12,22,false))throw new Exception("Review fixture needs a home");

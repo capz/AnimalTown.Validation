@@ -22,7 +22,7 @@ static partial class HostedVisitChecks
             throw new Exception("Couldn't seed the ordinary and generated ground fixtures.");
     }
 
-    static async Task Tools(Client host,Client guest,string guestName,Func<string,object?,Task<JsonElement>> review,Action<bool,string> check)
+    static async Task Tools(Client host,Client guest,Client other,string guestName,Func<string,object?,Task<JsonElement>> review,Action<bool,string> check)
     {
         await guest.Snapshot();
         var status=await guest.Command(new(){Kind=OnlineCommandKind.ToolStatus});
@@ -34,7 +34,8 @@ static partial class HostedVisitChecks
             A=Array.IndexOf(guest.State.Pockets,Catalog.BugNet),B=Catalog.BugNet});
         check(locked.Status==403&&locked.Error=="tool-locked-in-town","A guest cannot equip a tool absent from the host town's unlocks.");
 
-        await guest.WalkToPoint(ToolX-.5f,PlantZ+.5f);
+        Task WalkToTool(int z)=>WalkWithPeers(guest.WalkToPoint(ToolX-.5f,z+.5f),host,other);
+        await WalkToTool(PlantZ);
         var plant=new OnlineCommand{Kind=OnlineCommandKind.Plant,Revision=guest.State.InventoryRevision,
             Entity=new OnlineId((ulong)guest.State.WorldCursor,0),A=Array.IndexOf(guest.State.Pockets,2),B=2,C=ToolX,D=PlantZ};
         var planted=await guest.Command(plant);
@@ -43,23 +44,23 @@ static partial class HostedVisitChecks
         await host.Snapshot();
         check(host.State.World!.Town.FindGround(ToolX,PlantZ,2)>=0,"The host receives the guest's planting in the public town.");
         await guest.Snapshot();
-        await guest.WalkToPoint(ToolX-.5f,HoleZ+.5f);
+        await WalkToTool(HoleZ);
         check(Outcome(await Use(HoleZ,0,-1))==OnlineToolOutcome.Dug,"Shovel creates an empty hole.");
         check((await Use(HoleZ,16,1)).Error=="tool-target-changed","The same item and kind cannot stand in for a newer ground snapshot.");
         await guest.Snapshot();
         check(Outcome(await Use(HoleZ,16,1))==OnlineToolOutcome.Filled,"Shovel fills the hole without yielding a fossil.");
         await guest.Snapshot();
-        await guest.WalkToPoint(ToolX-.5f,FindZ+.5f);
+        await WalkToTool(FindZ);
         var collect=ToolCommand(FindZ,16,1);
         var found=await guest.Command(collect);
         check(Outcome(found)==OnlineToolOutcome.Collected&&(await guest.Command(collect)).Extra.SequenceEqual(found.Extra),
             "A generated find transfers to the visitor exactly once across a retry.");
         await guest.Snapshot();
-        await guest.WalkToPoint(ToolX-.5f,BuriedZ+.5f);
+        await WalkToTool(BuriedZ);
         check(Outcome(await Use(BuriedZ,16,1))==OnlineToolOutcome.SentToKoban,
             "A similar buried player possession remains in the host town.");
         await guest.Snapshot();
-        await guest.WalkToPoint(ToolX-.5f,WildZ+.5f);
+        await WalkToTool(WildZ);
         var wild=guest.State.World!.Town.Ground[guest.State.World.Town.FindGround(ToolX,WildZ,3)];
         check(Outcome(await Use(WildZ,wild.Item,3))==OnlineToolOutcome.Collected,"Wild fruit is granted directly to a visiting player's pockets.");
         await guest.Snapshot();
@@ -67,14 +68,14 @@ static partial class HostedVisitChecks
             A=Array.IndexOf(guest.State.Pockets,Catalog.FishingRod),B=Catalog.FishingRod});
         check(Outcome(rod)==OnlineToolOutcome.Equipped,"A visitor can use a rod another resident unlocked.");
         await guest.Snapshot();
-        await guest.WalkToPoint(ToolX-.5f,FishZ+.5f);
+        await WalkToTool(FishZ);
         check(Outcome(await Use(FishZ,0,-1,Catalog.FishingRod))==OnlineToolOutcome.Collected,"Fishing beside water grants a portable catch.");
         await guest.Snapshot();
         var equip=await guest.Command(new(){Kind=OnlineCommandKind.EquipTool,Revision=guest.State.InventoryRevision,
             A=Array.IndexOf(guest.State.Pockets,Catalog.Axe),B=Catalog.Axe});
         check(Outcome(equip)==OnlineToolOutcome.Equipped,"A tool unlocked by the host's second profile equips normally.");
         await guest.Snapshot();
-        await guest.WalkToPoint(ToolX-.5f,TreeZ+.5f);
+        await WalkToTool(TreeZ);
         check(Outcome(await Use(TreeZ,Catalog.PineSapling,3,Catalog.Axe))==OnlineToolOutcome.RemovalRequested,
             "An axe queues an authenticated request for the host.");
         await host.Snapshot();
