@@ -617,19 +617,19 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedCommerceChecks.cs",
-      "sha256": "61cbba3e11f8dc4eb85f17a42ba2bb90664548cf107c06a222803202f4a8bfaa"
+      "sha256": "66699195eec86b1b38fb13e7fbe52c03067c5eb678797051ce6003c7f7c0eae2"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedJobFamiliesChecks.cs",
-      "sha256": "46a4127d75ea3bfe39eeff8396ae57899251f3736aad177595eabab51f302eae"
+      "sha256": "6f47426a23efda2e0469cb3193681dec33d04beec7e0ed3b39c855e4759290ac"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedToolChecks.cs",
-      "sha256": "e66a227be922cc167fa6dd3641c33dd2baf7d0bd578bac8a5d382c6acc8d8aca"
+      "sha256": "1e49f46f17b5a699bbba1a324694283faffaaf7c63af766f59c3b7050a316134"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedVisitChecks.cs",
-      "sha256": "94170cc6dc90b01ac6f97a3aca5f79e3c800a090d376ba76d7a859e7113c8f58"
+      "sha256": "38075305b565d2836ff37dee367e8ce2f90a7878bb49d4dbd833a2216e62dcca"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/IdlePollingChecks.cs",
@@ -705,7 +705,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/VisitChecks.cs",
-      "sha256": "d11a13972deab06e6e8770a3b3e8fe44b2cfac1a24ac7ffde165b597cd8ab59d"
+      "sha256": "99a6f8e581f36b38e0a0f2b48b44f8c4ced83cb38ceadd7f5a717a96dcf50152"
     },
     {
       "path": "tests/AnimalTown.OnlineSmoke/AnimalTown.OnlineSmoke.csproj",
@@ -1181,7 +1181,7 @@
     },
     {
       "path": "tests/server-integration.ps1",
-      "sha256": "d1b88f4562a7e76d56e9a2cfa7769e4cdea56bc5a37a4c09b85ed31e99e979bc"
+      "sha256": "e3ece192d54fc9470103661aee8684d55a459209dd3286105d540ec487ca2161"
     },
     {
       "path": "tests/SparseSnowReturnFixture.cs",

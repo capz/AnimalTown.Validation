@@ -69,7 +69,8 @@ function RunOnlineChecks([string]$Origin){
     try{
         $env:ANIMALTOWN_TEST_RESTART_REQUEST=$requestFile;$env:ANIMALTOWN_TEST_RESTART_ACK=$ackFile
         $client=Start-Process dotnet -ArgumentList @('run','--project','tests/AnimalTown.OnlineChecks','-c','Release','--',$Origin) -WorkingDirectory $serverRoot -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-        $deadline=[DateTime]::UtcNow.AddMinutes(8)
+        # Allow cross-island job handoffs over the real socket on busy runners.
+        $deadline=[DateTime]::UtcNow.AddMinutes(13)
         while(!$client.HasExited){
             if([DateTime]::UtcNow -gt $deadline){throw 'Online integration client exceeded its bounded deadline'}
             if(Test-Path -LiteralPath $requestFile){

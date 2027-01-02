@@ -58,7 +58,7 @@ static partial class HostedVisitChecks
         Reply offered=default;
         for(int attempt=0;attempt<4;attempt++)
         {
-            await guest.WalkToResident(0);
+            await WalkWithPeers(guest.WalkToResident(0),host,other);
             offered=await guest.Command(new(){Kind=OnlineCommandKind.AskJob,Entity=new(resident.Town,resident.Serial),A=0});
             // NPCs keep walking while an authenticated client approaches. A
             // sampled pose can age before the command reaches the host; retry
@@ -87,7 +87,7 @@ static partial class HostedVisitChecks
         check(stranger.Status==403,"Online mail rejects identities outside the visiting town");
         await HostedClockChecks.Deliver(mail.Id,jobId,check);
         await guest.Snapshot();
-        await guest.WalkToPoint(13.5f,24.7f);
+        await WalkWithPeers(guest.WalkToPoint(13.5f,24.7f),host,other);
         var (placeX,placeZ)=ChairSpot(guest,guest,other,host);
         check(placeX>=0,"The fixture has a reachable legal furnishing footprint: "+guest.Position.X/65536f+","+guest.Position.Z/65536f);
         var placed=await guest.Command(new(){Kind=OnlineCommandKind.Place,Revision=guest.State.InventoryRevision,A=0,B=3,C=placeX,D=placeZ,E=0,F=0});
@@ -119,11 +119,23 @@ static partial class HostedVisitChecks
         var purchase=await Commerce(host,guest,other,check);
         await OwnerPlacement(host,guest,other,placements,check);
         await JobFamilies(host,guest,other,check);
-        await Tools(host,guest,firstGuestName,groundReview,check);
+        await Tools(host,guest,other,firstGuestName,groundReview,check);
         check((await guest.Command(new(){Kind=OnlineCommandKind.Mute,Entity=guest.State.Humans[2].Id,A=1})).Status==200,
             "A muted player is stored for the guest's next connection.");
         await purchase.Winner.Snapshot();await host.Snapshot();
         return new(purchase.Receipt,(byte)(ReferenceEquals(purchase.Winner,guest)?1:2),purchase.Winner.State.Wallet,(int[])purchase.Winner.State.Pockets.Clone(),host.State.Savings);
+    }
+
+    // A long walk can outlast the WebSocket ping deadline. Keep reading the
+    // other seats as a real client would, then yield both sockets back to the
+    // next command. Cancelling an in-flight read would close that socket.
+    static Task WalkWithPeers(Task walk,Client first,Client second)
+    {
+        async Task Follow(Client peer)
+        {
+            while(!walk.IsCompleted)await peer.Receive();
+        }
+        return Task.WhenAll(walk,Follow(first),Follow(second));
     }
 
     static (int X,int Z) ChairSpot(Client placing,params Client[] humans)
@@ -148,7 +160,7 @@ static partial class HostedVisitChecks
         check((await host.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"The owner exits the shared shop before placing furniture");
         await host.WaitForRoom(0);
         await host.Snapshot();
-        await host.WalkToPoint(17.5f,25.5f);
+        await WalkWithPeers(host.WalkToPoint(17.5f,25.5f),guest,other);
         var (x,z)=ChairSpot(host,host,guest,other);
         check(x>=0,"The host can reach an unoccupied furniture spot in their own garden");
         var placed=await host.Command(new(){Kind=OnlineCommandKind.Place,Revision=host.State.InventoryRevision,B=3,C=x,D=z});
@@ -249,13 +261,13 @@ static partial class HostedVisitChecks
         }
         public async Task WalkToResident(int npc)
         {
-            long deadline=Environment.TickCount64+30000;
-            while(Environment.TickCount64<deadline)
+            var walk=new Walk();
+            while(walk.Active)
             {
                 if(State.NeedsSnapshot)
                 {
                     await Move(default);
-                    if(Environment.TickCount64>=deadline)break;
+                    if(!walk.Active)break;
                     await Snapshot();
                     continue;
                 }
@@ -266,14 +278,14 @@ static partial class HostedVisitChecks
                 if(dx*dx+dz*dz<.64f)
                 {
                     await Move(default);
-                    if(Environment.TickCount64>=deadline)break;
+                    if(!walk.Active)break;
                     if(State.NeedsSnapshot)continue;
                     target=State.World!.Town.Residents[npc];
                     dx=target.PosX-Position.X/65536f;dz=target.PosZ-Position.Z/65536f;
                     if(Position.Room==target.Space&&dx*dx+dz*dz<.64f)return;
                     continue;
                 }
-                var step=NextStep(world,x,z,target.PosX,target.PosZ);
+                var step=walk.NextStep(world,x,z,target.PosX,target.PosZ,Position.Room);
                 dx=step.X-x;dz=step.Z-z;float scale=MathF.Max(.0001f,MathF.Sqrt(dx*dx+dz*dz));
                 await Move(new((sbyte)Math.Clamp((int)(dx/scale*127),-127,127),(sbyte)Math.Clamp((int)(dz/scale*127),-127,127),true));
             }
@@ -294,19 +306,13 @@ static partial class HostedVisitChecks
         {
             if(!float.IsFinite(arrivalRadius)||arrivalRadius<=0||arrivalRadius>.4f)throw new ArgumentOutOfRangeException(nameof(arrivalRadius));
             float arrivalSquared=arrivalRadius==.4f?.16f:arrivalRadius*arrivalRadius;
-            // Bound stalls separately from total time. Real socket acks can
-            // take longer than a game tick on a loaded integration runner.
-            long deadline=Environment.TickCount64+180000,progressDeadline=Environment.TickCount64+30000;
-            float bestDistance=float.PositiveInfinity;
-            var world=State.World!;var route=new Stack<int>();
-            while(Environment.TickCount64<deadline&&Environment.TickCount64<progressDeadline)
+            var world=State.World!;var walk=new Walk();
+            while(walk.Active)
             {
                 float x=Position.X/65536f,z=Position.Z/65536f;
                 float dx=targetX-x,dz=targetZ-z;
-                float distanceSquared=dx*dx+dz*dz;
-                if(distanceSquared<arrivalSquared){await Move(default);return;}
-                if(distanceSquared<bestDistance){bestDistance=distanceSquared;progressDeadline=Environment.TickCount64+30000;}
-                var step=NextStep(world,x,z,targetX,targetZ,Position.Room,route);dx=step.X-x;dz=step.Z-z;
+                if(dx*dx+dz*dz<arrivalSquared){await Move(default);return;}
+                var step=walk.NextStep(world,x,z,targetX,targetZ,Position.Room);dx=step.X-x;dz=step.Z-z;
                 float scale=MathF.Max(.0001f,MathF.Sqrt(dx*dx+dz*dz));
                 await Move(new((sbyte)Math.Clamp((int)(dx/scale*127),-127,127),(sbyte)Math.Clamp((int)(dz/scale*127),-127,127),true));
             }
@@ -332,7 +338,28 @@ static partial class HostedVisitChecks
             }
             throw new Exception("Authoritative movement acknowledgment did not arrive");
         }
-        static (float X,float Z) NextStep(AnimalTown.GameState world,float x,float z,float targetX,float targetZ,int room=0,Stack<int>? route=null)
+        sealed class Walk
+        {
+            // Bound stalls separately from total time. Real socket acks can
+            // take longer than a game tick on a loaded integration runner.
+            readonly long deadline=Environment.TickCount64+180000;
+            long progressDeadline=Environment.TickCount64+30000;
+            float bestDistance=float.PositiveInfinity;
+            readonly Stack<int> route=new();
+            int goal=-1;
+            public bool Active=>Environment.TickCount64<deadline&&Environment.TickCount64<progressDeadline;
+
+            public (float X,float Z) NextStep(GameState world,float x,float z,float targetX,float targetZ,int room)
+            {
+                float dx=targetX-x,dz=targetZ-z,distanceSquared=dx*dx+dz*dz;
+                if(distanceSquared<bestDistance){bestDistance=distanceSquared;progressDeadline=Environment.TickCount64+30000;}
+                // Replan when a moving resident crosses into a different cell.
+                int target=(int)targetZ*Town.Width+(int)targetX;
+                if(goal!=target){route.Clear();goal=target;}
+                return FindStep(world,x,z,targetX,targetZ,room,route);
+            }
+        }
+        static (float X,float Z) FindStep(GameState world,float x,float z,float targetX,float targetZ,int room,Stack<int> route)
         {
             if(AnimalTown.BuildingWorld.Segment(world,room,x,z,targetX,targetZ))return(targetX,targetZ);
             int width=AnimalTown.Town.Width,cells=AnimalTown.Town.Cells;
@@ -340,7 +367,6 @@ static partial class HostedVisitChecks
             // Guests can arrive on the far side of the island. Reuse this walk's
             // route instead of flooding the island on each 30 Hz input sample.
             // Recheck each segment as the host can change the terrain mid-walk.
-            route??=new Stack<int>();
             if(route.TryPeek(out int waypoint)&&waypoint==start)route.Pop();
             if(route.TryPeek(out waypoint)&&AnimalTown.BuildingWorld.Segment(world,room,x,z,waypoint%width+.5f,waypoint/width+.5f))
                 return(waypoint%width+.5f,waypoint/width+.5f);

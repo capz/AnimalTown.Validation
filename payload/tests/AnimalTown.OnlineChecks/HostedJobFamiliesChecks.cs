@@ -51,7 +51,8 @@ static partial class HostedVisitChecks
             Reply result=default;
             for(int attempt=0;attempt<4;attempt++)
             {
-                await actor.WalkToResident(npc);var identity=actor.State.World!.Town.Jobs.Npc(npc);
+                await WalkWithPeers(actor.WalkToResident(npc),host,actor==guest?other:guest);
+                var identity=actor.State.World!.Town.Jobs.Npc(npc);
                 result=await actor.Command(new(){Kind=OnlineCommandKind.AskJob,A=npc,Entity=new(identity.Town,identity.Serial)});
                 if(result.Status!=409||result.Error!="resident-out-of-reach")return result;
             }

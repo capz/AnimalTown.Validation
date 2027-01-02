@@ -5,10 +5,10 @@ static partial class HostedVisitChecks
 {
     static async Task<(Client Winner,OnlineCommand Receipt)> Commerce(Client host,Client guest,Client other,Action<bool,string> check)
     {
-        await guest.WalkToPoint(32.5f,28.5f);
+        await WalkWithPeers(guest.WalkToPoint(32.5f,28.5f),host,other);
         check((await guest.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"Guest walks to the real shop portal before shopping");
         await guest.WaitForRoom(TownShop.Room);
-        await other.WalkToPoint(32.5f,28.5f);
+        await WalkWithPeers(other.WalkToPoint(32.5f,28.5f),host,guest);
         check((await other.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"The second guest independently enters the shared shop");
         await other.WaitForRoom(TownShop.Room);
         async Task<Reply> Shop(Client actor,OnlineCommand operation)
@@ -56,7 +56,7 @@ static partial class HostedVisitChecks
         check(host.State.World!.Town.Shop.SaleItems[0]==0,"The sold item is absent from the shared display");
         check((await other.Command(new(){Kind=OnlineCommandKind.EnterRoom,A=7})).Status==200,"Guest exits the shop using its real portal");
         await other.WaitForRoom(0);
-        await other.WalkToPoint(17.5f,25.5f);await other.Snapshot();
+        await WalkWithPeers(other.WalkToPoint(17.5f,25.5f),host,guest);await other.Snapshot();
         var occupied=await other.Command(new(){Kind=OnlineCommandKind.Place,Revision=other.State.InventoryRevision,B=3,C=other.Position.X/65536,D=other.Position.Z/65536});
         check(occupied.Status==409&&occupied.Error=="placement-occupied-by-player","Furniture cannot be placed underneath a live human");
         var placed=await other.Command(new(){Kind=OnlineCommandKind.Place,Revision=other.State.InventoryRevision,B=3,C=17,D=24});
