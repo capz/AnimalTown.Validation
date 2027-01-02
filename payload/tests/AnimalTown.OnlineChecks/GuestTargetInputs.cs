@@ -22,10 +22,8 @@ static partial class DolphinTargetFixture
         state.Pockets[2]=Catalog.WritingPaper;state.Pockets[3]=item;state.Shirt=species==1?Catalog.BerryShirt:Catalog.StripedShirt;
         state.ResidentJobs.Enable(identity,now);state.Rollover((int)(now/86400),DateTime.UtcNow.Year*12+DateTime.UtcNow.Month-1);
         if(!state.PlaceHouse(12,22,false,true))throw new Exception("Guest fixture home plot blocked");
-        for(int z=10;z<24;z++)for(int x=28;x<43;x++){state.Town.Tiles[z*Town.Width+x]=(byte)Terrain.Grass;state.Town.Elevation[z*Town.Width+x]=0;}
-        for(int i=state.Town.GroundCount-1;i>=0;i--){var g=state.Town.Ground[i];if(g.X>=28&&g.X<43&&g.Z>=9&&g.Z<24)state.Town.RemoveGround(i);}
-        state.Space=0;state.X=HelipadSite.CenterX+.5f;state.Z=HelipadSite.Z+HelipadSite.Depth+1.5f;
-        if(!HelipadSite.Exists(state.Town)||!HelipadSite.AtGate((int)state.X,(int)state.Z)||!BuildingWorld.CanStand(state,0,state.X,state.Z,0,true))throw new Exception("Guest fixture helipad approach blocked");
+        state.Space=0;state.X=state.Town.Helipad.CenterX+.5f;state.Z=state.Town.Helipad.Z+HelipadSite.Depth+1.5f;
+        if(!HelipadSite.Exists(state.Town)||!state.Town.Helipad.AtGate((int)state.X,(int)state.Z)||!BuildingWorld.CanStand(state,0,state.X,state.Z,0,true))throw new Exception("Guest fixture helipad approach blocked");
         state.CaptureProfile();var disk=new Disk();var repository=new SaveRepository(disk);repository.Save(state);repository.Save(state);return disk;
     }
     static object[] GuestInventory(Disk disk)=>disk.Files.OrderBy(f=>f.Key,StringComparer.Ordinal).Select(f=>(object)new{file=f.Key,bytes=f.Value.Length,sha256=Hash(f.Value)}).ToArray();

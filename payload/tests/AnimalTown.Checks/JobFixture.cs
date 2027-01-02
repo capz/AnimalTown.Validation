@@ -130,7 +130,13 @@ internal static class JobFixture
     private static void CrossTown(string output,string mode)
     {
         Write(output,"base-travel");Write(output+"-destination","destination");var a=ReadFixture(output);var b=ReadFixture(output+"-destination");var ar=new SaveRepository(a);var br=new SaveRepository(b);long now=JobCalendar.At(2027,7,15,12);
-        void Gate(GameState s){for(int z=10;z<24;z++)for(int x=28;x<43;x++){s.Town.Tiles[z*Town.Width+x]=(byte)Terrain.Grass;s.Town.Elevation[z*Town.Width+x]=0;}for(int i=s.Town.GroundCount-1;i>=0;i--){var g=s.Town.Ground[i];if(g.X>=28&&g.X<43&&g.Z>=9&&g.Z<24)s.Town.RemoveGround(i);}s.Space=0;s.X=36.5f;s.Z=14.5f;var n=s.Town.Residents[0];n.Space=0;n.PosX=36.5f;n.PosZ=16;n.X=36;n.Z=16;n.JourneyPhase=0;n.JourneyBuilding=-1;n.JourneyNextX=n.JourneyNextZ=-1;n.Dwell=36000;if(!s.CanWalk(s.X,s.Z,0))throw new Exception("Travel fixture gate must be reachable");}
+        void Gate(GameState s){
+            if(mode=="helipad"){
+                s.Space=0;
+                if(!HelipadSite.TryArrival(s,out s.X,out s.Z))throw new Exception("Travel fixture gate must be reachable");
+                return;
+            }
+            for(int z=10;z<24;z++)for(int x=28;x<43;x++){s.Town.Tiles[z*Town.Width+x]=(byte)Terrain.Grass;s.Town.Elevation[z*Town.Width+x]=0;}for(int i=s.Town.GroundCount-1;i>=0;i--){var g=s.Town.Ground[i];if(g.X>=28&&g.X<43&&g.Z>=9&&g.Z<24)s.Town.RemoveGround(i);}s.Space=0;s.X=36.5f;s.Z=14.5f;var n=s.Town.Residents[0];n.Space=0;n.PosX=36.5f;n.PosZ=16;n.X=36;n.Z=16;n.JourneyPhase=0;n.JourneyBuilding=-1;n.JourneyNextX=n.JourneyNextZ=-1;n.Dwell=36000;if(!s.CanWalk(s.X,s.Z,0))throw new Exception("Travel fixture gate must be reachable");}
         var h=ar.Load()!;var d=br.Load()!;Gate(h);Gate(d);ar.Save(h);br.Save(d);
         if(mode!="helipad"){
             var trip=new OfflineTownTravel(ar,br);trip.Depart(0,now);h=trip.Return(now);JobIdentity target=br.Load()!.Town.Jobs.Npc(0);
@@ -256,7 +262,7 @@ internal static class JobFixture
             if(verify&&(s.Visiting||other.Visiting||s.ProfileLocked(0)||l.Trip.Pending||other.Town.Jobs.Trip.Pending))throw new Exception("Both town cards must finish without an active or duplicated traveller");
         }
         if(verify&&mode=="helipad"&&(other==null||l.Trip.Phase!=OfflineTripPhase.Finished||other.Town.Jobs.Trip.Phase!=OfflineTripPhase.Finished||
-            other.Town.Jobs.GuestProfile!=null||s.Space!=0||Math.Abs(s.X-HelipadSite.CenterX)>.1f||Math.Abs(s.Z-11.3f)>.1f))
+            other.Town.Jobs.GuestProfile!=null||s.Space!=0||Math.Abs(s.X-s.Town.Helipad.CenterX)>.1f||Math.Abs(s.Z-(s.Town.Helipad.Z+HelipadSite.Depth+1.3f))>.1f))
             throw new Exception("The return must release the visitor and save the player at the home pad");
         if(verify&&expected.HasValue&&!completed)throw new Exception("Controller run has not completed its expected errand: "+mode);
         if(verify&&(mode=="maximum-economy"||mode=="maximum-recovery"||mode=="maximum-post-travel")){

@@ -47,7 +47,7 @@ internal static class ResourceTownFixture
             if(state.Town.At(x,z)!=(int)Terrain.Building){state.Town.Tiles[z*Town.Width+x]=(byte)Terrain.Grass;state.Town.Elevation[z*Town.Width+x]=0;}
         for(int z=23;z<=26;z++)for(int x=44;x<=48;x++)state.Town.Tiles[z*Town.Width+x]=(byte)Terrain.Water;
         state.Town.NotifyTerrainChanged();
-        var route=new List<Point>{new("helipad",0,36.5f,11.5f)};
+        var route=new List<Point>{new("helipad",0,state.Town.Helipad.CenterX+.5f,state.Town.Helipad.Z+HelipadSite.Depth+1.5f)};
         foreach(var destination in new[]{new Point("dense-view",0,36.5f,30.5f),new Point("water-view",0,50.5f,30.5f)})AppendPath(state,route,destination);
         foreach(int building in new[]{3,7}){
             BuildingWorld.Entrance(state,building,out float x,out float z);
