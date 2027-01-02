@@ -19,7 +19,7 @@ internal static class HostedNpcVisitChecks
     {
         using var http = new HttpClient { BaseAddress = new Uri(server), Timeout = TimeSpan.FromSeconds(10) };
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60L * offset;
-        int day = (int)((now - 21600) / 86400);
+        int day = CalendarMath.Day(now);
         ulong hostTown = Identity();
         var host = await Seed(connection, hostTown, "NPCHost");
         var source = await Seed(connection, QualifiedHome(hostTown, day), "NPCSource");
@@ -159,7 +159,7 @@ internal static class HostedNpcVisitChecks
             fallback = data.GetGuid(0);
             long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             long offset = offsetMinutes * 60L;
-            Check(data.GetInt64(3) == ((now + offset) / 86400 + 1) * 86400 - offset, "Return was not set to the next day");
+            Check(data.GetInt64(3) == (CalendarMath.Day(now + offset) + 1L) * 86400 + CalendarMath.Boundary - offset, "Overnight visitor must return at the next 05:00 town boundary");
         }
         await Send(http, open, HttpMethod.Post, "/v1/online/gate/open", HttpStatusCode.OK, new { });
         var secondVisit = await Reserve(second);

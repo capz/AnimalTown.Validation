@@ -19,7 +19,7 @@ internal static class OfflineJobChecks
     {Speak(s,service,npc);var offer=Do(service,JobCommandKind.Ask);check(offer.Result==JobResult.ExistingOffer,"explicit ask stores a complete offer");var snapshot=s.Town.Jobs.Offer(s.ActiveProfile,npc);var accepted=Do(service,JobCommandKind.Accept,offer.Job,snapshot.Revision);check(accepted.Result==JobResult.Ok,"explicit acceptance reserves the job and reward");return accepted.Job;}
     internal static void Run(Action<bool,string> check)
     {
-        Deliveries(check);OffersAndBindings(check);QuietDestinations(check);Retrieval(check);RetrievalLimit(check);LegacyRetrievalLimit(check);Shared(check);Clocks(check);
+        Deliveries(check);OffersAndBindings(check);QuietDestinations(check);Retrieval(check);RetrievalLimit(check);LegacyRetrievalLimit(check);Shared(check);Clocks(check);TownCalendar(check);
         Console.WriteLine("Offline errands: physical contexts, stored offers, bound parcels, delivery/retrieval, shared claims, exact rewards and time checks passed");
     }
     private static void Deliveries(Action<bool,string> check)
@@ -170,5 +170,55 @@ internal static class OfflineJobChecks
         service.AdvanceTo(j.DueAt+2);check(s.Town.Residents[0].Friendship==25,"repeated expiry reconciliation cannot repeat a penalty");
         var r=new GameState(27);var rs=Service(r,new Draws(1,0,3,0,0),new Draws());var rid=Accept(r,rs,0,check);var before=r.Town.Jobs.Job(r.Town.Jobs.FindJob(rid));
         rs.AdvanceTo(noon-3600);var after=r.Town.Jobs.Job(r.Town.Jobs.FindJob(rid));check(after.AcceptedAt==before.AcceptedAt-3600&&after.DueAt==before.DueAt-3600,"backwards adjustment shifts live timing anchors together without rerolling");
+    }
+
+    private static void TownCalendar(Action<bool,string> check)
+    {
+        long first=JobCalendar.At(2028,3,1,5);
+        check(!JobCalendar.Season(JobTemplate.FavorInsect,first-1)&&JobCalendar.Season(JobTemplate.FavorInsect,first),
+            "insect jobs start at the first 05:00 of March after leap day");
+        long last=JobCalendar.At(2027,2,18,5);
+        check(JobCalendar.Season(JobTemplate.FavorSnowman,last-1)&&!JobCalendar.Season(JobTemplate.FavorSnowman,last),
+            "snow jobs last until 05:00 after their last advertised day");
+
+        var town=new GameState(410){Tutorial=7};
+        int amsterdam=Enumerable.Range(1,DaylightLocations.Count).Single(id=>DaylightLocations.Get(id).City=="Amsterdam");
+        town.Town.CalendarZone=amsterdam;
+        var service=new VillagerJobService(town,new Draws(1,0,3,0,0),new Draws());
+        long beforeFold=JobCalendar.At(2026,10,25,2,59,59);
+        service.Enable(12401,beforeFold);
+        var parcel=Accept(town,service,0,check);
+        int slot=town.Town.Jobs.FindJob(parcel);
+        var due=town.Town.Jobs.Job(slot).DueAt;
+        service.AdvanceTo(JobCalendar.At(2026,10,25,2));
+        check(town.Town.Jobs.Job(slot).DueAt==due,"a repeated autumn hour does not rebase every overdue timer");
+
+        var visit=new GameState(411){Tutorial=7};
+        visit.Town.CalendarZone=amsterdam;
+        var booking=new VillagerJobService(visit,new Draws(1,2,(int)JobTemplate.FavorVisit-(int)JobTemplate.FavorFruit),new Draws());
+        booking.Enable(12402,JobCalendar.At(2026,3,29,1,55));
+        var id=Accept(visit,booking,0,check);
+        int index=visit.Town.Jobs.FindJob(id);
+        var appointment=visit.Town.Jobs.Job(index);
+        check(appointment.StageAt==JobCalendar.At(2026,3,29,3,5)&&appointment.DueAt==appointment.StageAt+3600,
+            "a home visit booked ten minutes before a skipped local hour opens at a reachable time");
+        booking.AdvanceTo(JobCalendar.At(2026,3,28,12));
+        check(visit.Town.Jobs.Job(index).StageAt==appointment.StageAt,"rewinding the clock does not rewrite a civil appointment");
+        booking.AdvanceTo(appointment.DueAt+1);
+        check(visit.Town.Jobs.FindJob(id)<0,"an unattended visit expires at its original civil deadline");
+
+        var world=new GameState(412){Tutorial=7};
+        var objects=world.ResidentJobs;
+        objects.Enable(12403,first-1);
+        objects.TickWorld(world.X,world.Z);
+        check(objects.DestroyWorldObject(0),"daily ball fixture can remove a spawned ball");
+        objects.AdvanceTo(first);
+        objects.TickWorld(world.X,world.Z);
+        check(objects.DestroyWorldObject(0),"the 05:00 refresh restores a missing ball");
+        objects.AdvanceTo(first-1);
+        objects.TickWorld(world.X,world.Z);
+        objects.AdvanceTo(first);
+        objects.TickWorld(world.X,world.Z);
+        check(!objects.DestroyWorldObject(0),"rolling back across 05:00 cannot replay the daily object refresh");
     }
 }

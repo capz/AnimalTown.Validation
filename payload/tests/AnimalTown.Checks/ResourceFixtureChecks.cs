@@ -12,7 +12,7 @@ internal static class ResourceFixtureChecks
         check(a.Card.Files.Keys.SequenceEqual(b.Card.Files.Keys)&&a.Card.Files.All(f=>b.Card.Files[f.Key].SequenceEqual(f.Value)),"same explicit resource instant/seed produces byte-identical production records");
         check(a.Canonical.SequenceEqual(b.Canonical)&&a.Checkpoint.SequenceEqual(b.Checkpoint),"canonical projection and streamed checkpoint are deterministic");
         var state=a.State;var clock=ResourceTownFixture.Clock(instant,out int packed);
-        check(packed==a.PackedClock&&clock.CalendarMonth==state.Town.Month&&TerrainTiles.Season(clock.CalendarMonth)==3&&state.Town.Traffic.Winter&&state.Town.Traffic.Snow?.Packed.Length==SnowWear.Bytes,"actual winter calendar and snow state survive production save reload");
+        check(packed==a.PackedClock&&clock.TownMonth==state.Town.Month&&TerrainTiles.Season(clock.TownMonth)==3&&state.Town.Traffic.Winter&&state.Town.Traffic.Snow?.Packed.Length==SnowWear.Bytes,"actual winter calendar and snow state survive production save reload");
         check(state.Town.Traffic.Snow!.Packed.Any(v=>v!=0)&&state.Town.Traffic.Snow.RecoveryStamps?.Any(v=>v!=0)==true,"maximum winter checkpoint retains real snow wear and recovery stamps");
         int originalClock=NativeCalendar.Time,originalSecond=NativeCalendar.Second;
         try{
