@@ -13,8 +13,8 @@
       },
       "Capz.Hypercube.Core": {
         "type": "Transitive",
-        "resolved": "0.1.0-preview.64.1",
-        "contentHash": "2BTlr3a24pm5gEQW8Ti1q0rCcAQQbJtbtzx/PQxPigm9evtJqUkZ1NeR4OKU3YmlI4vB+TyMB2NRjORJn14Eag=="
+        "resolved": "0.1.0-preview.69.1",
+        "contentHash": "rVPCcpBGN9Vjx8VCZib7WmcA7bptsMYAMf7utAH09pr+jOdtyySr9zG3XXu1/ecuWMCg9UcH+cJdikhfUfoNsw=="
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Transitive",
@@ -32,7 +32,7 @@
       "animaltown.domain": {
         "type": "Project",
         "dependencies": {
-          "Capz.Hypercube.Core": "[0.1.0-preview.64.1, 0.1.0-preview.64.1]"
+          "Capz.Hypercube.Core": "[0.1.0-preview.69.1, 0.1.0-preview.69.1]"
         }
       },
       "animaltown.server": {

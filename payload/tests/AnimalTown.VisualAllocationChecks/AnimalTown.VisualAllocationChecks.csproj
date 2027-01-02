@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
     <Compile Include="../../game/AnimalTown.GameCube/LowPolyTrees.cs" Link="LowPolyTrees.cs" />
+    <Compile Include="../../game/AnimalTown.GameCube/BoxBatch.cs" Link="BoxBatch.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/DroppedItemRenderer.cs" Link="DroppedItemRenderer.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/RainRenderer.cs" Link="RainRenderer.cs" />
     <Compile Include="../../game/AnimalTown.GameCube/SnowEdgeRenderer.cs" Link="SnowEdgeRenderer.cs" />

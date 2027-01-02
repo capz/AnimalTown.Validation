@@ -56,7 +56,7 @@ namespace Dolphin.Graphics
     }
     internal class Mesh : IDisposable
     {
-        internal readonly int NativeBytes;internal bool Disposed;
+        internal int NativeBytes;internal bool Disposed;
         protected Mesh(int bytes){GraphicsMemory.Allocate(bytes);NativeBytes=bytes;}
         public void Dispose(){if(Disposed)throw new Exception("Mesh disposed twice");Disposed=true;GraphicsMemory.Free(NativeBytes);}
     }
@@ -95,6 +95,37 @@ internal static class NativeFrame
 }
 namespace Hypercube.GameCube
 {
+    using Dolphin.Graphics;
+    internal sealed class MeshBatch
+    {
+        internal static int Prepared;
+        internal static bool Decline;
+        private Mesh? cube;
+        internal int Capacity,Count;
+        internal MeshBatch(int capacity,int meshes,int materials){Capacity=capacity;}
+        internal int RegisterMesh(Mesh mesh){cube=mesh;return 0;}
+        internal int RegisterMaterial(Material material)=>0;
+        internal bool TryAdd(int mesh,int material,Vector3 position,Quaternion rotation,Vector3 scale,Color32 tint)=>++Count<=Capacity;
+        internal void Flush(Renderer renderer)=>Count=0;
+        internal int PrepareInstances(int mesh,int material,int budget)
+        {
+            if(Decline)return 0;
+            int vertices=cube!.NativeBytes/16;
+            int bytes=((3+vertices*2+31)&~31)+((3+vertices*10*3+31)&~31);
+            if(bytes>budget)throw new Exception("Insufficient command budget for box palette");
+            GraphicsMemory.Allocate(bytes);cube.NativeBytes+=bytes;Prepared++;
+            return 10;
+        }
+        internal static int PrepareInstances(Dolphin.Graphics.Mesh mesh,Dolphin.Graphics.Material material,int budget)
+        {
+            if(Decline)return 0;
+            int vertices=mesh.NativeBytes/36;
+            int bytes=(3+vertices*(material.Texture==null?4:6)+31)&~31;
+            if(bytes>budget)throw new Exception("Insufficient command budget for tree");
+            GraphicsMemory.Allocate(bytes);mesh.NativeBytes+=bytes;Prepared++;
+            return 1;
+        }
+    }
     internal sealed class DynamicMeshBuffer : IDisposable
     {
         private Dolphin.Graphics.VertexPositionColorTexture[] vertices=Array.Empty<Dolphin.Graphics.VertexPositionColorTexture>();
