@@ -10,40 +10,40 @@ void Prepare(VisualMemoryCoordinator coordinator,GameState state,PortalSystem do
     coordinator.Prepare(state,doors,outdoors,trees,items,buildings,now,deadline);
 }
 var memory=new VisualMemoryPressure();
-memory.Observe(10*1024*1024,0,0,0);
+memory.Observe(10*1024*1024,0,0);
 Check(memory.TryReserve(3*1024*1024,0,false,out int first)&&memory.TryReserve(3*1024*1024,0,false,out _),"independent owners reserve shared physical headroom");
 Check(!memory.TryReserve(4*1024*1024,0,true,out _),"essential allocation still respects other owners and safety reserve");
 memory.Complete(first);
 Check(memory.ReservedBytes==6*1024*1024,"completion cannot spend stale physical sample");
-memory.Observe(7*1024*1024,0,0,1);
+memory.Observe(7*1024*1024,0,1);
 bool thirdAdmitted=memory.TryReserve(3*1024*1024,1,true,out int third);
 Check(memory.ReservedBytes==6*1024*1024&&thirdAdmitted,"committed owner is counted by physical headroom without duplicate reservation");
 memory.Cancel(third);
 Check(memory.ReservedBytes==3*1024*1024,"failed/canceled fully drained owner returns only its reservation");
-var low=new VisualMemoryPressure();low.Observe(1024*1024,2,500000,0);
+var low=new VisualMemoryPressure();low.Observe(VisualMemoryPressure.ReserveBytes+272*1024,500000,0);
 Check(low.UnderPressure&&!low.CanAdmit(1,0,true),"first allocator-failure observation enters backoff");
 Check(low.CanAdmit(0,0)&&low.TryReserve(0,0,false,out int zero)&&zero==0,"zero byte work needs no memory ticket or backoff");
 Check(low.CanAdmit(272*1024,VisualMemoryPressure.FailureBackoffUs,true)&&!low.CanAdmit(1,VisualMemoryPressure.FailureBackoffUs),"essential scene restore can proceed under low memory after backoff");
 Check(!low.CanAdmit(800*1024,VisualMemoryPressure.FailureBackoffUs,true),"essential admission preserves physical safety bytes");
-low.Observe(4*1024*1024,2,500000,1000001);low.Observe(2*1024*1024,2,500000,3000001);low.Observe(4*1024*1024,2,500000,4000001);
+low.Observe(4*1024*1024,0,1000001);low.Observe(2*1024*1024,0,3000001);low.Observe(4*1024*1024,0,4000001);
 Check(low.UnderPressure,"interrupted recovery restarts pressure hysteresis");
-low.Observe(4*1024*1024,2,500000,7000001);Check(!low.UnderPressure,"stable restored headroom exits pressure");
+low.Observe(4*1024*1024,0,7000001);Check(!low.UnderPressure,"stable restored headroom exits pressure");
 low.AllocationFailed(8000,8000000);Check(low.UnderPressure&&!low.CanAdmit(1,8000000,true),"owner budget rejections also back off");
-var bounded=new VisualMemoryPressure();bounded.Observe(int.MaxValue,0,0,0);var tickets=new int[32];
+var bounded=new VisualMemoryPressure();bounded.Observe(int.MaxValue,0,0);var tickets=new int[32];
 for(int i=0;i<tickets.Length;i++)Check(bounded.TryReserve(1,0,false,out tickets[i]),"bounded simultaneous-owner reservation");
 Check(!bounded.TryReserve(1,0,true,out _),"ticket capacity cannot overwrite a live owner");
 for(int i=0;i<1000;i++)Check(bounded.TryReserve(0,0,false,out int empty)&&empty==0,"zero byte work never consumes ticket slots");
 for(int i=0;i<tickets.Length;i++)bounded.Cancel(tickets[i]);
 Check(bounded.ReservedBytes==0,"canceling all drained owners releases every ticket byte");
-var waiting=new VisualMemoryPressure();waiting.Observe(3*1024*1024,0,0,0);
+var waiting=new VisualMemoryPressure();waiting.Observe(3*1024*1024,0,0);
 Check(!waiting.TryReserve(3*1024*1024,0,true,out _)&&waiting.UnderPressure&&waiting.WaitingPeakBytes==3*1024*1024,"denied essential admission requests reclamation even above the low watermark");
-Check(waiting.FailureCount==0&&waiting.RetryAt==0&&!waiting.TryReserve(1,0,false,out _),"headroom denial blocks speculative allocation without inventing allocator failure or retry latency");
-waiting.Observe(5*1024*1024,0,0,1);
+Check(waiting.FailedRequestBytes==0&&waiting.RetryAt==0&&!waiting.TryReserve(1,0,false,out _),"headroom denial blocks speculative allocation without inventing allocator failure or retry latency");
+waiting.Observe(5*1024*1024,0,1);
 Check(waiting.TryReserve(3*1024*1024,1,true,out int admitted),"reclaimed headroom admits essential work while recovery hysteresis remains active");
-waiting.Cancel(admitted);waiting.Observe(5*1024*1024,0,0,3000001);
+waiting.Cancel(admitted);waiting.Observe(5*1024*1024,0,3000001);
 Check(!waiting.UnderPressure,"fulfilled essential demand does not leave permanent pressure");
-var abandoned=new VisualMemoryPressure();abandoned.Observe(3*1024*1024,0,0,0);abandoned.TryReserve(4*1024*1024,0,true,out _);
-abandoned.Observe(3*1024*1024,0,0,1000001);abandoned.Observe(3*1024*1024,0,0,4000001);
+var abandoned=new VisualMemoryPressure();abandoned.Observe(3*1024*1024,0,0);abandoned.TryReserve(4*1024*1024,0,true,out _);
+abandoned.Observe(3*1024*1024,0,1000001);abandoned.Observe(3*1024*1024,0,4000001);
 Check(!abandoned.UnderPressure&&abandoned.WaitingPeakBytes==0,"a doorway reversal expires canceled demand instead of pinning pressure forever");
 CompletedReservationChecks.Run(Check);
 
@@ -84,20 +84,20 @@ Check(manager.Pressure.ReservedBytes>0,"in-flight disc/native owner retains a me
 state.Space=0;Model.CompleteDeferred();
 Prepare(manager,state,doors,false,trees,items,buildings,Clock.Timestamp,Clock.Timestamp+1000);
 Check(manager.Pressure.ReservedBytes==0&&Model.Live==0,"reversed doorway drops completed unused result and its ticket without a leak");
-NativeMemory.FreeBytes=1024*1024;TextureCache.Unused=1;items.Eligible=trees.Eligible=true;
+NativeMemory.AvailableBytes=1024*1024;TextureCache.Unused=1;items.Eligible=trees.Eligible=true;
 Prepare(manager,state,doors,false,trees,items,buildings,Clock.Timestamp,Clock.Timestamp+1000);
 Check(TextureCache.Unused==0&&items.Eligible&&trees.Eligible,"pressure reclaims one owner with cache before category priority");
 Prepare(manager,state,doors,false,trees,items,buildings,Clock.Timestamp,Clock.Timestamp+1000);
 Check(!items.Eligible&&trees.Eligible,"a subsequent bounded grant retires an unused outdoor category");
 buildings.Dispose();Check(Model.Live==0&&ModelInstance.Live==0&&Model.Bytes==0,"teardown releases every model and instance exactly once");
-NativeMemory.FreeBytes=10*1024*1024;state.Space=0;Clock.Timestamp+=10000000;
+NativeMemory.AvailableBytes=10*1024*1024;state.Space=0;Clock.Timestamp+=10000000;
 BuildingWorld.Entrance(state,0,out state.X,out state.Z);state.Z+=3;
-var startup=new BuildingRenderer(new Transform()){Memory=new VisualMemoryPressure()};startup.Memory.Observe(NativeMemory.FreeBytes,NativeMemory.Failures,0,Clock.Timestamp);
+var startup=new BuildingRenderer(new Transform()){Memory=new VisualMemoryCoordinator().Pressure};startup.Memory.Observe(NativeMemory.AvailableBytes,0,Clock.Timestamp);
 Model.FailNativeNext=true;startup.AdvanceLoading(state);startup.AdvanceLoading(state);
 Check(Model.Live==0&&startup.RequiredWorkPending&&startup.Ready(0)&&startup.Memory.ReservedBytes==0,"generic SDK startup error with native allocator evidence retries without leaking or marking art unavailable");
 loads=Model.Loads;startup.AdvanceLoading(state);Check(Model.Loads==loads,"startup allocation retry observes backoff");
 Clock.Timestamp+=VisualMemoryPressure.FailureBackoffUs+1;
-bool startupReady=false;for(int i=0;i<64&&!startupReady;i++){startup.Memory.Observe(NativeMemory.FreeBytes-Model.Bytes,NativeMemory.Failures,0,Clock.Timestamp);startupReady=startup.AdvanceLoading(state);Clock.Timestamp++;}
+bool startupReady=false;for(int i=0;i<64&&!startupReady;i++){startup.Memory.Observe(NativeMemory.AvailableBytes-Model.Bytes,0,Clock.Timestamp);startupReady=startup.AdvanceLoading(state);Clock.Timestamp++;}
 Check(startupReady&&startup.Ready(0)&&startup.Ready(1)&&startup.Ready(KobanSite.Definition)&&Model.Live>0&&Model.Live<BuildingCatalog.Count*2,"startup recovers just the visible shared exterior definitions after memory returns");
 startup.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"retrying startup preserves teardown ownership");
 state.Space=1;state.Town.Residents[0].Space=TownShop.Room;
@@ -127,9 +127,9 @@ for(int i=0;i<ModelMemoryCatalog.Count;i++){
     int at=16+i*ModelMemoryCatalog.Stride;Put(at,160);Put(at+8,8192);Put(at+12,1024);
     Put(at+16,8192+192+1024+ModelMemoryPlan.LoadGuardBytes);Put(at+20,8192+192+2048+ModelMemoryPlan.LoadGuardBytes);
 }
-var catalog=new ModelMemoryCatalog(catalogBytes);NativeMemory.Failures=0;
+var catalog=new ModelMemoryCatalog(catalogBytes);NativeMemory.PendingFailure=0;
 Check(catalog.StartupPeak(0,0)==catalog.StartupPeak(0,false)-1024&&catalog.StartupPeak(0,4)==catalog.StartupPeak(0,false)+3*1024,"cooked per-instance upper bound charges every same-species visitor/player instance without duplicating shared model cost");
-var humanMemory=new VisualMemoryPressure();humanMemory.Observe(VisualMemoryPressure.SafetyBytes+2048,0,0,Clock.Timestamp);
+var humanMemory=new VisualMemoryPressure();humanMemory.Observe(VisualMemoryPressure.ReserveBytes+2048,0,Clock.Timestamp);
 var humanAdmission=new StartupModelAdmission(humanMemory,catalog);
 bool firstHuman=humanAdmission.TryReserveInstance(1,Clock.Timestamp,out int firstHumanTicket);
 bool secondHuman=humanAdmission.TryReserveInstance(2,Clock.Timestamp,out int secondHumanTicket);
@@ -138,7 +138,7 @@ Check(humanMemory.UnderPressure&&firstHuman&&secondHuman&&humanMemory.ReservedBy
 Check(!humanAdmission.TryReserveInstance(1,Clock.Timestamp,out _),"additional online instances cannot spend the physical safety reserve or another actor's ticket");
 humanMemory.Cancel(firstHumanTicket);humanMemory.Cancel(secondHumanTicket);
 Check(humanMemory.ReservedBytes==0&&humanAdmission.Active<0,"drained live-instance admission returns its tickets without owning a startup load");
-var startupMemory=new VisualMemoryPressure();startupMemory.Observe(NativeMemory.FreeBytes,0,0,Clock.Timestamp);
+var startupMemory=new VisualMemoryCoordinator().Pressure;startupMemory.Observe(NativeMemory.AvailableBytes,0,Clock.Timestamp);
 var admission=new StartupModelAdmission(startupMemory,catalog);
 Check(admission.Peak(0,2)==catalog.StartupPeak(0,2)&&admission.Active<0&&startupMemory.ReservedBytes==0,"startup can prioritize its actual next package peak without allocating an admission ticket");
 Check(admission.Begin(0,true,Clock.Timestamp)&&admission.ReservedPeak==catalog.StartupPeak(0,true),"startup reserves its actual selected-species two-instance package plan before native load");
@@ -146,14 +146,14 @@ var loaded=Model.LoadAsync("fox").GetAwaiter().GetResult();admission.Validate(lo
 var npc=loaded.CreateInstance(512*1024);var player=loaded.CreateInstance(512*1024);
 Check(startupMemory.ReservedBytes==admission.ReservedPeak,"startup admission holds through both instance allocations");
 admission.Complete();Check(admission.Active<0&&startupMemory.ReservedBytes>0,"published startup retains debt until physical sample");
-npc.Dispose();player.Dispose();loaded.Dispose();startupMemory.Observe(NativeMemory.FreeBytes,0,0,Clock.Timestamp);
+npc.Dispose();player.Dispose();loaded.Dispose();startupMemory.Observe(NativeMemory.AvailableBytes,0,Clock.Timestamp);
 Check(startupMemory.ReservedBytes==0,"successful startup debt becomes real physical ownership exactly once");
 Check(admission.Begin(1,false,Clock.Timestamp),"next startup species admits after physical refresh");
 Model.FailNativeNext=true;Exception? failure=null;
 try{Model.LoadAsync("bunny").GetAwaiter().GetResult();}catch(Exception error){failure=error;}
 Check(failure!=null&&admission.Fail(failure,Clock.Timestamp)&&startupMemory.ReservedBytes==0&&admission.Active<0,"evidenced generic SDK allocation failure retries after fully drained owner releases its ticket");
 Check(!admission.Begin(1,false,Clock.Timestamp),"startup model retry cannot churn during failure backoff");
-Clock.Timestamp+=VisualMemoryPressure.FailureBackoffUs+1;startupMemory.Observe(NativeMemory.FreeBytes,NativeMemory.Failures,0,Clock.Timestamp);
+Clock.Timestamp+=VisualMemoryPressure.FailureBackoffUs+1;startupMemory.Observe(NativeMemory.AvailableBytes,0,Clock.Timestamp);
 Check(admission.Begin(1,false,Clock.Timestamp),"essential startup retry does not wait for optional pressure hysteresis");
 Check(!admission.Fail(new InvalidDataException("Malformed model"),Clock.Timestamp)&&startupMemory.ReservedBytes==0,"malformed model with no allocator failure remains fatal instead of an endless memory retry");
 Check(admission.Begin(2,false,Clock.Timestamp),"a distinct startup owner can be admitted after nonallocation failure");
@@ -164,7 +164,7 @@ Check(admission.BeginInstance(3,Clock.Timestamp)&&admission.ReservedPeak==1024+M
 admission.Cancel();Check(startupMemory.ReservedBytes==0,"canceled instance admission returns its complete ticket");
 state.Space=0;BuildingWorld.Entrance(state,0,out float entryX,out float entryZ);state.X=entryX;state.Z=entryZ;
 var prefetchBuildings=new BuildingRenderer(new Transform());while(!prefetchBuildings.AdvanceLoading(state)){}
-NativeMemory.FreeBytes=10*1024*1024;NativeMemory.Failures=0;Clock.Timestamp+=10000000;
+NativeMemory.AvailableBytes=10*1024*1024;NativeMemory.PendingFailure=0;Clock.Timestamp+=10000000;
 var prefetchMemory=new VisualMemoryCoordinator();loads=Model.Loads;
 Prepare(prefetchMemory,state,doors,true,trees,items,prefetchBuildings,Clock.Timestamp,Clock.Timestamp+1000);
 Check(Model.Loads==loads,"required coordinator phase cannot spend headroom on speculative nearby rooms");
@@ -177,7 +177,7 @@ doors.Actors[0].Phase=DoorPhase.Waiting;doors.Actors[0].Source=new ActorLocation
 Model.DeferNext=true;Prepare(prefetchMemory,state,doors,true,trees,items,prefetchBuildings,Clock.Timestamp,Clock.Timestamp+1000);
 Check(Model.Loads==loads+1&&prefetchMemory.Pressure.ReservedBytes>0,"an explicit door request starts one room part and owns its allocation ticket");
 doors.Actors[0].Phase=DoorPhase.Idle;
-Model.CompleteDeferred();NativeMemory.FreeBytes=600*1024;Clock.Timestamp+=1000000;
+Model.CompleteDeferred();NativeMemory.AvailableBytes=600*1024;Clock.Timestamp+=1000000;
 Prepare(prefetchMemory,state,doors,true,trees,items,prefetchBuildings,Clock.Timestamp,Clock.Timestamp);
 Check(prefetchMemory.Pressure.ReservedBytes==0&&Model.Live==exteriorCount,"reversed explicit room read drains with zero adoption credit and never allocates an instance");
 prefetchBuildings.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"canceled room demand retains exact source-model ownership");
@@ -187,7 +187,7 @@ prefetchBuildings.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"canceled
 state.Space=0;state.X=140;state.Z=140;doors.Actors[0].Phase=DoorPhase.Idle;
 var scheduledBuildings=new BuildingRenderer(new Transform());while(!scheduledBuildings.AdvanceLoading(state)){}
 var scheduler=new VisualMemoryCoordinator();var credit=new VisualResidencyBudget();
-state.Space=1;NativeMemory.FreeBytes=1024*1024;NativeMemory.ReadCostUs=2500;
+state.Space=1;NativeMemory.AvailableBytes=1400*1024;NativeMemory.ReadCostUs=2500;
 TextureCache.Unused=2;TextureCache.TrimCostUs=2000;
 Clock.Timestamp+=10000000;long preparationAt=Clock.Timestamp;
 Clock.Timestamp+=3000;scheduler.RefreshDemand(state,doors,scheduledBuildings,preparationAt);
@@ -196,29 +196,25 @@ Check(Clock.Timestamp-preparationAt==5500&&credit.Remaining==1000,"expensive dem
 int scheduledLoads=Model.Loads,scheduledInstances=ModelInstance.Live;Model.DeferNext=true;
 scheduler.Prepare(state,doors,false,trees,items,scheduledBuildings,preparationAt,workDeadline);credit.End();
 Check(Model.Loads==scheduledLoads+1&&ModelInstance.Live==scheduledInstances,"one required part starts despite bookkeeping longer than the work budget");
-Check(credit.Remaining==0&&TextureCache.Unused==1,"optional reclaim consumes only remaining credit after required work");
+Check(credit.Remaining==0&&TextureCache.Unused==2,"a large grant refresh consumes remaining credit before optional reclaim");
 
-// A stuck worker and an adoption denied CPU credit are distinguishable without
-// repeating a diagnostic every presentation.
+// A pending read retains its reservation across exhausted grants.
 Clock.Timestamp+=1000001;scheduler.RefreshDemand(state,doors,scheduledBuildings,Clock.Timestamp);
 workDeadline=credit.Begin(afterDraw:true);
-int waits=Dolphin.Diagnostics.DebugOverlay.Lines.Count(line=>line.Contains("BUILDING PART WAIT"));
 scheduler.Prepare(state,doors,false,trees,items,scheduledBuildings,Clock.Timestamp,workDeadline);credit.End();
-Check(Dolphin.Diagnostics.DebugOverlay.Lines.Count(line=>line.Contains("BUILDING PART WAIT"))==waits+1&&
-    Dolphin.Diagnostics.DebugOverlay.Lines.Last(line=>line.Contains("BUILDING PART WAIT")).Contains("completed 0 deadlineDebt 0"),"one delayed-load diagnostic identifies an incomplete worker");
-scheduler.Prepare(state,doors,false,trees,items,scheduledBuildings,Clock.Timestamp,workDeadline);
-Check(Dolphin.Diagnostics.DebugOverlay.Lines.Count(line=>line.Contains("BUILDING PART WAIT"))==waits+1,"pending wait diagnostics remain once per load");
+Check(scheduler.Pressure.ReservedBytes>0&&Model.Loads==scheduledLoads+1&&ModelInstance.Live==scheduledInstances,
+    "a delayed worker keeps its original owner without publishing or starting a second load");
 
 Model.CompleteDeferred();Clock.Timestamp+=1000001;
 preparationAt=Clock.Timestamp;Clock.Timestamp+=3000;scheduler.RefreshDemand(state,doors,scheduledBuildings,preparationAt);
 workDeadline=credit.Begin(afterDraw:false);Model.InstanceCostUs=1100;
 scheduler.Prepare(state,doors,false,trees,items,scheduledBuildings,preparationAt,workDeadline);credit.End();
 Check(ModelInstance.Live==scheduledInstances+1&&Model.Loads==scheduledLoads+1&&!scheduledBuildings.ReadyForSpace(state,1),"completed required part adopts before optional reclamation and no second part starts in that call");
-Check(TextureCache.Unused==1&&credit.Remaining==0,"an indivisible required adoption overrun prevents optional reclaim work");
+Check(TextureCache.Unused==2&&credit.Remaining==0,"an indivisible required adoption overrun prevents optional reclaim work");
 Clock.Timestamp+=200000;scheduler.RefreshDemand(state,doors,scheduledBuildings,Clock.Timestamp);
 workDeadline=credit.Begin(afterDraw:true);
 scheduler.Prepare(state,doors,false,trees,items,scheduledBuildings,Clock.Timestamp,workDeadline);credit.End();
-Check(Model.Loads==scheduledLoads+1&&TextureCache.Unused==1,"after-draw opportunity cannot replenish exhausted CPU credit");
+Check(Model.Loads==scheduledLoads+1&&TextureCache.Unused==2,"after-draw opportunity cannot replenish exhausted CPU credit");
 
 Model.InstanceCostUs=0;TextureCache.TrimCostUs=0;TextureCache.Unused=0;NativeMemory.ReadCostUs=0;
 Clock.Timestamp+=1000001;scheduler.RefreshDemand(state,doors,scheduledBuildings,Clock.Timestamp);
@@ -228,14 +224,15 @@ Check(Model.Loads==scheduledLoads+2&&ModelInstance.Live==scheduledInstances+1,"t
 Clock.Timestamp+=1000001;scheduler.RefreshDemand(state,doors,scheduledBuildings,Clock.Timestamp);
 workDeadline=credit.Begin(afterDraw:true);Clock.Timestamp=workDeadline+500;
 scheduler.Prepare(state,doors,false,trees,items,scheduledBuildings,Clock.Timestamp,workDeadline);credit.End();
-Check(Dolphin.Diagnostics.DebugOverlay.Lines.Last(line=>line.Contains("BUILDING PART WAIT")).Contains("completed 1 deadlineDebt 500"),"delayed completed-load diagnostic exposes CPU adoption starvation separately");
+Check(ModelInstance.Live==scheduledInstances+1&&scheduler.Pressure.ReservedBytes>0,
+    "an expired deadline retains the completed worker until the next admission opportunity");
 for(int i=0;i<10;i++){
     Clock.Timestamp+=1000001;scheduler.RefreshDemand(state,doors,scheduledBuildings,Clock.Timestamp);
     workDeadline=credit.Begin(afterDraw:false);
     scheduler.Prepare(state,doors,false,trees,items,scheduledBuildings,Clock.Timestamp,workDeadline);credit.End();
 }
 Check(scheduledBuildings.ReadyForSpace(state,1),"required floor and walls eventually complete after expensive preparation and queued reclamation");
-scheduledBuildings.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"bounded scheduler and delayed diagnostics retain exact owner cleanup");
+scheduledBuildings.Dispose();Check(Model.Live==0&&ModelInstance.Live==0,"bounded scheduler and delayed adoption retain exact owner cleanup");
 credit.Begin(afterDraw:false);Clock.Timestamp+=350;credit.End();Clock.Timestamp+=1000000;
 workDeadline=credit.Begin(afterDraw:true);
 Check(credit.Remaining==650&&workDeadline-Clock.Timestamp==650,"draw and preparation gaps preserve only the unused first-opportunity CPU credit");

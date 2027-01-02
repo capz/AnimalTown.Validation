@@ -1,7 +1,7 @@
 """Presentation-clock controller actions with original recording cursors.
 
 These are producer observations, not a qualification decision. A final driver
-must join them to the frozen session and independently decoded video packets.
+must join them to the debugger observations and independently decoded video.
 """
 import math
 import os
@@ -14,26 +14,22 @@ BUTTONS=('A','B','X','Y','Z','L','R','START','D_UP','D_DOWN','D_LEFT','D_RIGHT')
 # replacement for the original controller/video records.
 STARTUP_STEPS=('before-first-action','profile-wait','second-action','home-wait','home-ready')
 STARTUP_MARKERS={
-    'title':'ANIMALTOWN TITLE READY','card-selected':'ANIMALTOWN SAVE CARD SELECTED',
-    'town-load':'ANIMALTOWN TOWN LOAD BEGIN','town-records':'ANIMALTOWN TOWN LOAD RECORDS READY',
-    'town-ready':'ANIMALTOWN TOWN LOAD READY','recovery-begin':'ANIMALTOWN ONLINE RECOVERY BEGIN',
-    'recovery-ready':'ANIMALTOWN ONLINE RECOVERY READY','profile-picker':'ANIMALTOWN PROFILE PICKER BEGIN',
-    'game-start':'ANIMALTOWN GAME START','construct-begin':'ANIMALTOWN GAME CONSTRUCT BEGIN',
-    'construct-ready':'ANIMALTOWN GAME CONSTRUCT READY','world-ready':'ANIMALTOWN READY',
-    'terrain-begin':'ANIMALTOWN STARTUP TERRAIN BEGIN','terrain-ready':'ANIMALTOWN STARTUP TERRAIN READY',
-    'model-begin':'ANIMALTOWN MODEL LOAD BEGIN','model-ready':'ANIMALTOWN MODEL LOAD READY',
-    'buildings-ready':'BUILDINGS READY',
-    'asset-failed':'ANIMALTOWN ASSET LOAD FAILED','admission-wait':'ANIMALTOWN STARTUP ADMISSION WAIT',
-    'session-failed':'ANIMALTOWN SESSION FAILED','town-failed':'TOWN LOAD ERROR:'}
+    'title_ready':'title','card_selected':'card-selected','town_load_begin':'town-load',
+    'town_records_ready':'town-records','town_ready':'town-ready','online_recovery_begin':'recovery-begin',
+    'online_recovery_ready':'recovery-ready','profile_picker_begin':'profile-picker',
+    'game_start':'game-start','game_construct_begin':'construct-begin',
+    'game_construct_ready':'construct-ready','world_ready':'world-ready',
+    'startup_terrain_begin':'terrain-begin','startup_terrain_ready':'terrain-ready',
+    'model_load_begin':'model-begin','model_load_ready':'model-ready','buildings_load_ready':'buildings-ready',
+    'asset_failed':'asset-failed','admission_wait':'admission-wait','session_failed':'session-failed','town_failed':'town-failed'}
 STARTUP_PHASES=('none','before','neutral','pressed','held','released','completed','failed')
 
 
-def startup_observation(run_id,role,step,text,actions,sequence):
-    counts=dict.fromkeys(STARTUP_MARKERS,0)
-    for raw in text.splitlines():
-        line=raw.split('N[OSREPORT]: ',1)[-1]
-        for key,marker in STARTUP_MARKERS.items():
-            if line==marker or line.startswith(marker+' '):counts[key]=min(65535,counts[key]+1)
+def startup_observation(run_id,role,step,events,actions,sequence):
+    counts=dict.fromkeys(STARTUP_MARKERS.values(),0)
+    for event in events:
+        key=STARTUP_MARKERS.get(event['kind'])
+        if key is not None:counts[key]=min(65535,counts[key]+1)
     recorded=actions[:2]
     last=recorded[-1] if recorded else {}
     phase='none' if not recorded else 'before'
@@ -58,7 +54,7 @@ def checked_startup(value,run_id,role):
             type(value['sequence']) is not int or not 1<=value['sequence']<=2147483647 or
             value['step'] not in STARTUP_STEPS):raise ValueError('Malformed startup identity')
     markers=value['markers'];control=value['controller']
-    if type(markers) is not dict or set(markers)!=set(STARTUP_MARKERS) or any(type(n) is not int or not 0<=n<=65535 for n in markers.values()):
+    if type(markers) is not dict or set(markers)!=set(STARTUP_MARKERS.values()) or any(type(n) is not int or not 0<=n<=65535 for n in markers.values()):
         raise ValueError('Malformed startup counters')
     if (type(control) is not dict or set(control)!={'started','completed','phase','cleanup_failed'} or
             any(type(control[k]) is not int for k in ('started','completed')) or
@@ -67,7 +63,7 @@ def checked_startup(value,run_id,role):
     if (control['started']==0)!=(control['phase']=='none') or control['phase']=='completed' and control['completed']!=control['started']:
         raise ValueError('Inconsistent startup controller progress')
     return {'schema':1,'kind':value['kind'],'run_id':run_id,'role':role,'sequence':value['sequence'],'step':value['step'],
-            'markers':{key:markers[key] for key in STARTUP_MARKERS},
+            'markers':{key:markers[key] for key in STARTUP_MARKERS.values()},
             'controller':{key:control[key] for key in ('started','completed','phase','cleanup_failed')}}
 
 

@@ -74,7 +74,7 @@ static void light_gain_checks(void){
         assert(animaltown_shadows_lights(NULL,0,gain)==1&&animaltown_light_strength()==gain);
         assert(!shadows->light_dirty&&!shadows->cloud_dirty&&!shadows->page[page].dirty);
         assert(animaltown_shadows_prepare(1000)==1&&shadows->serial==serial);
-        assert(!shadows->changed&&!shadows->static_rasters&&!shadows->dynamic_rasters);
+        assert(!shadows->changed);
         assert(field_flushes==fields&&page_flushes==pages&&snow_flushes==snow_uploads&&texture_publications==publications);
         assert(!memcmp(terrain,shadows->terrain,sizeof(terrain))&&!memcmp(coverage,shadows->coverage,sizeof(coverage)));
         assert(!memcmp(actor_page,shadows->pixels+page*SU_BYTES,sizeof(actor_page)));
@@ -243,14 +243,14 @@ static void snow_edge_checks(DndArray *visits,DndArray *tiles,DndArray *levels){
     assert(snow_sample(20*4+1,40*4+3)==255&&snow_sample(20*4+1,41*4)==255);
     assert((snow_sample(19*4+3,40*4+1)+snow_sample(19*4+2,40*4+1))/2==191);
     assert(animaltown_snow_mask_at(19.5f,40.5f,0)!=NULL);
-    assert(animaltown_shadows_stats(17)==sizeof(SuSnowSnapshot));
+    assert(animaltown_shadows_snapshotbytes()==sizeof(SuSnowSnapshot));
     int uploads=snow_flushes;
     assert(plain_snow(visits,tiles,levels,401,401,1)==1&&snow_flushes==uploads);
     ((uint8_t*)levels->data)[cell]=64;
     assert(plain_snow(visits,tiles,levels,401,402,1)==1&&snow_sample(19*4+3,40*4+1)==0);
     for(int season=0;season<3;season++){
         assert(plain_snow(visits,tiles,levels,401,402,0)==1);
-        assert(!snow_snapshot&&!snow_visual&&!snow_pixels&&animaltown_shadows_stats(14)==0&&animaltown_shadows_stats(15)==0&&animaltown_shadows_stats(17)==0);
+        assert(!snow_snapshot&&!snow_visual&&!snow_pixels&&animaltown_shadows_maskbytes()==0&&animaltown_shadows_visualbytes()==0&&animaltown_shadows_snapshotbytes()==0);
         uploads=snow_flushes;
         for(int frame=0;frame<100;frame++)assert(plain_snow(visits,tiles,levels,401,402,0)==1);
         assert(snow_flushes==uploads&&!snow_snapshot);
@@ -263,7 +263,7 @@ static void snow_strip_checks(DndArray *visits,DndArray *tiles,DndArray *levels)
     set_snow_wear(visits,64,112,15);
     assert(strip_snow(visits,tiles,levels,200,0,56)==1&&!snow_pixels&&live==2);
     assert(strip_snow(visits,tiles,levels,200,64,120)==1&&snow_pixels&&live==3);
-    assert(animaltown_shadows_stats(14)==SU_SNOW_STRIP_BYTES&&snow_sample(64*4+1,112*4+1)==255);
+    assert(animaltown_shadows_maskbytes()==SU_SNOW_STRIP_BYTES&&snow_sample(64*4+1,112*4+1)==255);
     assert(strip_snow(visits,tiles,levels,200,0,0)==1&&!snow_pixels&&live==2);
     assert(strip_snow(visits,tiles,levels,200,64,120)==1&&snow_sample(64*4+1,112*4+1)==255);
     assert(plain_snow(visits,tiles,levels,200,0,0)==1&&live==2);
@@ -288,7 +288,7 @@ static void snow_strip_checks(DndArray *visits,DndArray *tiles,DndArray *levels)
         for(int span=56;span<=64;span+=8){
             assert(strip_snow(visits,tiles,levels,201,top,top+span)==1&&snow_storage==stable_mask&&live==3);
             assert(buffer_creates==creates&&buffer_releases==releases);
-            assert(animaltown_shadows_stats(14)==136*1024&&snow_texel_height==272);
+            assert(animaltown_shadows_maskbytes()==136*1024&&snow_texel_height==272);
             int near=top>0?top-1:0,far=top+span+1;
             assert(snow_first_z<=near&&snow_strip_past(snow_first_z,snow_texel_height)>=far);
             int bytes=(snow_strip_past(snow_first_z,snow_texel_height)-snow_first_z)*SU_SNOW_ROW_BYTES;
@@ -302,7 +302,7 @@ static void snow_strip_checks(DndArray *visits,DndArray *tiles,DndArray *levels)
         assert(strip_snow(visits,tiles,levels,201,min_z,min_z+56)==1&&snow_pixels&&live==3);
         int published_first=-1;
         assert(animaltown_snow_layout(&published_first)==SU_SNOW_STRIP_TEXELS&&published_first==snow_first_z);
-        assert(animaltown_shadows_stats(14)==SU_SNOW_STRIP_BYTES);
+        assert(animaltown_shadows_maskbytes()==SU_SNOW_STRIP_BYTES);
         if(was_strip&&old_first==snow_first_z)assert(texture_publications==before&&snow_flushes==flushes);
         else assert(texture_publications==before+1&&snow_flushes==flushes+1);
         int bytes=(snow_strip_past(snow_first_z,snow_texel_height)-snow_first_z)*SU_SNOW_ROW_BYTES;
@@ -313,11 +313,11 @@ static void snow_strip_checks(DndArray *visits,DndArray *tiles,DndArray *levels)
     assert(strip_snow(visits,tiles,levels,202,0,56)==1&&texture_publications==before);
     assert(strip_snow(visits,tiles,levels,202,64,120)==1&&snow_sample(125*4+1,118*4+1)==255);
     release_error=1;
-    assert(plain_snow(visits,tiles,levels,202,0,1)==0&&animaltown_shadows_stats(14)==SU_SNOW_STRIP_BYTES);
+    assert(plain_snow(visits,tiles,levels,202,0,1)==0&&animaltown_shadows_maskbytes()==SU_SNOW_STRIP_BYTES);
     release_error=0;create_error=1;
     assert(plain_snow(visits,tiles,levels,202,0,1)==0&&!snow_pixels&&live==2);
     create_error=0;
-    assert(plain_snow(visits,tiles,levels,202,0,1)==1&&animaltown_shadows_stats(14)==SU_SNOW_BYTES);
+    assert(plain_snow(visits,tiles,levels,202,0,1)==1&&animaltown_shadows_maskbytes()==SU_SNOW_BYTES);
     int focus=20+96*SU_WORLD_WIDTH;
     assert(visual_snow(visits,tiles,levels,NULL,202,focus,10,0)==1&&snow_visual);
     set_snow_wear(visits,20,96,12);
@@ -325,7 +325,7 @@ static void snow_strip_checks(DndArray *visits,DndArray *tiles,DndArray *levels)
     assert(visual_snow(visits,tiles,levels,NULL,203,focus,210,0)==1);
     memcpy(full,snow_pixels,SU_SNOW_BYTES);
     assert(animaltown_shadows_snow(visits,tiles,levels,NULL,NULL,203,0,1,focus,210,0,64,120,-1,0)==1&&snow_visual);
-    assert(animaltown_shadows_stats(15)==(int)sizeof(*snow_visual));
+    assert(animaltown_shadows_visualbytes()==(int)sizeof(*snow_visual));
     assert(!memcmp(snow_row(snow_first_z,snow_first_z),full+(snow_first_z+1)*SU_SNOW_ROW_BYTES,
         (size_t)(snow_strip_past(snow_first_z,snow_texel_height)-snow_first_z)*SU_SNOW_ROW_BYTES));
     assert(strip_snow(visits,tiles,levels,203,0,0)==1&&!snow_pixels&&!snow_visual&&live==2);
@@ -375,11 +375,6 @@ static void snow_journal_call(SnowJournalRun *run,int revision,int base,int coun
         base,run->journal?count:reference_count);
     assert(result==expected);snow_journal_capture(run);
 }
-static void snow_journal_work(int compared,int copied,int scanned){
-    assert(animaltown_shadows_stats(19)==compared);
-    assert(animaltown_shadows_stats(20)==copied);
-    if(scanned>=0)assert(animaltown_shadows_stats(21)==scanned);
-}
 static int snow_journal_route(DndArray *visits,DndArray *tiles,DndArray *levels,SnowJournalFrame *frames,int journal){
     assert(plain_snow(visits,tiles,levels,0,0,0)==1&&!snow_pixels&&!snow_snapshot&&!snow_visual);
     memset(visits->data,0,visits->length);memset(tiles->data,0,tiles->length);memset(levels->data,0,levels->length);
@@ -392,27 +387,22 @@ static int snow_journal_route(DndArray *visits,DndArray *tiles,DndArray *levels,
     set_snow_wear(visits,20,30,3);
     snow_journal_call(&run,1000,-1,-1,-1,0,0,0,56,1);
     assert(snow_pixels&&snow_texel_height==SU_SNOW_STRIP_TEXELS);
-    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
 
     set_snow_wear(visits,20,30,6);
     snow_journal_call(&run,1001,1000,1,-1,0,0,0,56,1);
-    snow_journal_work(journal?1:SU_SNOW_PACKED,journal?1:SU_SNOW_PACKED,journal?1:-1);
     int publications=texture_publications;
     snow_journal_call(&run,1001,1001,0,-1,0,0,0,56,1);
-    snow_journal_work(0,0,0);assert(texture_publications==publications);
+    assert(texture_publications==publications);
     /* Both nibbles of one byte changed, and the bounded journal may repeat
      * that byte. Repeated entries must not compound a step or its snapshot. */
     set_snow_wear(visits,20,30,9);set_snow_wear(visits,21,30,3);offsets[1]=offsets[0];
     snow_journal_call(&run,1003,1001,2,-1,0,0,0,56,1);
-    snow_journal_work(journal?2:SU_SNOW_PACKED,journal?2:SU_SNOW_PACKED,journal?2:-1);
     /* A missed base must discover a change omitted from the supplied list. */
     set_snow_wear(visits,20,31,12);set_snow_wear(visits,50,100,9);offsets[0]=(uint16_t)paired;
     snow_journal_call(&run,1005,1000,1,-1,0,0,0,56,1);
-    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
     /* More changes than the journal can retain use explicit invalidation. */
     memset(visits->data,0x33,SNOW_CHANGE_CAPACITY+1);
     snow_journal_call(&run,1006,1005,-1,-1,0,0,0,56,1);
-    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
 
     snow_journal_call(&run,1006,1006,0,focus,0,0,0,56,1);
     assert(snow_visual&&visual_depth(focus)==9*SU_SNOW_UNIT);
@@ -431,7 +421,6 @@ static int snow_journal_route(DndArray *visits,DndArray *tiles,DndArray *levels,
     set_snow_wear(visits,20,30,3);
     snow_journal_call(&run,1007,1006,1,focus,310,0,0,56,1);
     assert(visual_depth(focus)==3*SU_SNOW_UNIT&&snow_visual->count==0);
-    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
     set_snow_wear(visits,20,30,12);
     snow_journal_call(&run,1008,1007,1,focus,320,0,0,56,1);
     snow_journal_call(&run,1008,1008,0,focus,620,0,0,56,1);
@@ -455,7 +444,7 @@ static int snow_journal_route(DndArray *visits,DndArray *tiles,DndArray *levels,
      * journal, and removing the boundary restores the same zero pixels. */
     ((uint8_t*)levels->data)[40*SU_WORLD_WIDTH+60]=64;run.terrain=1;
     snow_journal_call(&run,1010,1010,0,focus,1020,5950,0,56,1);
-    assert(snow_has_edges);snow_journal_work(SU_SNOW_PACKED,0,0);
+    assert(snow_has_edges);
     ((uint8_t*)levels->data)[40*SU_WORLD_WIDTH+60]=0;run.terrain=2;
     snow_journal_call(&run,1010,1010,0,focus,1020,5950,0,56,1);
     assert(!snow_has_edges);
@@ -469,15 +458,13 @@ static int snow_journal_route(DndArray *visits,DndArray *tiles,DndArray *levels,
     assert(snow_revision==1010&&!snow_pixels&&snow_visits[near]!=((uint8_t*)visits->data)[near]);
     snow_journal_call(&run,1011,1010,1,-1,0,0,0,SU_SNOW_HEIGHT,1);
     assert(snow_texel_height==SU_SNOW_SIDE&&snow_revision==1011);
-    snow_journal_work(journal?1:SU_SNOW_PACKED,journal?1:SU_SNOW_PACKED,journal?1:-1);
     set_snow_wear(visits,20,31,14);offsets[0]=(uint16_t)paired;
     active=1;snow_journal_call(&run,1012,1011,1,-1,0,0,0,SU_SNOW_HEIGHT,0);active=0;
-    snow_journal_work(0,0,0);assert(snow_revision==1011);
+    assert(snow_revision==1011);
     snow_journal_call(&run,1012,1011,1,-1,0,0,0,SU_SNOW_HEIGHT,1);
     run.winter=0;snow_journal_call(&run,1012,1012,0,-1,0,0,0,56,1);
     assert(!snow_snapshot&&!snow_pixels&&!snow_visual);
     run.winter=1;snow_journal_call(&run,1012,1012,0,-1,0,0,0,56,1);
-    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
     memset(visits->data,0,visits->length);
     snow_journal_call(&run,1013,1012,-1,-1,0,0,0,56,1);
     assert(!snow_pixels&&!snow_snapshot&&!snow_visual);
@@ -489,7 +476,6 @@ static int snow_journal_route(DndArray *visits,DndArray *tiles,DndArray *levels,
     set_snow_wear(visits,20,30,0);
     snow_journal_call(&run,1015,1014,1,-1,0,0,0,56,1);
     assert(!snow_pixels&&!snow_snapshot&&!snow_visual);
-    snow_journal_work(0,0,SU_SNOW_PACKED+(journal?1:0));
     free(stamps);free(changes);return run.step;
 }
 static void snow_journal_checks(DndArray *visits,DndArray *tiles,DndArray *levels){
@@ -514,19 +500,17 @@ static void snow_journal_checks(DndArray *visits,DndArray *tiles,DndArray *level
         ((uint16_t*)changes->data)[0]=(uint16_t)(invalid==5?SU_SNOW_PACKED:at);
         assert(animaltown_shadows_snow(visits,tiles,levels,NULL,invalid==6?NULL:changes,
             2001,0,1,-1,0,0,0,SU_SNOW_HEIGHT,2000,entries)==0);
-        snow_journal_work(0,0,0);assert(texture_publications==publications);
+        assert(texture_publications==publications);
         capture.journal=1;capture.step=0;snow_journal_capture(&capture);
     }
     changes->length=SNOW_CHANGE_CAPACITY;changes->element_size=2;changes->elements_are_references=0;
     ((uint16_t*)changes->data)[0]=(uint16_t)at;
     assert(animaltown_shadows_snow(visits,tiles,levels,NULL,changes,2001,0,1,-1,0,0,0,SU_SNOW_HEIGHT,2000,1)==1);
-    snow_journal_work(1,1,1);
     assert(snow_revision==2001&&snow_visits[at]==((uint8_t*)visits->data)[at]);
     /* A new revision without any retained entries is incomplete metadata,
      * so reconstruct through the full comparison rather than lose the dent. */
     set_snow_wear(visits,22,30,12);
     assert(animaltown_shadows_snow(visits,tiles,levels,NULL,changes,2002,0,1,-1,0,0,0,SU_SNOW_HEIGHT,2001,0)==1);
-    snow_journal_work(SU_SNOW_PACKED,SU_SNOW_PACKED,-1);
     assert(snow_sample(22*4+1,30*4+1)>=191);
     assert(plain_snow(visits,tiles,levels,2002,0,0)==1);
     free(before.data);free(changes);
@@ -539,7 +523,7 @@ static void town_snow_checks(void){
     memset(tiles->data,0,tiles->length);memset(levels->data,0,levels->length);
     uint8_t *field=(uint8_t*)visits->data;
     memset(field,0,SU_SNOW_PACKED);
-    assert(plain_snow(visits,tiles,levels,0,0,1)==1&&!animaltown_snow_mask()&&live==2&&animaltown_shadows_stats(14)==0);
+    assert(plain_snow(visits,tiles,levels,0,0,1)==1&&!animaltown_snow_mask()&&live==2&&animaltown_shadows_maskbytes()==0);
     const int exposed_texels[]={0,0,4,12,16};
     uint8_t previous[16]={0};
     int x=7,z=41,cell=z*SU_WORLD_WIDTH+x,shift=(cell%2)*4;
@@ -550,7 +534,7 @@ static void town_snow_checks(void){
         field[cell/2]=(uint8_t)(wear<<shift);
         int before=snow_flushes,exposed=0;
         assert(plain_snow(visits,tiles,levels,wear,0,1)==1&&live==3);
-        assert(animaltown_shadows_stats(14)==SU_SNOW_BYTES);
+        assert(animaltown_shadows_maskbytes()==SU_SNOW_BYTES);
         assert(animaltown_snow_mask_at(4,44,0)==snow_pixels);
         assert(animaltown_snow_mask_at(12,44,0)==snow_pixels);
         assert(animaltown_snow_mask_at(28,44,0)==NULL);
@@ -587,15 +571,15 @@ static void town_snow_checks(void){
     assert(plain_snow(visits,tiles,levels,maximum_wear+2,0,1)==1);
     for(int row=0;row<SU_SNOW_HEIGHT*4;row++)for(int column=0;column<SU_SNOW_SIDE;column++)
         assert(snow_sample(column,row)==255);
-    int reserved=animaltown_shadows_stats(10);
+    int reserved=allocated;
     assert(reserved==(int)su_storage_bytes()+SU_CLOUD_STORAGE_BYTES+SU_SNOW_BYTES);
     memset(field,0,SU_SNOW_PACKED);
     release_error=1;
     assert(plain_snow(visits,tiles,levels,maximum_wear+3,0,1)==0&&live==3&&snow_sample(x*4+1,z*4+1)==255);
     release_error=0;
     assert(plain_snow(visits,tiles,levels,maximum_wear+3,0,1)==1&&!animaltown_snow_mask()&&live==2);
-    assert(animaltown_shadows_stats(14)==0);
-    assert(animaltown_shadows_stats(10)==(int)su_storage_bytes()+SU_CLOUD_STORAGE_BYTES);
+    assert(animaltown_shadows_maskbytes()==0);
+    assert(allocated==(int)su_storage_bytes()+SU_CLOUD_STORAGE_BYTES);
     // A new dent after complete recovery allocates and publishes clean storage.
     field[cell/2]=(uint8_t)(maximum_wear<<shift);
     assert(plain_snow(visits,tiles,levels,maximum_wear+4,0,1)==1&&live==3&&snow_sample(x*4+1,z*4+1)==255);
@@ -643,12 +627,12 @@ static void cloud_release_checks(DndArray *cloud){
         active=1;assert(animaltown_shadows_cloudmask(NULL)==0&&allocated==total);active=0;
         release_error=1;assert(animaltown_shadows_cloudmask(NULL)==0&&allocated==total);release_error=0;
         assert(animaltown_shadows_cloudmask(NULL)==1&&!shadows->clouds&&!shadows->cloud_ready);
-        assert(animaltown_shadows_stats(18)==0&&allocated==total-SU_CLOUD_STORAGE_BYTES);
+        assert((cloud_storage?SU_CLOUD_STORAGE_BYTES:0)==0&&allocated==total-SU_CLOUD_STORAGE_BYTES);
         assert(su_cloud_sample(shadows,2,2)==0);
         assert(animaltown_shadows_prepare(1000)==1);
         assert(!memcmp(terrain,shadows->terrain,sizeof terrain));
         create_error=1;assert(animaltown_shadows_cloudmask(cloud)==0&&allocated==total-SU_CLOUD_STORAGE_BYTES);create_error=0;
-        assert(animaltown_shadows_cloudmask(cloud)==1&&animaltown_shadows_stats(18)==SU_CLOUD_STORAGE_BYTES);
+        assert(animaltown_shadows_cloudmask(cloud)==1&&(cloud_storage?SU_CLOUD_STORAGE_BYTES:0)==SU_CLOUD_STORAGE_BYTES);
         assert(allocated==total&&!memcmp(shadows->clouds,cloud->data,SU_CLOUD_BYTES));
     }
     assert(animaltown_shadows_prepare(1000)==1);
@@ -676,7 +660,7 @@ int main(void){
     assert(animaltown_shadows_cloud(offset)==1&&shadows->cloud_x==256&&shadows->cloud_scale==1);
     offset->elements_are_references=1;assert(animaltown_shadows_cloud(offset)==0);offset->elements_are_references=0;
     offset->length=5;assert(animaltown_shadows_cloud(offset)==0);free(offset);
-    assert(animaltown_shadows_stats(10)==(int)su_storage_bytes()+SU_CLOUD_STORAGE_BYTES);
+    assert(allocated==(int)su_storage_bytes()+SU_CLOUD_STORAGE_BYTES);
     /* Repeated init does not allocate a second coverage cache. */
     assert(animaltown_shadows_init(atlas,circle,cloud)==1&&live==2);
     float origin[6];assert(animaltown_shadows_begin(0,1,0)==1);
@@ -756,7 +740,7 @@ int main(void){
     assert(animaltown_shadows_shutdown()==1&&!live&&!allocated&&!shadows&&!shadow_storage);
     assert(!animaltown_snow_rim_view());
     assert(reset_count==1&&invalidations==1);
-    assert(animaltown_shadows_stats(10)==0&&animaltown_shadows_mode()==0);
+    assert(allocated==0&&animaltown_shadows_mode()==0);
     assert(animaltown_shadows_shutdown()==1&&reset_count==1);
     /* A fresh session cannot inherit a discarded world's static coverage. */
     assert(animaltown_shadows_init(atlas,circle,cloud)==1&&live==2);

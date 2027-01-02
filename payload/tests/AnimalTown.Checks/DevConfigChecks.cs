@@ -27,9 +27,7 @@ internal static class DevConfigChecks
         var encoded=defaults.Encode();var restored=DevConfig.Decode(encoded);
         check(encoded[3]==10&&encoded.Length==48&&restored.Values[DevConfig.RetiredTerrainCacheIndex]==0&&restored.Values[DevConfig.GroundMipBandsIndex]==1&&restored.Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0,"active diagnostics persist while retired toggles stay unselectable");
         check(new DevConfig().Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0&&legacy.Values[DevConfig.RetiredWarmTerrainPrefetchIndex]==0,"retired warm-prefetch byte stays readable on new and migrated cards");
-        check(defaults.ProfilingMode==3&&restored.ProfilingMode==2&&encoded[4+DevConfig.ProfilingModeIndex]==0,"capture mode is session only; historic overlay preference still loads");
         check(defaults.Values.SequenceEqual(restored.Values),"all dev options survive their own save record");
-        check(defaults.SdkPerformanceOverlay&&!restored.SdkPerformanceOverlay&&encoded[4+DevConfig.SdkPerformanceIndex]==0,"SDK overlay never enters a newly saved record");
         check(!SplitSaveCodec.IsFile("dev_config"),"dev config cannot be counted as a damaged town save");
         check(!DevConfig.IsSetting(14)&&!DevConfig.IsSetting(15),"teleport actions are not startup configuration");
         check(Enumerable.Range(0,DevConfig.Count).Count(DevConfig.IsSetting)==DevConfig.SettingCount,"title debug rows contain every remaining setting exactly once");
@@ -39,7 +37,7 @@ internal static class DevConfigChecks
         sliders.Adjust(8,-1);sliders.Adjust(7,-1);check(sliders.Values[8]==2&&sliders.Values[7]==1&&!DevConfig.IsSetting(7)&&!DevConfig.IsSetting(8),"retired shadow toggles cannot be selected or adjusted");
         sliders.Values[20]=1;rejected=false;try{sliders.Encode();}catch(InvalidOperationException){rejected=true;}check(rejected,"invalid rim increments cannot create an un-restorable config");
         var original=DevConfig.Decode(Convert.FromBase64String("QVREAQEBAAABAQEBAgAAAAAAAAAAAAIAfQABBAAAAADlXYtQ"));
-        check(original.Values[0]==1&&original.Values[20]==125&&original.Values[23]==4&&original.Values[18]==2,"v1 debug file keeps existing options during migration");
+        check(original.Values[0]==0&&original.Values[20]==125&&original.Values[23]==4&&original.Values[18]==2,"v1 debug file keeps existing options during migration");
         var fixedDefaults=new DevConfig();
         check(fixedDefaults.RuntimeMode==6,"productive waits and trust frame clear stay enabled");
         foreach(int option in new[]{1,4,5,6,9,10,12,13,14,15,20,27,28,29,30,32}){
@@ -77,8 +75,15 @@ internal static class DevConfigChecks
             var oldSnow=snow.Encode().Take(44).ToArray();oldSnow[3]=(byte)version;oldSnow[38]=oldSnow[39]=0;Rehash(oldSnow,40);
             var loadedSnow=DevConfig.Decode(oldSnow);check(loadedSnow.Values[34]==11&&loadedSnow.Values[35]==4,"old cards gain snow defaults without growing the record");
         }
-        var sdkOn=new DevConfig().Encode();sdkOn[4+DevConfig.SdkPerformanceIndex]=1;Rehash(sdkOn,44);
-        check(!DevConfig.Decode(sdkOn).SdkPerformanceOverlay,"old cards cannot enable the SDK overlay at process start");
+        foreach(int slot in new[]{0,21,33}){
+            var oldCard=new DevConfig().Encode();oldCard[4+slot]=(byte)(slot==33?3:1);Rehash(oldCard,44);
+            var upgraded=DevConfig.Decode(oldCard);
+            check(!DevConfig.IsSetting(slot)&&upgraded.Values[slot]==0&&upgraded.Encode()[4+slot]==0,
+                "historical profiler slots stay reserved, ignored and cleared on re-save");
+            oldCard[4+slot]++;Rehash(oldCard,44);
+            rejected=false;try{DevConfig.Decode(oldCard);}catch(IOException){rejected=true;}
+            check(rejected,"retired slots still validate their original ranges");
+        }
         var reserved=Convert.FromHexString("4154440200010000010101010200000000000000000000006400010000000016070000003360CDB9");reserved[33]=1;Rehash(reserved,36);
         rejected=false;try{DevConfig.Decode(reserved);}catch(IOException){rejected=true;}check(rejected,"v2 padding cannot enable the new terrain option");
         var current=new DevConfig().Encode().Take(40).ToArray();current[3]=3;current[34]=1;Rehash(current,36);
@@ -147,7 +152,6 @@ internal static class DevConfigChecks
     private static void TexturePreload(Action<bool,string> check)
     {
         var options=new DevConfig{TextureFreeTrees=true,TextureFreeBuildings=true,EnableCliffVisibility=true};
-        options.Adjust(DevConfig.SdkPerformanceIndex,1);
         var legacy=options.Encode();
         check(legacy[3]==13&&DevConfig.Decode(legacy).TexturePreloadKiB==0,"older cards keep the full GX cache");
         foreach(int budget in new[]{128,256,512,0}){
@@ -155,7 +159,7 @@ internal static class DevConfigChecks
             byte[] data=options.Encode();
             var loaded=DevConfig.Decode(data);
             check(loaded.TexturePreloadKiB==budget&&data.Length==52&&data[3]==(budget==0?13:14),"preload budget round-trips and wraps to Off");
-            check(loaded.TextureFreeTrees&&loaded.TextureFreeBuildings&&loaded.EnableCliffVisibility&&!loaded.SdkPerformanceOverlay,"preload preserves prior flags without persisting the overlay");
+            check(loaded.TextureFreeTrees&&loaded.TextureFreeBuildings&&loaded.EnableCliffVisibility,"preload preserves prior flags without persisting the overlay");
             if(budget==0)check(data.SequenceEqual(legacy),"Off restores the old record format");
         }
         options.Adjust(DevConfig.TexturePreloadOption,-1);

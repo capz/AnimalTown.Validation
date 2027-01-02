@@ -24,7 +24,7 @@ internal static class SnowStripDemandChecks
                 }
                 first=Math.Max(0,first);past=Math.Min(Town.Height,past);
                 largest=Math.Max(largest,past+1-Math.Max(0,first-1));samples++;
-                memory.Observe(8*1024*1024,0,0,Clock.Timestamp);
+                memory.Observe(8*1024*1024,0,Clock.Timestamp);
                 check(renderer.PrepareRows(town,first,past)&&NativeShadows.Bytes==136*1024,
                     "sampled normal terrain envelope fits the same 136 KiB strip at "+x+","+step*.5f+" wide "+widescreen);
             }
@@ -32,13 +32,13 @@ internal static class SnowStripDemandChecks
         RenderView.SetWidescreen(false);
         check(samples==1446&&largest==66,"sampled current camera envelopes reach 66 guarded rows, including both town ends and aspect ratios");
         check(NativeShadows.Allocations==1,"normal terrain row-boundary travel keeps one mask allocation across narrow and wide selections");
-        memory.Observe(VisualMemoryPressure.SafetyBytes+1,0,0,Clock.Timestamp);
+        memory.Observe(VisualMemoryPressure.ReserveBytes+1,0,Clock.Timestamp);
         check(renderer.PrepareRows(town,24,88)&&NativeShadows.Bytes==136*1024&&NativeShadows.Allocations==1&&memory.ReservedBytes==0,
             "a warm 66-row strip remains usable under genuine memory pressure without growth or reservation");
         int calls=NativeShadows.Calls;
         check(!renderer.PrepareRows(town,24,90)&&NativeShadows.Calls==calls&&NativeShadows.Bytes==136*1024,
             "a truly wider 68-row demand still requires admitted fallback growth");
-        memory.Observe(8*1024*1024,0,0,Clock.Timestamp);
+        memory.Observe(8*1024*1024,0,Clock.Timestamp);
         check(renderer.PrepareRows(town,24,90)&&NativeShadows.Bytes==256*1024&&NativeShadows.Allocations==2,
             "the original whole-town fallback still admits wider coverage");
         check(renderer.Suspend()&&NativeShadows.Bytes==0,"strip demand replay retires its complete native mask ownership");

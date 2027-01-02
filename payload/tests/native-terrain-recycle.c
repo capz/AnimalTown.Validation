@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "draw_resources.c"
-TownFrameCounters town_frame_counters;
 static bool active;
 int dnd_raw_depth(void){return 0;}
 bool dnd_device_active(void){return active;}
@@ -14,7 +13,7 @@ int main(void){
     DndArray *v=array(12,36),*ix=array(12,2);float *p=(float*)v->data;uint16_t *ids=(uint16_t*)ix->data;
     for(int i=0;i<12;i++){p[i*9]=(float)i;ids[i]=(uint16_t)(i%6);}
     int handle=dnd_mesh_create_range(v,12,ix,12,2,0);assert(handle>0);int bytes=dnd_draw_bytes(handle);
-    town_frame_counters.enabled=1;
+    void *original=find(handle,MESH)->data;
     for(int n=0;n<1000;n++){
         p[0]=(float)n;
         assert(animaltown_mesh_recycle(handle,v,6,ix,6)==1);
@@ -22,7 +21,7 @@ int main(void){
         assert(((DndDrawVertex*)r->data)[0].x==(float)n);
         assert(!memcmp(r->data+6*sizeof(DndDrawVertex),ix->data,12));
     }
-    assert(dnd_draw_live()==1&&town_frame_counters.count[TOWN_MESH_UPDATES]==1000&&town_frame_counters.count[TOWN_MESH_CREATES]==0);
+    assert(dnd_draw_live()==1&&find(handle,MESH)->data==original);
     Resource *r=find(handle,MESH);unsigned char *saved=malloc(bytes);memcpy(saved,r->data,bytes);
     ids[0]=99;assert(animaltown_mesh_recycle(handle,v,6,ix,6)==-1);ids[0]=0;
     p[0]=NAN;assert(animaltown_mesh_recycle(handle,v,6,ix,6)==-1);p[0]=0;

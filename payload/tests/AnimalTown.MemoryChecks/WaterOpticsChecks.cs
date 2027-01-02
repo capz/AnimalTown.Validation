@@ -10,7 +10,7 @@ internal static class WaterOpticsChecks
         long originalClock=Clock.Timestamp;
         bool originalFrame=GraphicsDevice.Default.IsFrameActive;
         void Observe(VisualMemoryPressure policy,int bytes=total)
-            =>policy.Observe(bytes-NativeWater.Bytes,NativeWater.Failures,0,Clock.Timestamp);
+            =>policy.Observe(bytes-NativeWater.Bytes,0,Clock.Timestamp);
         void Prepare(WaterBumpEffect effect,bool visible=true)
             =>effect.Prepare(32,255,0xffffff,visible,NativeWater.Width,NativeWater.Height);
         void Recover(VisualMemoryPressure policy)
@@ -57,29 +57,29 @@ internal static class WaterOpticsChecks
             check(NativeWater.Allocations==allocations,"a disposed water owner cannot reload resources");
 
             NativeWater.Reset();WaterTextureAssets.Reads=0;
-            memory=new VisualMemoryPressure();memory.Observe(2*1024*1024,0,0,Clock.Timestamp);
+            memory=new VisualMemoryPressure();memory.Observe(VisualMemoryPressure.ReserveBytes+1792*1024,0,Clock.Timestamp);
             check(memory.TryReserve(1700*1024,Clock.Timestamp,true,out int essential),"an essential asynchronous owner can reserve its peak before water becomes visible");
             water=new WaterBumpEffect{Memory=memory};Prepare(water);
             check(!water.Active&&NativeWater.Allocations==0&&WaterTextureAssets.Reads==0&&memory.ReservedBytes==1700*1024,"optional optics cannot spend headroom promised to essential owners or read assets while denied");
             memory.Cancel(essential);Prepare(water);Observe(memory);
             check(water.CaptureReady,"water can restore after admission becomes available without requiring a visibility toggle");
-            memory.Observe(700*1024,0,0,Clock.Timestamp);
+            memory.Observe(VisualMemoryPressure.ReserveBytes+444*1024,0,Clock.Timestamp);
             check(!memory.TryReserve(600*1024,Clock.Timestamp,true,out _),"an essential restore can be blocked by preexisting optional optics");
             check(water.Reclaim()&&NativeWater.Bytes==0&&!water.Active,"early residency reclamation frees optional optics even before scene drawing can run");
-            memory.Observe(700*1024+169984,0,0,Clock.Timestamp);
+            memory.Observe(VisualMemoryPressure.ReserveBytes+444*1024+169984,0,Clock.Timestamp);
             check(memory.TryReserve(600*1024,Clock.Timestamp,true,out essential),"actual reclaimed water bytes admit the previously blocked essential restore while preserving safety");
             memory.Cancel(essential);allocations=NativeWater.Allocations;
             for(int i=0;i<30;i++){Clock.Timestamp+=33333;Prepare(water);}
             check(NativeWater.Allocations==allocations&&!water.Active,"ongoing pressure cannot immediately rebuild reclaimed water and oscillate");
             Recover(memory);Prepare(water);
             check(water.CaptureReady&&NativeWater.Allocations==allocations+3,"stable headroom recovery restores the optional effect once");
-            Observe(memory);memory.Observe(700*1024,0,0,Clock.Timestamp);Prepare(water);
+            Observe(memory);memory.Observe(700*1024,0,Clock.Timestamp);Prepare(water);
             check(!water.Active&&NativeWater.Bytes==0,"draw preparation also yields an existing visible capture when pressure starts");
             water.Dispose();
 
             NativeWater.Reset();memory=new VisualMemoryPressure();Observe(memory);
             water=new WaterBumpEffect{Memory=memory};Prepare(water);Observe(memory);
-            memory.Observe(VisualMemoryPressure.LowBytes-1,0,0,Clock.Timestamp);
+            memory.Observe(VisualMemoryPressure.LowBytes-1,0,Clock.Timestamp);
             allocations=NativeWater.Allocations;
             check(memory.UnderPressure&&!water.ReclaimForPressure(),"transient global low-watermark pressure preserves an affordable warm capture");
             Prepare(water);
@@ -89,20 +89,20 @@ internal static class WaterOpticsChecks
             Clock.Timestamp+=VisualMemoryPressure.FailureBackoffUs+1;
             int recoveryPeak=WaterBumpEffect.MapBytes+640*480/2+WaterBumpEffect.AllocationGuardBytes;
             int available=WaterBumpEffect.RecoveryHeadroomBytes+recoveryPeak+8192;
-            memory.Observe(available,0,0,Clock.Timestamp);Prepare(water);
+            memory.Observe(available,0,Clock.Timestamp);Prepare(water);
             check(memory.UnderPressure&&memory.WaitingPeakBytes==0&&!water.Active,"optional recovery waits for stable measured headroom without clearing global pressure");
             Clock.Timestamp+=VisualMemoryPressure.RecoveryGraceUs-1;Prepare(water);
             check(!water.Active&&NativeWater.Allocations==allocations,"water does not allocate before the full recovery grace elapses");
             Clock.Timestamp++;Prepare(water);
             check(water.CaptureReady&&memory.UnderPressure&&memory.ReservedBytes==recoveryPeak,"bounded optics restore below the global high watermark while reserving their full peak");
-            memory.Observe(available-NativeWater.Bytes,0,0,Clock.Timestamp);
+            memory.Observe(available-NativeWater.Bytes,0,Clock.Timestamp);
             allocations=NativeWater.Allocations;
             for(int i=0;i<60;i++){Clock.Timestamp+=33333;check(!water.ReclaimForPressure(),"recovered optics retain their measured safety margin");Prepare(water);}
             check(water.CaptureReady&&NativeWater.Allocations==allocations&&memory.ReservedBytes==0&&!memory.CanAdmit(1,Clock.Timestamp),
                 "local optics recovery neither oscillates nor enables unrelated optional allocations");
-            memory.Observe(WaterBumpEffect.RecoveryHeadroomBytes-1,0,0,Clock.Timestamp);
+            memory.Observe(WaterBumpEffect.RecoveryHeadroomBytes-1,0,Clock.Timestamp);
             check(water.ReclaimForPressure()&&NativeWater.Bytes==0,"falling below the reserved headroom floor retires optics before residency pumps");
-            memory.Observe(WaterBumpEffect.RecoveryHeadroomBytes+recoveryPeak-1,0,0,Clock.Timestamp);Prepare(water);
+            memory.Observe(WaterBumpEffect.RecoveryHeadroomBytes+recoveryPeak-1,0,Clock.Timestamp);Prepare(water);
             Clock.Timestamp+=VisualMemoryPressure.RecoveryGraceUs+1;Prepare(water);
             check(!water.Active&&NativeWater.Allocations==allocations,"recovery cannot consume its headroom floor even when it misses admission by one byte");
             water.Dispose();Observe(memory);

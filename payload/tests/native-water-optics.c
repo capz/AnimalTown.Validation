@@ -243,7 +243,7 @@ static void lifetime_checks(void){
     fail_allocate=1;assert(animaltown_water_prepare(settings,1,255,0xffffff)==1);assert(allocations==before+1);
     for(int i=0;i<20;i++)assert(animaltown_water_prepare(settings,1,255,0xffffff)==1);
     assert(allocations==before+1);
-    active=1;animaltown_water_begin();animaltown_water_scope(2);record_draw(1);assert(stage_count==7&&indirect_count==3&&texgen_count==6&&blend[0]==GX_BM_BLEND&&animaltown_water_stats(16)==3);
+    active=1;animaltown_water_begin();animaltown_water_scope(2);record_draw(1);assert(stage_count==7&&indirect_count==3&&texgen_count==6&&blend[0]==GX_BM_BLEND);
     Pixel p={{75,154,187,120},{52,83},{180,180,180,107},{0},{0},{0},0,0};int registers[4][4];registers_init(registers);run_stages(&p,0,stage_count,registers);assert(registers[0][3]==120);
     int cache=invalidations;animaltown_water_scope(0);assert(invalidations>cache);dnd_draw_backend_tev(NULL,true);assert(stage_count==1&&indirect_count==0&&stages[0].indirect==-1);
     active=0;animaltown_water_prepare(settings,0,0,0);fail_allocate=0;assert(animaltown_water_prepare(settings,1,255,0xffffff)==3);assert(allocations==before+2);

@@ -31,6 +31,9 @@ int main(void)
     reads=closed=0;assert(dnd_gc_card_read(4,"AnimalTown1",output,32)==32&&reads==1&&closed==1&&!memcmp(output,contents,32)&&output[32]==0xee);
     reads=closed=0;assert(dnd_gc_card_read(4,"AnimalTown1",output,8256)==8256&&reads==2&&closed==1&&!memcmp(output,contents,8256));
     reads=closed=0;assert(dnd_gc_card_read(4,"AnimalTown1",output,sizeof(output))==sizeof(contents)&&reads==3&&closed==1&&!memcmp(output,contents,sizeof(contents)));
+    reads=closed=0;assert(animaltown_card_read_at(4,"AnimalTown1",output,8192,8341)==8192&&reads==2&&closed==1&&!memcmp(output,contents+8341,8192));
+    reads=closed=0;assert(animaltown_card_read_at(4,"AnimalTown1",output,8192,24000)==576&&reads==1&&closed==1&&!memcmp(output,contents+24000,576));
+    reads=closed=0;assert(animaltown_card_read_at(4,"AnimalTown1",output,8192,-1)==-EINVAL&&closed==1&&reads==0);
     reads=closed=0;read_error=1;assert(dnd_gc_card_read(4,"AnimalTown1",output,sizeof(output))==-EIO&&closed==1);read_error=-1;
     reads=closed=0;sector_error=-ENODEV;assert(dnd_gc_card_read(4,"AnimalTown1",output,32)==-ENODEV&&closed==1&&reads==0);
     puts("Memory-card read: aligned sector reads, prefixes, boundary crossing, clamping and error cleanup passed");return 0;

@@ -27,7 +27,7 @@ namespace Dolphin.Graphics
         {
             Loads++;
             if(FailNext){FailNext=false;return Task.FromException<Model>(new OutOfMemoryException());}
-            if(FailNativeNext){FailNativeNext=false;NativeMemory.Failures++;return Task.FromException<Model>(new IOException("Invalid model package or insufficient memory"));}
+            if(FailNativeNext){FailNativeNext=false;NativeMemory.PendingFailure=ModelBytes;return Task.FromException<Model>(new IOException("Invalid model package or insufficient memory"));}
             if(DeferNext){DeferNext=false;Deferred=new TaskCompletionSource<Model>();return Deferred.Task;}
             return Task.FromResult(new Model());
         }
@@ -70,8 +70,13 @@ internal static class NativeShadows
 }
 internal static class NativeMemory
 {
-    internal static int FreeBytes=10*1024*1024,Failures,ReadCostUs,ReadCalls,ReadResult=1;
-    internal static int Read(int[] snapshot){ReadCalls++;Dolphin.Timing.Clock.Timestamp+=ReadCostUs;if(ReadResult!=1)return ReadResult;snapshot[0]=FreeBytes-Dolphin.Graphics.Model.Bytes;snapshot[3]=Failures;return 1;}
+    internal static int AvailableBytes=10*1024*1024,PendingFailure,ReadCostUs,ReadCalls,ReadResult=1;
+    internal static int FreeBytes()
+    {
+        ReadCalls++;Dolphin.Timing.Clock.Timestamp+=ReadCostUs;
+        return ReadResult==1?AvailableBytes-Dolphin.Graphics.Model.Bytes:-1;
+    }
+    internal static int TakeFailure(){int size=PendingFailure;PendingFailure=0;return size;}
 }
 internal static class TextureCache { internal static int Unused,TrimCostUs;internal static bool TrimOneUnused(){Dolphin.Timing.Clock.Timestamp+=TrimCostUs;if(Unused<1)return false;Unused--;return true;} }
 internal sealed class LowPolyTrees { internal bool Eligible;internal bool ReleaseUnused(bool outdoors,long now,bool pressure){if(!Eligible||outdoors)return false;Eligible=false;return true;} }

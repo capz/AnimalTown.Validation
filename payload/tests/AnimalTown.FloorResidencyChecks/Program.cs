@@ -23,25 +23,25 @@ floor.Suspend();
 Check(floor.Suspended&&GraphicsDevice.Default.NativeBytes==0,"indoor suspension physically releases every owning floor lease");
 Check(ReferenceEquals(metadata,floor.Metadata)&&floor.Season==season,"floor suspension preserves season and metadata for the existing ARAM geometry");
 Check(floor.NoBorrowers&&floor.Mips.Borrowed==0,"floor suspension clears material, secondary, path fallback and debug mip borrowers before eviction");
-Check(Dolphin.Diagnostics.DebugOverlay.Messages.Last().Contains("owned bytes 3072 -> 0 source bytes 0"),
-    "suspension reports independently verified cache-source eviction, not only cleared renderer references");
+Check(TextureCache.SourceBytesContaining("")==0,
+    "suspension physically evicts every cache source as well as clearing renderer references");
 int releases=TextureCache.Releases;floor.Suspend();
 Check(TextureCache.Releases==releases,"repeated indoor suspension is idempotent");
 Check(!floor.Resume(Clock.Timestamp)&&Dolphin.IO.File.Reads==0,"expired restore budget performs no disc read or native allocation");
-floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(128*1024,0,0,0);
+floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(128*1024,0,0);
 Check(!floor.Resume(1000)&&Dolphin.IO.File.Reads==0,"essential floor restoration waits for usable global headroom");
-floor.Memory.Observe(8*1024*1024,0,0,0);
+floor.Memory.Observe(8*1024*1024,0,0);
 Check(!floor.Resume(1000)&&Dolphin.IO.File.Reads==1&&TextureCache.Loads==0,"restoration starts a byte-only read without exposing a partial floor");
 Check(!floor.Resume(1000)&&TextureCache.Loads==0,"an incomplete floor read never blocks or creates native resources");
 Dolphin.IO.File.CompleteNext();
 Check(!floor.Resume(1000)&&TextureCache.Loads==1&&Dolphin.IO.File.Reads==1,"one pump adopts at most one source and waits for the remaining source");
-floor.Memory.Observe(8*1024*1024,0,0,0);
+floor.Memory.Observe(8*1024*1024,0,0);
 Check(!floor.Resume(1000)&&Dolphin.IO.File.Reads==2,"a shared source is restored once for all matching material slots");
 Dolphin.IO.File.CompleteNext();
 Check(floor.Resume(1000)&&!floor.Suspended&&floor.AllBound,"the exit gate opens only after every floor source has a valid binding");
-Check(Dolphin.Diagnostics.DebugOverlay.Messages.Last().Contains("owned bytes 6144 source bytes 6144"),
-    "restoration reports the exact reloaded owner and source bytes");
-floor.Memory.Observe(8*1024*1024,0,0,0);
+Check(TextureCache.SourceBytesContaining("")==6144&&GraphicsDevice.Default.NativeBytes==6144,
+    "restoration reloads the exact owner and source bytes");
+floor.Memory.Observe(8*1024*1024,0,0);
 Check(floor.Memory.ReservedBytes==0,"completed floor reservations retire on the next physical observation");
 Check(floor.SmallGround&&floor.Source(0)!.Pages[0].Wrap==TextureWrapMode.Repeat&&floor.Source(1)!.Pages[0].Wrap==TextureWrapMode.Mirror,
     "restore uses the 32px neutral ground and preserves per-source addressing");
@@ -69,23 +69,23 @@ Check(floor.Suspended&&GraphicsDevice.Default.NativeBytes==0&&floor.NoBorrowers,
     "reversing after one source upload reclaims partial restoration instead of retaining it indoors");
 Restore(floor);Check(floor.AllBound,"a canceled partial restore remains retryable");
 
-floor=Fixture();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(8*1024*1024,0,0,0);floor.GroundTexture64=true;
+floor=Fixture();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(8*1024*1024,0,0);floor.GroundTexture64=true;
 floor.Upgrade();Check(floor.Memory.ReservedBytes>0,"optional detail reserves its native peak before the read starts");
-floor.Memory.Observe(128*1024,0,0,1);floor.Upgrade();
+floor.Memory.Observe(128*1024,0,1);floor.Upgrade();
 Check(floor.Memory.ReservedBytes==0&&floor.SmallGround,"low headroom cancels an unadopted 64px change while retaining the drawable 32px ground");
 Dolphin.IO.File.CompleteNext();floor.Upgrade();
 int reads=Dolphin.IO.File.Reads;
 for(int repeat=0;repeat<5;repeat++)floor.Upgrade();
 Check(TextureCache.Loads==0&&Dolphin.IO.File.Reads==reads,"sustained pressure causes no upload or repeated disc-read churn");
 
-floor=Fixture();floor.Suspend();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(8*1024*1024,0,0,0);
+floor=Fixture();floor.Suspend();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(8*1024*1024,0,0);
 floor.Resume(1000);Dolphin.IO.File.CompleteNext();TextureCache.FailNext=true;
 Check(!floor.Resume(1000)&&floor.Suspended&&floor.Memory.ReservedBytes==0,"failed adoption cancels its reservation without publishing a partial floor");
 Check(floor.Memory.UnderPressure&&floor.Memory.FailedRequestBytes>0,"owner budget/allocation rejection feeds the global pressure policy");
 reads=Dolphin.IO.File.Reads;
 Check(!floor.Resume(1000)&&Dolphin.IO.File.Reads==reads,"failed floor restoration backs off instead of retrying each frame");
 Clock.Timestamp=VisualMemoryPressure.FailureBackoffUs+1;
-floor.Memory.Observe(8*1024*1024,0,0,Clock.Timestamp);
+floor.Memory.Observe(8*1024*1024,0,Clock.Timestamp);
 Restore(floor);
 Check(floor.AllBound&&!floor.Suspended,"floor allocation failure is recoverable after headroom and retry delay recover");
 
@@ -105,14 +105,14 @@ GraphicsDevice.Default.IsFrameActive=true;bool rejected=false;
 try{floor.Suspend();}catch(InvalidOperationException){rejected=true;}
 Check(rejected,"floor retirement refuses to mutate native resources during a frame");
 
-floor=Fixture();floor.EmptyStartup();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(128*1024,0,0,0);
+floor=Fixture();floor.EmptyStartup();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(128*1024,0,0);
 floor.ChangeSeason(0);
 Check(floor.Suspended&&TextureCache.Loads==0&&Dolphin.IO.File.Reads==0&&GraphicsDevice.Default.NativeBytes==0,
     "initial season setup creates no native floor resources outside global admission");
 Check(!floor.GeometryRetired,"new season setup leaves old geometry retirement pending before new cache admission");
 Check(!floor.Resume(1000)&&Dolphin.IO.File.Reads==0,"startup floor reads wait for essential admission under low headroom");
 Check(floor.NeutralRepeats&&floor.OtherClamps&&floor.Tint.R==120,"async season setup still configures authored material samplers and tints");
-floor.Memory.Observe(8*1024*1024,0,0,0);Restore(floor);
+floor.Memory.Observe(8*1024*1024,0,0);Restore(floor);
 Check(floor.GeometryPending,"the season geometry invalidation survives every asynchronous source-read frame");
 floor.PublishGeometry();floor.Suspend();Restore(floor);
 Check(!floor.GeometryPending,"unchanged-season indoor floor restoration does not request another immutable terrain bake");
@@ -127,7 +127,7 @@ Dolphin.IO.File.CompleteNext();Restore(floor);
 Check(floor.Season==3&&floor.AllBound&&TextureCache.LoadedPaths.Last()=="floor-winter-1.dndtex"&&Dolphin.IO.File.MismatchedAdoptions==0,
     "bytes read for the old season cannot be adopted under the new season's source identity");
 
-floor=Fixture();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(8*1024*1024,0,0,0);floor.GroundTexture64=true;floor.Upgrade();
+floor=Fixture();floor.Memory=new VisualMemoryPressure();floor.Memory.Observe(8*1024*1024,0,0);floor.GroundTexture64=true;floor.Upgrade();
 floor.ChangeSeason(3);floor.GroundTexture64=false;
 Check(floor.Memory.ReservedBytes==0,"season changes cancel reservations for stale optional full-ground detail");
 Restore(floor);

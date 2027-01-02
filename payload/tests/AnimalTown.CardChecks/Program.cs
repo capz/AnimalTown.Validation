@@ -41,15 +41,29 @@ using(var draft=NewVillager()){
         Check(record.Value.Banner!.SequenceEqual(banner)&&record.Value.Icon!.SequenceEqual(icon),"both entries retain card artwork");
         Check(record.Value.Title=="AnimalTown","container retains browser identity");
     }
-    int writes=card.Writes;repository.Save(loaded);Check(card.Writes==writes,"an unchanged save does not rewrite records to change their presentation");
+    int writes=card.Writes;repository.Save(loaded);Check(!repository.DidWrite&&card.Writes==writes,"an unchanged save does not rewrite records to change their presentation");
     long jobNow=AnimalTown.Jobs.JobCalendar.At(2027,7,15,12);loaded.ResidentJobs.Enable(23495,jobNow);repository.Save(loaded);
-    writes=card.Writes;loaded.ResidentJobs.AdvanceTo(jobNow+1);repository.Save(loaded);
-    Console.WriteLine("Clock card writes: "+repository.LastWrittenRecords+" logical / "+repository.LastWrittenBytes+" encoded bytes / "+(card.Writes-writes)+" sectors");
-    // Town schema 11 retains the fixed job-state extension even while pristine;
-    // the extra encoded bytes still fit the same verified card sectors.
-    Check(repository.LastWrittenRecords==4&&repository.LastWrittenBytes==1416&&card.Writes-writes==8,"a pristine job clock writes four logical records and eight verified 8 KiB sectors");
-    loaded.ObserveJobAcre(0);repository.Save(loaded);writes=card.Writes;loaded.ResidentJobs.AdvanceTo(jobNow+2);repository.Save(loaded);
-    Check(repository.LastWrittenRecords==4&&repository.LastWrittenBytes==1416&&card.Writes-writes==8,"an active job clock writes four logical records and eight verified 8 KiB sectors, without an economic rewrite");
+    // Check the actual card image so the game need not retain write counters.
+    Dictionary<string,byte[]> Snapshot()
+    {
+        var current=new TownCardRecords(new NativeCardBlocks(4,false,banner,icon),false);
+        return current.Names().ToDictionary(name=>name,name=>current.Read(name));
+    }
+    void AdvanceClock(long instant)
+    {
+        var before=Snapshot();
+        int sectors=card.Writes;
+        loaded.ResidentJobs.AdvanceTo(instant);
+        repository.Save(loaded);
+        var after=Snapshot();
+        var changed=after.Where(pair=>!before.TryGetValue(pair.Key,out var old)||!old.SequenceEqual(pair.Value)).ToArray();
+        Check(repository.DidWrite&&before.Keys.All(after.ContainsKey)&&changed.Length==4&&
+            changed.Sum(pair=>pair.Value.Length)==1416&&card.Writes-sectors==8,
+            "the job clock updates four logical records, 1416 encoded bytes and eight verified sectors");
+    }
+    AdvanceClock(jobNow+1);
+    loaded.ObserveJobAcre(0);repository.Save(loaded);
+    AdvanceClock(jobNow+2);
     var prefixMeter=new PrefixMeter(adapter);new SaveRepository(prefixMeter).VerifyRevision(loaded);
     Check(prefixMeter.PrefixReads==1&&prefixMeter.EconomicReads==0,"travel verifies the entire economic checksum while retaining only a 100-byte identity prefix");
     prefixMeter.PrefixReads=prefixMeter.EconomicReads=0;var travelPreview=new SaveRepository(prefixMeter).ReadTravelPreview();

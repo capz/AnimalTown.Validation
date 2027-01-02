@@ -1,5 +1,6 @@
-"""Read original lossless recordings, retaining packet positions for joins."""
+"""Read original lossless recordings, hashing every original presentation."""
 import os
+import hashlib
 from pathlib import Path
 import subprocess
 import sys
@@ -8,31 +9,16 @@ import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'docs/performance'))
 from avi_guest_clock import AviGuestClock
-from profile_wire import QualificationAssembler,QualificationError,resource_live_packet
 from resource_windows import WindowError,require
 
 FRAME_BYTES=640*480*3
-BAND_TOP=368
-BAND_BYTES=640*16*3
 
 
-def telemetry_band(frame):
-    require(len(frame) in (FRAME_BYTES,BAND_BYTES),'Recording is not a complete RGB frame or telemetry band')
-    first_row=370 if len(frame)==FRAME_BYTES else 370-BAND_TOP
-    words=[0]*16
-    for bit in range(256):
-        at=((first_row+bit//64*4)*640+bit%64*10+5)*3
-        if frame[at]>128:words[bit//16]|=1<<(bit%16)
-    return words
-
-
-def rgb_frames(path,*,timeout_seconds=600,decoder='ffmpeg',telemetry_only=False):
+def rgb_frames(path,*,timeout_seconds=600,decoder='ffmpeg'):
     """Bound the decoder and its pipe reads, including a stalled child."""
     require(timeout_seconds>0,'Video decoder deadline is invalid')
-    # Decode every original presentation. Only the pixel band used by the wire
-    # crosses the pipe; no frame selection or timing conversion is performed.
-    frame_bytes=BAND_BYTES if telemetry_only else FRAME_BYTES
-    filters='scale=640:480:flags=neighbor'+(',crop=640:16:0:368' if telemetry_only else '')
+    frame_bytes=FRAME_BYTES
+    filters='scale=640:480:flags=neighbor'
     command=[decoder,'-nostdin','-v','error','-threads','1','-i',str(path),'-map','0:v:0',
              '-vf',filters,'-fps_mode','passthrough',
              '-pix_fmt','rgb24','-f','rawvideo','-']
@@ -65,12 +51,8 @@ def rgb_frames(path,*,timeout_seconds=600,decoder='ffmpeg',telemetry_only=False)
                 if not failed:raise WindowError('Video decoder did not stop')
 
 
-def video_packets(inputs,recordings):
-    """Index only explicitly supplied files, never a directory of guessed inputs.
-
-    Valid conflicting duplicates remain fatal. Invalid band decodes are retained
-    with their original positions; the outer verifier checks claimed ranges.
-    """
+def video_frames(inputs,recordings):
+    """Hash the actual decoded RGB frames at the collector's AVI locations."""
     require(type(recordings) is list and 0<len(recordings)<=64,'Missing or excessive original recordings')
     paths=[];seen=set();by_name={}
     for row in recordings:
@@ -83,33 +65,18 @@ def video_packets(inputs,recordings):
     clock=AviGuestClock(paths[0].parent,track_locations=True,paths=paths);total_vi=clock.frames()
     locations={path.name:[] for path in paths}
     for location in clock.presentation_locations:locations[location['file']].append(location)
-    frozen={};live={};invalid=[];unrecognized=[];decoded_count=0
+    digests=[];decoded_count=0
     for path in paths:
         available=locations[path.name];count=0
-        for frame in rgb_frames(path,telemetry_only=True):
+        for frame in rgb_frames(path):
             decoded_count+=1;require(decoded_count<=1000000,'Excessive original video frame count')
             require(count<len(available),'Decoder created frames absent from the original AVI chunks')
             location=available[count];count+=1
-            words=telemetry_band(frame)
-            if words[0] not in (0x4151,0x4152):unrecognized.append(location);continue
-            try:
-                if words[0]==0x4152:
-                    value=resource_live_packet(words)
-                    key=(value['session'],value['sequence'],value['kind'])
-                    if key in live:
-                        require(live[key]['words']==words,'Conflicting original live scene packets')
-                        live[key]['locations'].append(location)
-                    else:live[key]={'words':words,'decoded':value,'locations':[location]}
-                else:
-                    key=(words[2]|words[3]<<16,words[4]|words[5]<<16)
-                    if key not in frozen:frozen[key]={'assembler':QualificationAssembler(),'locations':[],'packets':[]}
-                    frozen[key]['assembler'].add(words);frozen[key]['locations'].append(location)
-                    frozen[key]['packets'].append({'words':words,'location':location})
-            except QualificationError as error:
-                invalid.append({'location':location,'reason':str(error)})
+            digests.append(hashlib.sha256(frame).hexdigest())
         require(count==len(available),'Some original AVI presentations were not decoded')
         inputs.remember(path)
-    return {'frozen':frozen,'live':live,'invalid':invalid,'unrecognized':unrecognized,
+    require(digests,'Original video has no decoded presentations')
+    return {'rgb_sha256':digests,
             'locations':clock.presentation_locations,'presentation_vis':clock.presentations,'total_vi':total_vi}
 
 
@@ -160,7 +127,7 @@ class VideoIndex:
 
 
 def same_cursor(location,cursor):
-    """Compare a reported cursor to an actual original packet boundary."""
+    """Compare a reported cursor to an actual original frame boundary."""
     require(type(cursor) is dict,'Missing recording cursor')
     expected=cursor.get('last_presentation')
     return type(expected) is dict and location==expected

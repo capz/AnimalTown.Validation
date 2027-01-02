@@ -12,18 +12,18 @@ import re
 import subprocess
 import uuid
 
-from profile_wire import qualification_log_packet, QualificationError
-from resource_join import actions, frozen_window, packet_ack
+from external_observer import verify_ack, verify_window
+from resource_join import actions
 from resource_provenance import (Inputs, EvidenceError, HEX40, HEX64, CONFIG_NAMES,
-                                capture, config_identity, json_bytes, schema,
+                                config_identity, json_bytes, schema,
                                 verify_build)
-from resource_video import VideoIndex, video_packets
-from resource_windows import WindowError, markers, native_marker
+from resource_video import VideoIndex, video_frames
+from resource_windows import WindowError
 
 MODES = ('guest-return', 'guest-rooms', 'guest-reconnect')
 CASES = tuple((mode, slot) for mode in MODES for slot in ('A', 'B'))
 MODULE = 'tools/guest_cases.py'
-DERIVATION = 'animaltown-guest-public-native-v1'
+DERIVATION = 'animaltown-guest-public-native-v2'
 BUILD_KEYS = {'version', 'iso', 'nkit_receipt', 'depot', 'revisions',
               'depot_build_receipt', 'package_lock', 'sdk_package', 'engine_package',
               'sdk_config', 'validation_lock', 'validation_receipt', 'validation_manifest'}
@@ -146,31 +146,16 @@ def native_marker_export(text, manifest):
     result = []
     fixed = re.compile(r'ANIMALTOWN ONLINE (CONNECT BEGIN|RECONNECT BEGIN|WSS BEGIN|WSS READY|WORLD SYNC READY|WORLD EXIT|MENU READY|SYNC BEGIN)\s*$')
     journal = re.compile(r'ANIMALTOWN ONLINE JOURNAL phase ([0-4]) revision ([1-9][0-9]*)\s*$')
-    video = re.compile(r'ANIMALTOWN VIDEO ([0-2]) ([01]) output ([1-9][0-9]*)x([1-9][0-9]*)\s*$')
     failure = re.compile(r'ANIMALTOWN ONLINE (LINK|FLOW|RETURN|PUBLICATION|DOWNLOAD) FAILED\b')
     for line in text.splitlines():
-        try:
-            packet = qualification_log_packet(line)
-        except QualificationError as error:
-            raise EvidenceError('Malformed source qualification packet') from error
-        if packet is not None:
-            result.append('ANIMALTOWN QUALIFICATION PACKET ' + ' '.join(f'{word:04x}' for word in packet))
-            continue
-        found = False
-        for marker, count in (('ANIMALTOWN QUALIFICATION START', 4), ('ANIMALTOWN QUALIFICATION EVENT', 6)):
-            values = native_marker(line, marker, count)
-            if values is not None:
-                result.append(marker + ' ' + ' '.join(f'{word:08x}' for word in values)); found = True; break
-        if found:
-            continue
-        match = fixed.search(line) or journal.search(line) or video.search(line)
+        if 'ANIMALTOWN QUALIFICATION ' in line:
+            raise EvidenceError('Legacy recorder output cannot attest an external guest run')
+        match = fixed.search(line) or journal.search(line)
         if match:
             result.append(match.group(0).strip()); continue
         match = failure.search(line)
         if match:
             result.append(match.group(0)); continue  # Preserve failure, omit any raw detail.
-        if re.search(r'ANIMALTOWN READY(?:\s|$)', line):
-            result.append('ANIMALTOWN READY')
     return ('\n'.join(result) + ('\n' if result else '')).encode(), marker_derivation(manifest)
 
 
@@ -287,7 +272,7 @@ def fixture_points(fixture):
     return points, overlap
 
 
-def checked_configurations(inputs, run, text):
+def checked_configurations(inputs, run):
     exact(run['configurations'], CONFIG_NAMES, 'Guest capture requires all six original configuration files')
     paths = {name: str(reference(inputs, row)) for name, row in run['configurations'].items()}
     hashes = config_identity(inputs, paths)
@@ -302,10 +287,8 @@ def checked_configurations(inputs, run, text):
     for octet in data[:12]:
         checksum = ((checksum ^ octet) * 16777619) & 0xffffffff
     require(int.from_bytes(data[12:], 'little') == checksum, 'Damaged original guest video settings')
-    outputs = re.findall(r'^ANIMALTOWN VIDEO ([0-2]) ([01]) output ([1-9][0-9]*)x([1-9][0-9]*)$', text, re.M)
-    require(outputs and all(wide == '0' and width == '640' and height == '480'
-                            for _, wide, width, height in outputs), 'Actual source display aspect is unknown or changed')
-    return hashes, 4/3  # Actual Widescreen=false source display, not report-selected aspect.
+    # Verify the actual debugger-observed output geometry for each scene too.
+    return hashes, 4/3
 
 
 def checked_native(inputs, run, manifest):
@@ -377,74 +360,51 @@ def checked_controls(inputs, run, index, points):
     return controls
 
 
-def world_packet(packet, room=None, mask=None, *, camera=True):
-    require(type(packet) is dict and packet.get('kind') == 'world' and
-            integer(packet.get('session'), 1) and integer(packet.get('sequence'), 1) and
-            packet.get('local_slot') == 2 and packet.get('roster_mask') == 7 and
-            integer(packet.get('flags')) and packet['flags'] & 7 == 7 and
-            (not camera or packet['flags'] & 8) and not packet['flags'] & 64 and
-            all(number(packet.get(axis)) for axis in ('player_x', 'player_z')),
-            'Original world packet lacks the current guest scene/camera/roster')
-    if room is not None: require(packet.get('room') == room, 'Original source is in another room')
-    if mask is not None: require(packet.get('remote_draw_mask') == mask, 'Original remote render mask differs')
+def guest_world(world, room=None, mask=None, *, loading=False):
+    require(type(world) is dict and world.get('online') is True and
+            integer(world.get('session'), 1) and integer(world.get('sequence'), 1) and
+            world.get('local_slot') == 2 and world.get('roster_mask') == 7 and
+            world.get('roster_fresh') is True and world.get('remote_draw_mask') in (0, 1, 2, 3) and
+            integer(world.get('epoch'), 1) and integer(world.get('connection_generation'), 1) and
+            world.get('scene_kind') in ((0, 1, 4) if loading else (0, 1)) and
+            all(number(world.get(axis)) for axis in ('player_x', 'player_z')),
+            'External guest scene lacks its current seat, connection or roster')
+    protocol = world.get('protocol')
+    require(type(protocol) is dict and protocol.get('validated_upgrade') is True and
+            protocol.get('wire_version') == 1 and protocol.get('pong_header_words') == [0x501, world['epoch'], 2],
+            'Guest scene lacks the validated slot-two protocol')
+    if room is not None: require(world.get('room') == room, 'Original source is in another room')
+    if mask is not None: require(world.get('remote_draw_mask') == mask, 'Original remote render mask differs')
 
 
-def original_scenes(video, index, row, qualified):
-    obs = qualified['observations']; first, last = obs['first_sequence'], obs['last_sequence']
-    entries, chronology = {}, []
-    for (session, sequence, _), value in video['live'].items():
-        if session != qualified['session']: continue
-        locations = [location for location in value['locations'] if index.inside(location, row['video_bounds'])]
-        if not locations: continue
-        require(first <= sequence <= last and sequence not in entries, 'Original guest scene sequence/kind conflicts')
-        entries[sequence] = value['decoded']
-        chronology.extend((index.location(location), sequence) for location in locations)
-    chronology.sort()
-    require(all(a[0] < b[0] and a[1] <= b[1] for a, b in zip(chronology, chronology[1:])), 'Original guest scenes were reordered')
-    require(last > first and entries and min(entries) == first and max(entries) in (last-1, last) and
-            len(entries) == max(entries)-first+1, 'Original guest video has a source sequence gap')
-    schedule = ('world', 'world', 'camera_eye', 'camera_eye', 'world', 'world', 'camera_target', 'camera_target')
-    for sequence, packet in entries.items():
-        require(packet['kind'] == schedule[(sequence-first) % 8], 'Guest scene packet schedule differs from owning source')
-        if packet['kind'] == 'world':
-            world_packet(packet, camera=False)
-            require(packet['flags'] & 8 or obs.get('missing_camera_scenes', 0) > 0 and
-                    obs.get('scene_kind_mask', 0) & 16 and packet['remote_draw_mask'] == 0,
-                    'Unexplained missing camera in original guest scene')
-            require(obs['room_mask'] & 1 << packet['room'] and
-                    obs['player_bounds']['x_min'] <= packet['player_x'] <= obs['player_bounds']['x_max'] and
-                    obs['player_bounds']['z_min'] <= packet['player_z'] <= obs['player_bounds']['z_max'] and
-                    packet['remote_draw_mask'] & ~obs['remote_draw_any'] == 0,
-                    'Original guest scene contradicts frozen source observations')
-        else:
-            bounds = obs[packet['kind'] + '_bounds']
-            require(len(packet['coordinates']) == 3 and all(number(value) for value in packet['coordinates']) and
-                    (all(a <= b <= c for a, b, c in zip(bounds['minimum'], packet['coordinates'], bounds['maximum'])) or
-                     obs.get('missing_camera_scenes', 0) > 0 and obs.get('scene_kind_mask', 0) & 16),
-                    'Original camera contradicts frozen source observations')
+def guest_scenes(frames, session, label):
+    require(frames and integer(session, 1), 'Guest window lacks debugger frames')
+    entries = {}
+    connection = None
+    for frame in frames:
+        world = frame.get('world')
+        guest_world(world, loading=label in ('house', 'shop'))
+        require(world['session'] == session and world['sequence'] == frame['presentation'] and
+                frame['presentation'] == frames[0]['presentation'] + len(entries),
+                'Guest debugger presentation is missing, duplicated or reordered')
+        current = world['epoch'], world['connection_generation']
+        require(connection is None or connection == current, 'Guest connection changed during one window')
+        connection = current
+        camera = frame.get('camera')
+        if world['scene_kind'] != 4 or camera is not None:
+            require(type(camera) is dict and (camera.get('width'), camera.get('height')) == (640, 480),
+                    'Guest camera is missing or its 4:3 geometry changed')
+        entries[world['sequence']] = world
+    require(any(value['scene_kind'] != 4 for value in entries.values()), 'Guest window never left loading')
     return entries
 
 
-def camera_coverage(obs, label):
-    # Owning source explicitly records loading as scene kind4 without a world
-    # camera. This is allowed between room states, never as a settled proof.
-    require(integer(obs.get('scene_kind_mask')) and obs['scene_kind_mask'] & ~19 == 0 and
-            integer(obs.get('missing_camera_scenes')) and integer(obs.get('scene_frames'), 1),
-            'Guest capture contains unrelated scene kinds or unknown camera coverage')
-    if obs['missing_camera_scenes']:
-        require(label in ('house', 'shop') and obs['scene_kind_mask'] & 16 and
-                obs['missing_camera_scenes'] < obs['scene_frames'] and obs.get('complete_camera_coverage') is False,
-                'Missing guest cameras are not explained by actual room loading')
-    else:
-        require(obs.get('complete_camera_coverage') is True, 'Guest camera coverage is incomplete')
-
-
 def settled_worlds(entries, first, last, goal):
-    for sequence, packet in entries.items():
-        if first['sequence'] <= sequence <= last['sequence'] and packet['kind'] == 'world':
-            world_packet(packet, first['world']['room'], first['world']['remote_draw_mask'])
-            require(all(abs(packet['player_'+axis]-goal[axis]) <= TOLERANCE for axis in ('x', 'z')),
-                    'Console drifted from its paired state during original settling scenes')
+    for sequence in range(first['sequence'], last['sequence']+1):
+        world = entries.get(sequence)
+        guest_world(world, first['world']['room'], first['world']['remote_draw_mask'])
+        require(all(abs(world['player_'+axis]-goal[axis]) <= TOLERANCE for axis in ('x', 'z')),
+                'Console drifted from its paired state during original settling scenes')
 
 
 def movement_window(bounds, window):
@@ -453,22 +413,18 @@ def movement_window(bounds, window):
 
 
 def observation(inputs, run, row, video, index, window, controls, identifier, slot, room, mask, peer_controls=False):
-    fields = {'name', 'world', 'camera_eye', 'camera_target', 'camera_evidence', 'recording_before',
-              'recording_after', 'screenshot', 'status', 'control_ids'}
+    fields = {'name', 'world', 'camera', 'recording_before', 'recording_after', 'screenshot', 'status', 'control_ids'}
     require(type(row) is dict and set(row) in (fields, fields | {'goal'}), 'Unknown guest scene observation fields')
-    world = row['world']; world_packet(world, room, mask)
-    require(world['session'] == window['qualified']['session'], 'Guest observation belongs to another capture')
-    bounds = packet_ack(inputs, video, index, world, row, window['video_bounds'])
-    exact(row['camera_evidence'], ('camera_eye', 'camera_target'), 'Missing original camera packet observations')
-    for kind in ('camera_eye', 'camera_target'):
-        camera = row[kind]
-        require(camera.get('kind') == kind and camera.get('session') == world['session'] and
-                integer(camera.get('sequence'), 1) and 0 <= world['sequence']-camera['sequence'] <= 16,
-                'Camera packet is stale or belongs to another capture')
-        packet_ack(inputs, video, index, camera, row['camera_evidence'][kind], window['video_bounds'])
+    world = row['world']; guest_world(world, room, mask)
+    require(world['session'] == window['session'], 'Guest observation belongs to another capture')
+    bounds = index.bounds(row['recording_before'], row['recording_after'])
+    require(window['video_bounds'][0] <= bounds[0] <= bounds[1] <= window['video_bounds'][1],
+            'Guest observation lies outside its owning window')
+    verify_ack(index, window['frames'], row)
+    reference(inputs, row['screenshot'])
     status = status_record(inputs, row['status'], identifier, slot)
     actual, actors = pose(status), peers(status)
-    require(actual['room'] == room and actual['epoch'] == window['qualified']['observations']['first_epoch'] and
+    require(actual['room'] == room and actual['epoch'] == world['epoch'] and
             all(abs(actual[axis]-world['player_'+axis]) <= TOLERANCE for axis in ('x', 'z')),
             'Original scene and owning peer-observed console pose differ')
     ids = row['control_ids']
@@ -489,41 +445,15 @@ def observation(inputs, run, row, video, index, window, controls, identifier, sl
             'bounds': bounds, 'sequence': world['sequence']}
 
 
-def checked_capture(inputs, run, row, video, index, text, controls, overlap, expected, aspect):
-    exact(row, ('label', 'start_marker', 'qualification_log', 'recording_start', 'recording_end',
-                'export_cycle_begin', 'export_cycle_end', 'export_cycle_observations', 'observations', 'settles'),
-          'Unknown guest capture fields')
-    path = reference(inputs, row['qualification_log']); qualified, records = capture(inputs, str(path))
-    require(qualified.get('schema') == 2 and qualified.get('valid') is True and
-            qualified.get('source_commit') == expected['source'] and qualified.get('presentation_phase') == 'gameplay' and
-            qualified.get('complete_presentation_coverage') is True, 'Guest frozen capture lacks owning native scene records')
-    obs = qualified.get('observations')
-    require(type(obs) is dict and obs.get('valid') is True and obs.get('invalid') == 0 and
-            obs.get('complete_scene_coverage') is True and obs['scene_frames'] > 0 and
-            obs['first_epoch'] == obs['last_epoch'] > 0 and obs['epoch_changes'] == 0 and
-            obs['first_local_slot'] == obs['last_local_slot'] == 2 and obs['local_slot_changes'] == 0 and
-            obs['first_connection_generation'] == obs['last_connection_generation'] > 0 and obs['connection_changes'] == 0 and
-            obs['roster_all'] == obs['roster_any'] == 7 and obs['fresh_roster_scenes'] == obs['scene_frames'] and
-            obs['missing_roster_scenes'] == 0, 'Guest capture lost camera/slot/connection/current roster coverage')
-    camera_coverage(obs, row['label'])
-    protocol = obs['protocol']
-    require(protocol['validated_upgrade_scenes'] == protocol['validated_pong_scenes'] == obs['scene_frames'] and
-            protocol['wire_version'] == 1 and protocol['pong_header_words'] == [0x501, obs['first_epoch'], 2],
-            'Guest capture lacks actual validated slot-two protocol observations')
-    start = row['start_marker']; exact(start, ('session', 'sequence', 'clock_us', 'line', 'marker_stream_byte_offset'),
-                                      'Unknown guest START marker fields')
-    starts, _ = markers(text); matches = [value for value in starts if value['session'] == qualified['session']]
-    require(len(matches) == 1 and all(start[key] == matches[0][key] for key in ('session', 'sequence', 'clock_us', 'line')) and
-            start['clock_us'] == obs['start_anchor_us'], 'Guest START differs from the native source anchor')
-    offset = sum(len(line.encode()) for line in text.splitlines(keepends=True)[:matches[0]['line_number']-1])
-    require(type(start['marker_stream_byte_offset']) is int and start['marker_stream_byte_offset'] == offset,
-            'Guest START offset does not refer to the derived marker stream')
-    selected = [line for line in text.splitlines() if (packet := qualification_log_packet(line)) is not None and
-                packet[2] | packet[3] << 16 == qualified['session']]
-    require(path.read_text(encoding='utf-8').splitlines() == selected, 'Qualification stream differs from the pinned public native derivation')
-    window = {'qualified': qualified, 'session': qualified['session'],
-              'video_bounds': frozen_window(inputs, video, index, row, qualified, records)}
-    entries = original_scenes(video, index, window, qualified)
+CAPTURE_FIELDS = ('id', 'label', 'observation', 'recording_start', 'recording_end', 'observations', 'settles')
+
+
+def checked_capture(inputs, run, row, video, index, dol, controls, overlap, expected, aspect):
+    exact(row, CAPTURE_FIELDS, 'Unknown guest capture fields')
+    frames = verify_window(inputs, index, dict(row, name=row['label']), dol)
+    entries = guest_scenes(frames, row['id'], row['label'])
+    window = {'frames': frames, 'session': row['id'], 'connection_generation': frames[0]['world']['connection_generation'],
+              'video_bounds': index.bounds(row['recording_start'], row['recording_end'])}
     label = row['label']; inside = label in ('house', 'shop')
     states = ROOM_STATES if inside else ('both-visible',)
     require(type(row['observations']) is list and len(row['observations']) == 2*len(states), 'Required paired room observations are missing')
@@ -545,7 +475,7 @@ def checked_capture(inputs, run, row, video, index, text, controls, overlap, exp
                     require(observed['peers'][peer]['room'] == rooms[peer] and
                             all(abs(observed['peers'][peer][axis]-overlap[role][axis]) <= TOLERANCE for axis in ('x', 'z')),
                             'Hidden actor is distant instead of at the overlapping in-view coordinate')
-                projected = [projection(value['camera_eye']['coordinates'], value['camera_target']['coordinates'],
+                projected = [projection(value['camera']['eye'], value['camera']['target'],
                                         [overlap[role]['x'], .9, overlap[role]['z']], expected['camera_fov_degrees'], aspect)
                              for role in ('owner', 'console', 'guest')]
                 require(all(abs(a[0]-b[0]) > 1/65536 for i, a in enumerate(projected) for b in projected[i+1:]),
@@ -591,13 +521,12 @@ def movement(inputs, run, row, video, index, action_rows):
     require(any(value['kind'] == 'move' and value.get('axes') != [.5, .5] for value in selected), 'Movement has no ordinary stick input')
     require(all(bounds[0] <= index.cursor(value['before']) <= index.cursor(value['after']) <= bounds[1] for value in selected),
             'Movement actions lie outside their original recording range')
-    worlds = [value for value in video['live'].values() if value['decoded']['kind'] == 'world' and
-              any(index.inside(location, bounds) for location in value['locations'])]
+    worlds = [world for sequence, world in video.items() if bounds[0] <= sequence <= bounds[1]]
     for status in (before, after):
-        require(any(value['decoded'].get('local_slot') == 2 and value['decoded'].get('roster_mask') == 7 and
-                    value['decoded'].get('room') == status['room'] and
-                    all(abs(value['decoded']['player_'+axis]-status['observed_pose'][axis]) <= TOLERANCE for axis in ('x', 'z'))
-                    for value in worlds), 'Peer-observed accepted movement is absent from original source video')
+        require(any(world.get('local_slot') == 2 and world.get('roster_mask') == 7 and
+                    world.get('room') == status['room'] and world.get('epoch') == status['epoch'] and
+                    all(abs(world['player_'+axis]-status['observed_pose'][axis]) <= TOLERANCE for axis in ('x', 'z'))
+                    for world in worlds), 'Peer-observed accepted movement is absent from debugger and video')
     return before, after, bounds
 
 
@@ -609,9 +538,9 @@ def marker_slice(text, begin, end):
     return data[begin:end].decode()
 
 
-def checked_return(inputs, run, index, text):
+def checked_return(inputs, run, index, text, home_frames):
     row = run['return']
-    exact(row, ('status', 'recording_before', 'recording_after', 'marker_start', 'marker_end'), 'Unknown return evidence fields')
+    exact(row, ('status', 'recording_before', 'recording_after', 'marker_start', 'marker_end', 'home'), 'Unknown return evidence fields')
     status = status_record(inputs, row['status'], run['run_id'], run['slot'], False)
     final = record(inputs, run['protocol_status'], 65536)
     require(status == final and status.get('returned') is True and status.get('seen_console_active') is True and
@@ -622,10 +551,13 @@ def checked_return(inputs, run, index, text):
     require(phases[-3:] == [(3, revision), (4, revision), (0, revision)], 'Final source Publishing/Published/Ready order or revision differs')
     last_ready = section.rfind(f'ANIMALTOWN ONLINE JOURNAL phase 0 revision {revision}\n')
     menu = section.find('ANIMALTOWN ONLINE MENU READY\n', last_ready)
-    require(menu >= 0 and section.find('ANIMALTOWN READY\n', menu) > menu,
-            'Original source did not return from its online menu to home-world readiness')
-    require(index.bounds(row['recording_before'], row['recording_after'])[1] >
-            index.cursor(row['recording_before']), 'Return has no original presentation range')
+    require(menu >= 0, 'Return journal never reached the online menu')
+    bounds = index.bounds(row['recording_before'], row['recording_after'])
+    require(home_frames and bounds[0] < home_frames[0]['presentation'] <= home_frames[-1]['presentation'] <= bounds[1],
+            'Home observations lie outside the original return')
+    world = home_frames[-1].get('world')
+    require(type(world) is dict and world.get('online') is False and world.get('scene_kind') in (0, 1) and
+            home_frames[-1].get('camera') is not None, 'Guest never returned to a rendered offline world')
     proof = record(inputs, run['card_receipt'], 65536); report = record(inputs, run['report'], 1024*1024)
     require(type(run['card_verifier_exit_code']) is int and run['card_verifier_exit_code'] == 0 and
             schema(proof, 1) and proof.get('kind') == 'console-guest' and proof.get('run_id') == run['run_id'] and
@@ -677,9 +609,9 @@ def checked_reconnect(inputs, run, row, video, index, controls, action_rows, win
             'marker_stream_byte_offset': row['marker_start'] + offsets[-1]}, 'Reconnect world-sync marker was replaced or reindexed')
     first, last = windows['outdoor-before'], windows['outdoor-after']
     require(first['video_bounds'][1] <= bounds[0] < bounds[1] <= last['video_bounds'][0] and
-            first['qualified']['observations']['first_connection_generation'] < last['qualified']['observations']['first_connection_generation'],
+            first['connection_generation'] < last['connection_generation'],
             'Reconnect scene windows do not bracket a fresh owning console connection')
-    moved_before, moved_after, movement_bounds = movement(inputs, run, row['movement'], video, index, action_rows)
+    moved_before, moved_after, movement_bounds = movement(inputs, run, row['movement'], last['entries'], index, action_rows)
     movement_window(movement_bounds, last)
     require(moved_before['connection_sha256'] == moved_after['connection_sha256'] == after['connection_sha256'],
             'Post-reconnect movement belongs to the retired connection')
@@ -736,7 +668,7 @@ def verify_run(outer, row, build, expected, manifest, recording_origins):
     points, overlap = fixture_points(fixture)
     package_hash = checked_package(inputs, run['dolphin_package'])
     text = checked_native(inputs, run, manifest)
-    configs, aspect = checked_configurations(inputs, run, text)
+    configs, aspect = checked_configurations(inputs, run)
     require(type(run['recordings']) is list and run['recordings'], 'Guest originals are missing')
     for recording in run['recordings']:
         exact(recording, ('file', 'bytes', 'sha256'), 'Unknown original recording receipt')
@@ -744,19 +676,19 @@ def verify_run(outer, row, build, expected, manifest, recording_origins):
                 type(recording['sha256']) is str and HEX64.fullmatch(recording['sha256']) and
                 recording['sha256'] not in recording_origins, 'Original guest recording was reused across cases')
         recording_origins.add(recording['sha256'])
-    video = video_packets(inputs, run['recordings']); index = VideoIndex(video)
+    video = video_frames(inputs, run['recordings']); index = VideoIndex(video)
     action_rows = checked_actions(inputs, run, index); controls = checked_controls(inputs, run, index, points)
     labels = capture_labels(run['mode'])
     require(type(run['captures']) is list and [value.get('label') for value in run['captures']] == list(labels),
             'Guest capture plan is missing, repeated or changed')
-    windows = {value['label']: checked_capture(inputs, run, value, video, index, text, controls, overlap, expected, aspect)
+    windows = {value['label']: checked_capture(inputs, run, value, video, index, build['isoDolSha256'], controls, overlap, expected, aspect)
                for value in run['captures']}
-    sessions = [value['qualified']['session'] for value in windows.values()]
+    sessions = [value['session'] for value in windows.values()]
     require(len(set(sessions)) == len(sessions), 'Guest capture session was reused')
     ordered = list(windows.values())
     require(all(a['video_bounds'][1] <= b['video_bounds'][0] for a, b in zip(ordered, ordered[1:])),
             'Guest original capture windows overlap or were reordered')
-    _, _, initial_movement = movement(inputs, run, run['movement'], video, index, action_rows)
+    _, _, initial_movement = movement(inputs, run, run['movement'], ordered[0]['entries'], index, action_rows)
     movement_window(initial_movement, ordered[0])
     if run['mode'] == 'guest-reconnect':
         checked_reconnect(inputs, run, run['reconnect'], video, index, controls, action_rows, windows, text)
@@ -772,7 +704,14 @@ def verify_run(outer, row, build, expected, manifest, recording_origins):
                 require(any(action['kind'] == 'chord' and action.get('buttons') == ['A'] and
                             lower <= index.cursor(action['before']) <= index.cursor(action['after']) <= upper
                             for action in action_rows), 'Console room change lacks its ordinary original A-button action')
-    proof, status = checked_return(inputs, run, index, text)
+    home = run['return']['home']
+    exact(home, ('id', 'name', 'recording_start', 'recording_end', 'observation'), 'Unknown return window fields')
+    require(home['name'] == 'returned-private-home' and home['id'] not in sessions and
+            index.cursor(home['recording_start']) >= ordered[-1]['video_bounds'][1], 'Home observation was reused')
+    home_frames = verify_window(inputs, index, home, build['isoDolSha256'])
+    require(all(window['frames'][0]['pid'] == home_frames[0]['pid'] for window in ordered),
+            'Guest windows belong to different emulator processes')
+    proof, status = checked_return(inputs, run, index, text, home_frames)
     return {'case_id': run['mode']+'-'+run['slot'].lower(), 'run_id': run['run_id'],
             'mode': run['mode'], 'slot': run['slot'], 'captures': list(windows),
             'checkpoint_sha256': proof['checkpoint_sha256'], 'configurations': configs,
@@ -813,7 +752,7 @@ def prepare_guest_summary(specification, base, expected):
             add(run[key])
         fixture = record(local, run['fixture_public']); identity(fixture, run['run_id'], run['slot']); fixture_points(fixture)
         checked_package(local, run['dolphin_package'])
-        text = checked_native(local, run, manifest); checked_configurations(local, run, text)
+        text = checked_native(local, run, manifest); checked_configurations(local, run)
         exact(run['configurations'], CONFIG_NAMES, 'Guest capture requires all six configurations')
         for value in run['configurations'].values(): add(value)
         require(type(run['recordings']) is list and 0 < len(run['recordings']) <= 64, 'Missing bounded original recordings')
@@ -835,23 +774,17 @@ def prepare_guest_summary(specification, base, expected):
             exact(value, ('before_status', 'after_status', 'recording_before', 'recording_after', 'action_indices'), 'Unknown movement preparation fields')
             add(value['before_status']); add(value['after_status'])
         movement_refs(run['movement'])
-        exact(run['return'], ('status', 'recording_before', 'recording_after', 'marker_start', 'marker_end'), 'Unknown return preparation fields')
-        add(run['return']['status'])
+        exact(run['return'], ('status', 'recording_before', 'recording_after', 'marker_start', 'marker_end', 'home'), 'Unknown return preparation fields')
+        add(run['return']['status']); add(run['return']['home']['observation'])
         require(type(run['captures']) is list and [value.get('label') for value in run['captures']] == list(capture_labels(run['mode'])),
                 'Missing required capture preparation records')
         for window in run['captures']:
-            exact(window, ('label', 'start_marker', 'qualification_log', 'recording_start', 'recording_end', 'export_cycle_begin',
-                           'export_cycle_end', 'export_cycle_observations', 'observations', 'settles'), 'Unknown capture preparation fields')
-            add(window['qualification_log'])
+            exact(window, CAPTURE_FIELDS, 'Unknown capture preparation fields')
+            add(window['observation'])
             require(type(window['observations']) is list and len(window['observations']) == (12 if window['label'] in ('house', 'shop') else 2),
                     'Required capture preparation observations are missing')
             for value in window['observations']:
                 add(value['status']); add(value['screenshot'])
-                exact(value['camera_evidence'], ('camera_eye', 'camera_target'), 'Missing original camera preparation records')
-                for camera in value['camera_evidence'].values(): add(camera['screenshot'])
-            require(type(window['export_cycle_observations']) is list and 3 <= len(window['export_cycle_observations']) <= 10000,
-                    'Original export preparation observations are missing')
-            for value in window['export_cycle_observations']: add(value['screenshot'])
         if run['mode'] == 'guest-reconnect':
             reconnect = run['reconnect']
             exact(reconnect, ('before_status', 'after_status', 'recording_before', 'recording_after', 'fence_control_id',
@@ -897,8 +830,8 @@ def verify_guest_cases(specification, base, expected):
         return {'schema': 1, 'kind': 'animaltown-console-guest-verification', 'artifact_provenance_verified': True,
                 'qualification_provenance_verified': True, 'build': build, 'cases': cases, 'files': inputs.receipts(),
                 'comparison': {'result': 'pass'}, 'physical_hardware': False,
-                'scope': 'Original guest AVI/source packets/actions/ACKs; derived public native markers and pre-cleanup C# private-card CI witness. Console replay cursor remains unknown.'}
-    except (EvidenceError, WindowError, QualificationError, OSError, KeyError, TypeError, ValueError,
+                'scope': 'Original guest AVI, debugger presentations, actions and ACKs; derived public native markers and pre-cleanup C# private-card CI witness. Console replay cursor remains unknown.'}
+    except (EvidenceError, WindowError, OSError, KeyError, TypeError, ValueError,
             UnicodeError, AttributeError, IndexError, configparser.Error) as error:
         return {'schema': 1, 'kind': 'animaltown-console-guest-verification',
                 'artifact_provenance_verified': artifact_verified, 'qualification_provenance_verified': False,

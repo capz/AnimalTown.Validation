@@ -11,6 +11,13 @@ internal static class TownChatChecks
         check(TownChat.Submit(state,"Hello, neighbours!",true).Kind==TownChatKind.Player,"debug mode preserves ordinary player speech");
         var attended=TownChat.Submit(state,"/attend rowan Come over here, Emi!",true);
         check(attended.Kind==TownChatKind.Attend&&attended.Villager==0&&attended.Speaker=="Rowan"&&attended.Text=="Come over here, Emi!","attention selects the exact NPC and supplied text");
+        var show=TownChat.Submit(state,"/stats on",true);
+        var hide=TownChat.Submit(state,"/stats off",true);
+        check(show.Kind==TownChatKind.Stats&&show.Value==1&&hide.Kind==TownChatKind.Stats&&hide.Value==0,
+            "chat toggles the SDK overlay");
+        check(TownChat.Submit(state,"/stats on",false).Kind==TownChatKind.Player&&
+            TownChat.Submit(state,"/stats",true).Kind==TownChatKind.Error&&TownChat.Submit(state,"/stats yes",true).Kind==TownChatKind.Error,
+            "stats requires an explicit on/off argument and debug commands");
         var disabled=TownChat.Submit(state,"/attend rowan Hello!",false);
         check(disabled.Kind==TownChatKind.Player&&disabled.Speaker=="Emi"&&disabled.Text=="/attend rowan Hello!"&&disabled.Villager==-1,"hidden debug menus cannot execute slash commands");
         var spaced=TownChat.Submit(state," /attend   rowan   Hello,  Emi!  ",true);

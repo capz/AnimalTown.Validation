@@ -2,7 +2,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "draw_resources.c"
-TownFrameCounters town_frame_counters;
 static int pass,draws,seen[16];
 static int streaming,stream_vertices,stream_draws;
 int dnd_raw_depth(void){return 0;}

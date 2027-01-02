@@ -485,9 +485,8 @@ def export_graph(context, pair):
                 for item in value:
                     screenshots(item)
         for window in exported['windows']:
-            file_ref(window['qualification_log'], 'captures')
+            file_ref(window['observation'], 'captures')
             screenshots(window.get('waypoint_acks', []))
-            screenshots(window.get('export_cycle_observations', []))
         report_path = target_root / 'resource-run.json'
         write_json(report_path, exported, exclusive=True)
         reports[role] = report_path

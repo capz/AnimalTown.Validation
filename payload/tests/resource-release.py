@@ -95,7 +95,7 @@ class ReleaseFixture:
             write(self.source / row['path'], (self.harness / 'payload' / row['path']).read_bytes())
         self.public = self.source / 'out/public-captures'
         self.public.mkdir()
-        self.graph = G.GraphFixture(self.public, expected=self.expected, version=self.version, manifest=self.manifest)
+        self.graph = G.GraphFixture(self.public, full=False, expected=self.expected, version=self.version, manifest=self.manifest)
         self.spec = self.graph.spec
         iso_name = 'AnimalTown-' + self.version['version'] + '.nkit.iso'
         (self.public / self.spec['build']['iso']).rename(self.public / iso_name)

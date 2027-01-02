@@ -11,14 +11,10 @@ namespace Dolphin.Diagnostics
 {
     public static class DebugOverlay
     {
-        public static int TerrainSuspensions,TerrainRestorations;
         public static int UiCacheDeferrals;
-        public static string LastTerrainSuspension="",LastTerrainRestoration="";
         public static void WriteLine(string message)
         {
-            if(message.StartsWith("ANIMALTOWN TERRAIN CACHE SUSPENDED",StringComparison.Ordinal)){TerrainSuspensions++;LastTerrainSuspension=message;}
-            else if(message.StartsWith("ANIMALTOWN TERRAIN CACHE READY",StringComparison.Ordinal)){TerrainRestorations++;LastTerrainRestoration=message;}
-            else if(message.StartsWith("ANIMALTOWN UI CACHE DEFERRED",StringComparison.Ordinal))UiCacheDeferrals++;
+            if(message.StartsWith("ANIMALTOWN UI CACHE DEFERRED",StringComparison.Ordinal))UiCacheDeferrals++;
         }
     }
 }
@@ -39,12 +35,6 @@ namespace AnimalTown.GameCube
         internal static void Collect(){Collections++;}
     }
 }
-internal static class FrameProfile {
-    internal static int RecycledSections;
-    internal static long Start()=>0;
-    internal static void DetailEnd(int detail,long start){}
-    internal static void SlowUpdate(string scope,long start,int tick=0,int threshold=5000){}
-}
 internal sealed partial class TerrainRenderer
 {
     internal bool Ready=true;
@@ -55,26 +45,24 @@ internal sealed partial class TerrainRenderer
     private bool legacy=false;
     internal VisualMemoryPressure? Memory {get;set;}
     private bool RestoreFloorTextures(long deadline)=>true;
-    internal int BuiltThisFrame {get;private set;}
     internal readonly CylinderRows Rows=new CylinderRows();
     internal TerrainSection CreateSection()=>new TerrainSection();
     internal TerrainSection CreateArchiveSection()=>new TerrainSection(true);
-    internal void RecordRegionStage(){BuiltThisFrame++;}
     internal int SeasonAt(int month,int preview)=>TerrainTiles.Season(month,preview);
     internal void ConfigureArchiveResidency(TerrainArchive source,GameState state,FloorStrips strips,byte[] geometry)
     {archive=source;archiveState=state;staging=strips;data=geometry;}
     internal void PumpBake(TerrainArchive source,GameState state,FloorStrips staging,byte[] data)
-    {archive=source;BuiltThisFrame=0;BakeArchive(state,staging,data);}
+    {archive=source;TerrainSection.Advances=0;BakeArchive(state,staging,data);}
 }
 internal static class WaterRenderer {internal const int PartKinds=110;}
 internal sealed class TerrainSection
 {
     private readonly bool regional;private int steps;
     internal TerrainSection(bool regional=false){this.regional=regional;}
-    internal static int StageCostUs=80,SlowStageCostUs;
+    internal static int StageCostUs=80,SlowStageCostUs,Advances;
     internal void Begin(GameState state,int x,int z,CylinderRows rows){steps=0;}
-    internal bool Advance(GameState state,TerrainRenderer renderer,FloorStrips staging,byte[] data){if(!regional)return true;steps++;Clock.Timestamp+=SlowStageCostUs>0&&steps%3==0?SlowStageCostUs:StageCostUs;return steps>=12;}
-    internal bool ArchiveStep(int section,ref int cursor){Clock.Timestamp+=10;return ++cursor>=2;}
+    internal bool Advance(GameState state,TerrainRenderer renderer,FloorStrips staging,byte[] data){Advances++;if(!regional)return true;steps++;Clock.Timestamp+=SlowStageCostUs>0&&steps%3==0?SlowStageCostUs:StageCostUs;return steps>=12;}
+    internal bool ArchiveStep(int section,ref int cursor){NativeTerrain.ArchiveSteps++;Clock.Timestamp+=10;return ++cursor>=2;}
     internal void Archive(int section,bool final){}
     internal void Dispose(){}
 }
@@ -89,12 +77,17 @@ internal static class NativeTerrain
     private static readonly bool[] regions=new bool[4096];
     private static bool regional,workspace;private static int activeRegion=-1,writePolls,writeChunk,readChunk,cancelWrite;
     internal static int ResidentRegions,WritePolls=2,RegionBegins;
+    internal static int Published,Evicted,Cancelled,Suspensions;
+    internal static int CacheCapacityBytes=>CacheBytes;
+    internal static int RegionWorkspaceBytes=>regional&&workspace?278144:0;
+    internal static int WorkSteps=>RegionBegins+TerrainSection.Advances+ArchiveSteps+WriteChunksCompleted+Evicted+Cancelled;
+    internal static int ArchiveSteps;
     internal static int BoundViews {get{int count=0;for(int i=1;i<=CreatedViews;i++)if(entries[i]>=0)count++;return count;}}
-    internal static int Regions(int sections){int rc=Reset(sections);regional=true;workspace=false;AramBytes=ResidentRegions=0;Array.Clear(regions);return rc;}
+    internal static int Regions(int sections){int rc=Reset(sections);regional=true;workspace=false;AramBytes=ResidentRegions=Published=Evicted=Cancelled=0;Array.Clear(regions);return rc;}
     internal static int BeginRegion(int section){if(activeRegion>=0||regions[section])throw new Exception("Duplicate region build");if(ResidentRegions>=192)return -4;workspace=true;activeRegion=section;writePolls=WritePolls;writeChunk=0;cancelWrite=2;RegionBegins++;return 1;}
-    internal static int CancelRegion(){if(activeRegion>=0&&writePolls<WritePolls&&--cancelWrite>0)return 0;activeRegion=-1;return 1;}
-    internal static int Complete(int section){if(activeRegion!=section)throw new Exception("Wrong region completion");if(--writePolls>0)return 0;WriteChunksCompleted++;if(++writeChunk<WriteChunks){writePolls=WritePolls;return 2;}regions[section]=true;ResidentRegions++;AramBytes+=96;activeRegion=-1;return 1;}
-    internal static int DropRegion(int section){for(int i=1;i<=CreatedViews;i++)if(entries[i]>=0&&entries[i]/2==section)return 0;if(pending!=0&&entry/2==section)return 0;if(regions[section]){regions[section]=false;ResidentRegions--;AramBytes-=96;}return 1;}
+    internal static int CancelRegion(){if(activeRegion>=0&&writePolls<WritePolls&&--cancelWrite>0)return 0;if(activeRegion>=0)Cancelled++;activeRegion=-1;return 1;}
+    internal static int Complete(int section){if(activeRegion!=section)throw new Exception("Wrong region completion");if(--writePolls>0)return 0;WriteChunksCompleted++;if(++writeChunk<WriteChunks){writePolls=WritePolls;return 2;}regions[section]=true;ResidentRegions++;Published++;AramBytes+=96;activeRegion=-1;return 1;}
+    internal static int DropRegion(int section){for(int i=1;i<=CreatedViews;i++)if(entries[i]>=0&&entries[i]/2==section)return 0;if(pending!=0&&entry/2==section)return 0;if(regions[section]){regions[section]=false;ResidentRegions--;Evicted++;AramBytes-=96;}return 1;}
     private static int pending,entry,remaining,cancelRemaining;
     internal static int Reset(int sections)
     {
@@ -131,16 +124,24 @@ internal static class NativeTerrain
     {
         if(pending!=0)throw new InvalidOperationException("Freed the cache before DMA drained.");
         for(int i=1;i<=CreatedViews;i++)if(entries[i]>=0)throw new InvalidOperationException("Freed a cache with a published alias.");
-        CacheBytes=0;workspace=false;return 1;
+        Suspensions++;CacheBytes=0;workspace=false;return 1;
     }
     internal static int Resume(){ResumeCalls++;if(ThrowResume)throw new InvalidOperationException("Injected resume exception");if(FailResume)return -2;CacheBytes=524288;return 1;}
     internal static int Cache(int enabled)=>enabled==1?Resume():Suspend();
     internal static int Info(int section,int kind)=>regional&&kind==3?(regions[section]?1:0):kind==0?section*2:kind==1?(Empty?0:2):kind==2?(Empty?0:4):-1;
     internal static int Kind(int value)=>value%2==1?104:(value/2)%4;
-    internal static int Stat(int kind)=>regional&&kind==16?(workspace?278144:0):kind==0?CacheBytes+9216:kind==5?AramBytes:kind==8?CacheBytes:0;
 }
 internal static class TerrainResidencyChecks
 {
+    private static int DrawableViews(TerrainArchive archive)
+    {
+        int count=0;
+        for(int kind=0;kind<WaterRenderer.PartKinds;kind++)
+            for(int view=archive.First(kind);view>=0;view=archive.Next(view)){
+                if(archive.Section(view)<0||++count>256)throw new Exception("Invalid terrain draw chain");
+            }
+        return count;
+    }
     private static bool Finish(TerrainArchive archive,float x,float z,CylinderRows rows)
     {
         for(int i=0;i<4096;i++){
@@ -160,18 +161,17 @@ internal static class TerrainResidencyChecks
         check(archive.Ready&&!archive.Presentable,"baking and drawable selection have distinct readiness");
         archive.Prepare(30,50,owner.Rows);
         check(!archive.Presentable&&NativeTerrain.BindCalls==0,"initial terrain uses bounded transfers without synchronous binds");
-        check(Finish(archive,30,50,owner.Rows)&&archive.ViewCount>0,"bounded preparation publishes the original complete selection");
-        int allViews=archive.ViewCount,allTriangles=archive.Triangles;
+        check(Finish(archive,30,50,owner.Rows)&&DrawableViews(archive)>0,"bounded preparation publishes the original complete selection");
+        int allViews=DrawableViews(archive);
         check(archive.First(104)>=0,"ordinary water is included in terrain selection");
         var identity=archive.Mesh(0);int views=NativeTerrain.CreatedViews,aram=NativeTerrain.AramBytes,collections=AnimalTown.GameCube.NativeTexturePages.Collections;
         check(views==256&&archive.Suspend()&&archive.CacheSuspended&&!archive.Presentable,"suspension drops only the fixed cache and invalidates drawable state");
         check(NativeTerrain.CacheBytes==0&&NativeTerrain.AramBytes==aram&&archive.Ready&&archive.Suspend(),"suspension preserves the archive and is idempotent");
-        check(Dolphin.Diagnostics.DebugOverlay.TerrainSuspensions==1&&Dolphin.Diagnostics.DebugOverlay.LastTerrainSuspension==
-            "ANIMALTOWN TERRAIN CACHE SUSPENDED cache bytes 0 reclaimed bytes 524288 archive bytes "+aram,"suspension logs the actual payload delta only once");
+        check(NativeTerrain.Suspensions==1&&NativeTerrain.BoundViews==0,"a second suspend is idempotent and all aliases have been removed");
         int resumes=NativeTerrain.ResumeCalls;
         check(!archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp)&&NativeTerrain.ResumeCalls==resumes,"an expired work budget does not allocate a cache");
         NativeTerrain.FailResume=true;
-        check(!archive.PrepareAsync(30,50,owner.Rows,1000)&&archive.ResidencyError==-2&&archive.CacheSuspended,"failed allocation leaves a retryable cold archive");
+        check(!archive.PrepareAsync(30,50,owner.Rows,1000)&&NativeTerrain.ResumeCalls==resumes+1&&archive.CacheSuspended,"failed allocation leaves a retryable cold archive");
         resumes=NativeTerrain.ResumeCalls;NativeTerrain.FailResume=false;
         check(!archive.PrepareAsync(30,50,owner.Rows,1000)&&NativeTerrain.ResumeCalls==resumes,"allocation failure backs off without a per-frame retry storm");
         Clock.Timestamp+=250001;
@@ -179,35 +179,34 @@ internal static class TerrainResidencyChecks
         check(!archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp+1000)&&!archive.Presentable,"a submitted DMA does not expose partial terrain");
         check(Dolphin.Memory.Aram.WakeCalls>wakes,"pending terrain DMA wakes the shared background broker");
         check(Finish(archive,30,50,owner.Rows)&&archive.Presentable&&NativeTerrain.AramBytes==aram,"resumption publishes only the completed destination");
-        check(Dolphin.Diagnostics.DebugOverlay.TerrainRestorations==1&&Dolphin.Diagnostics.DebugOverlay.LastTerrainRestoration==
-            "ANIMALTOWN TERRAIN CACHE READY cache bytes 524288 archive bytes "+aram,"readiness logs only a completed restored selection");
+        check(NativeTerrain.CacheBytes==524288&&DrawableViews(archive)==allViews,"the complete camera selection returns after resume");
         check(ReferenceEquals(identity,archive.Mesh(0))&&NativeTerrain.CreatedViews==views,"resumption retains every mesh view identity");
         check(AnimalTown.GameCube.NativeTexturePages.Collections==collections,"suspension and resumption introduce no collections");
-        int suspensions=Dolphin.Diagnostics.DebugOverlay.TerrainSuspensions,restorations=Dolphin.Diagnostics.DebugOverlay.TerrainRestorations;
+        int suspensions=NativeTerrain.Suspensions,restorations=NativeTerrain.ResumeCalls;
         check(archive.SuspendForSave()&&archive.CacheSuspended&&NativeTerrain.AramBytes==aram,"explicit saving releases a warm cache while preserving backing");
-        archive.ResumeAfterSave();Finish(archive,30,50,owner.Rows);
-        check(archive.Presentable&&!archive.CacheSuspended&&archive.ViewCount==allViews,"save cleanup restores normal warm preparation and ordinary water");
-        check(Dolphin.Diagnostics.DebugOverlay.TerrainSuspensions==suspensions&&Dolphin.Diagnostics.DebugOverlay.TerrainRestorations==restorations,
-            "save-only pressure relief does not masquerade as the debug terrain transition");
+        Finish(archive,30,50,owner.Rows);
+        check(archive.Presentable&&!archive.CacheSuspended&&DrawableViews(archive)==allViews,"save cleanup restores normal warm preparation and ordinary water");
+        check(NativeTerrain.Suspensions==suspensions+1&&NativeTerrain.ResumeCalls==restorations+1,
+            "save-only pressure relief suspends and restores exactly once");
         archive.Suspend();archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp+1000);
         check(!archive.PrepareAsync(38,58,owner.Rows,Clock.Timestamp+1000),"changing camera completes its owned transfer before preparing the new selection");
-        check(Finish(archive,38,58,owner.Rows)&&archive.ViewCount>0,
+        check(Finish(archive,38,58,owner.Rows)&&DrawableViews(archive)>0,
             "a camera change during restoration publishes only the new selection");
         archive.Suspend();archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp+1000);
-        suspensions=Dolphin.Diagnostics.DebugOverlay.TerrainSuspensions;
+        suspensions=NativeTerrain.Suspensions;
         check(archive.SuspendForSave()&&archive.CacheSuspended,"explicit saving drains a partially restored cache before card I/O");
-        archive.ResumeAfterSave();Finish(archive,30,50,owner.Rows);
-        check(archive.Presentable&&archive.ViewCount==allViews&&Dolphin.Diagnostics.DebugOverlay.TerrainSuspensions==suspensions,
+        Finish(archive,30,50,owner.Rows);
+        check(archive.Presentable&&DrawableViews(archive)==allViews&&NativeTerrain.Suspensions==suspensions+1,
             "save interruption restores complete geometry without another debug suspension");
         archive.Suspend();
         check(!archive.SuspendForSave(),"saving an already debug-cold cache does not claim ownership of resumption");
-        archive.ResumeAfterSave();check(archive.CacheSuspended&&NativeTerrain.CacheBytes==0,"save cleanup does not resurrect a debug-cold cache");
+        check(archive.CacheSuspended&&NativeTerrain.CacheBytes==0,"save cleanup does not resurrect a debug-cold cache");
         check(!archive.PrepareAsync(31,51,owner.Rows,Clock.Timestamp+1000),"cold selection starts pending");
         check(!archive.Suspend(),"rapid reversal drains its in-flight DMA before freeing the cache");
         check(archive.Suspend()&&archive.CacheSuspended,"reversal frees the cache after drainage");
         check(!archive.PrepareAsync(31,51,owner.Rows,Clock.Timestamp+1000),"resume can restart after cancellation");
         NativeTerrain.FailStep=true;
-        check(!archive.PrepareAsync(31,51,owner.Rows,Clock.Timestamp+1000)&&archive.ResidencyError==-3&&!archive.Presentable,"transfer failure leaves the destination unpublished");
+        check(!archive.PrepareAsync(31,51,owner.Rows,Clock.Timestamp+1000)&&!NativeTerrain.FailStep&&!archive.Presentable,"transfer failure leaves the destination unpublished");
         Clock.Timestamp+=250001;
         check(Finish(archive,31,51,owner.Rows),"transfer failure can recover on a later bounded attempt");
         Travel(check,archive,owner.Rows);
@@ -220,7 +219,7 @@ internal static class TerrainResidencyChecks
         archive.Reset();while(!archive.Ready)archive.Bake(state,owner,strips,data);
         archive.Prepare(8,8,owner.Rows);archive.WarmPrefetch=true;
         for(int i=0;i<256;i++)archive.PrepareAsync(8,8,owner.Rows,Clock.Timestamp+1000);
-        int sync=NativeTerrain.BindCalls,handles=NativeTerrain.CreatedViews,late=archive.WarmLateSelections;
+        int sync=NativeTerrain.BindCalls,handles=NativeTerrain.CreatedViews;
         bool routeReady=true,bounded=true;float px=8,pz=8;
         for(int row=0;row<15;row++){
             float targetZ=8+row*7;
@@ -229,19 +228,19 @@ internal static class TerrainResidencyChecks
             while(px!=targetX){px+=Math.Sign(targetX-px)*Math.Min(.125f,Math.Abs(targetX-px));Tick();}
         }
         void Tick(){
-            int calls=NativeTerrain.StepCalls;archive.PrepareAsync(px,pz,owner.Rows,Clock.Timestamp+500);
+            int calls=NativeTerrain.StepCalls;archive.PrepareAsync(px,pz,owner.Rows,Clock.Timestamp+500);routeReady&=archive.Presentable;
             archive.Prepare(px,pz,owner.Rows);routeReady&=archive.Presentable;
-            archive.PrepareAsync(px,pz,owner.Rows,Clock.Timestamp+500);bounded&=NativeTerrain.StepCalls-calls<=24;
+            archive.PrepareAsync(px,pz,owner.Rows,Clock.Timestamp+500);routeReady&=archive.Presentable;bounded&=NativeTerrain.StepCalls-calls<=24;
         }
-        check(routeReady&&archive.WarmLateSelections==late,"prefetched full-town walking route has no missing/loading selections");
+        check(routeReady,"prefetched full-town walking route has no missing/loading selections");
         check(NativeTerrain.BindCalls==sync&&NativeTerrain.CreatedViews==handles&&bounded,"warm movement never enters synchronous binding or grows the view pool and respects the two residency grants and bounded draw preparation");
         var expected=new TerrainArchiveView();expected.Prepare(px,pz,owner.Rows);
-        check(archive.ViewCount==expected.Count*2&&archive.Triangles==expected.Count*4,"prefetched geometry is excluded from drawable counts and preserves the camera selection");
+        check(DrawableViews(archive)==expected.Count*2,"prefetched geometry is excluded from drawable counts and preserves the camera selection");
         long warmAllocated=GC.GetAllocatedBytesForCurrentThread();
         for(int i=0;i<1000;i++){archive.Prepare(px,pz,owner.Rows);archive.PrepareAsync(px,pz,owner.Rows,Clock.Timestamp+500);}
         check(GC.GetAllocatedBytesForCurrentThread()==warmAllocated,"stable prefetch pumping is allocation-free");
         archive.PrepareAsync(30,30,owner.Rows,Clock.Timestamp+500);archive.WarmPrefetch=false;
-        check(!archive.WarmPrefetch&&archive.WarmActive&&Finish(archive,px,pz,owner.Rows)&&archive.Presentable,
+        check(!archive.WarmPrefetch&&archive.Ready&&!archive.CacheSuspended&&Finish(archive,px,pz,owner.Rows)&&archive.Presentable,
             "draw-only demand retains the asynchronous terrain owner and safely drains an in-flight guarded transfer");
         for(int i=0;i<256;i++)check(archive.Section(i)<0||Contains(expected,archive.Section(i)),"draw-only terrain holds no offscreen page after a camera reversal drains");
         int binds=NativeTerrain.BindCalls;
@@ -251,7 +250,7 @@ internal static class TerrainResidencyChecks
         int drain=0;while(!archive.TryDispose())check(++drain<=2,"speculative terrain DMA drains before fixture disposal");
         NativeTerrain.Empty=true;archive.Reset();while(!archive.Ready)archive.Bake(state,owner,strips,data);
         Finish(archive,30,50,owner.Rows);
-        check(archive.Presentable&&archive.ViewCount==0&&archive.Triangles==0,"empty sections become drawable without aliases");
+        check(archive.Presentable&&DrawableViews(archive)==0,"empty sections become drawable without aliases");
         archive.Dispose();NativeTerrain.Empty=false;
         MemoryAdmission(check,state,owner,strips,data);
         PathDemand(check,state,owner,strips,data);
@@ -283,20 +282,25 @@ internal static class TerrainResidencyChecks
         check(prefetched>=0,"path fixture has an admitted offscreen page, rather than only an unretained guard candidate");
         int prefetchX=Math.Max(0,TerrainArchivePlan.X(prefetched)),prefetchZ=Math.Max(0,TerrainArchivePlan.Z(prefetched));
         town.Paths.Set(prefetchX,prefetchZ,1);
-        int beforeScans=archive.PathDemandSectionScans;
         check(!archive.HasPaths(town),"paths solely on resident speculative pages never request the path lease or native mask");
-        int negativeScans=archive.PathDemandSectionScans-beforeScans;
-        check(negativeScans==expected.Count,"an uncached negative query examines each required draw page exactly once");
-        int scans=archive.PathDemandSectionScans;
+        // Mutate raw storage without bumping the revision. A cached answer
+        // cannot see the edit until the public setter invalidates demand.
+        int probe=visibleZ*Town.Width+visibleX,index=probe/4,shift=(probe%4)*2;
+        byte original=town.Paths.Packed[index];
+        town.Paths.Packed[index]|=(byte)(1<<shift);
         long allocated=GC.GetAllocatedBytesForCurrentThread();
-        for(int i=0;i<10000;i++)archive.HasPaths(town);
-        check(archive.PathDemandSectionScans==scans&&GC.GetAllocatedBytesForCurrentThread()==allocated,
-            "10000 unchanged path-free views perform zero section scans or allocations");
+        bool absent=true;
+        for(int i=0;i<10000;i++)absent&=!archive.HasPaths(town);
+        check(absent&&GC.GetAllocatedBytesForCurrentThread()==allocated,"cached empty views neither rescan raw data nor allocate");
+        town.Paths.Packed[index]=original;
         town.Paths.Set(visibleX,visibleZ,1);
-        check(archive.HasPaths(town)&&archive.PathDemandSectionScans>scans,"stationary path creation invalidates cached negative demand");
-        scans=archive.PathDemandSectionScans;
-        for(int i=0;i<10000;i++)archive.HasPaths(town);
-        check(archive.PathDemandSectionScans==scans,"10000 unchanged visible-path views perform zero section scans");
+        check(archive.HasPaths(town),"stationary path creation invalidates cached negative demand");
+        byte published=town.Paths.Packed[index];
+        town.Paths.Packed[index]=original;
+        bool present=true;
+        for(int i=0;i<10000;i++)present&=archive.HasPaths(town);
+        check(present,"cached visible-path views do not rescan raw data");
+        town.Paths.Packed[index]=published;
         town.Paths.Set(visibleX,visibleZ,0);
         check(!archive.HasPaths(town),"clearing the last drawable path drops demand while offscreen path pages remain warm");
         var other=new Town(92);other.Paths.Clear();other.Paths.Set(visibleX,visibleZ,1);
@@ -317,8 +321,7 @@ internal static class TerrainResidencyChecks
                 archive.PrepareAsync(targetX,targetZ,owner.Rows,Clock.Timestamp+1000);expected.Prepare(targetX,targetZ,owner.Rows);
                 bool wanted=Oracle(town,expected);if(wanted)changes++;
                 check(archive.HasPaths(town)==wanted,"cached path demand equals all requested drawable pages at "+targetX+","+targetZ+" wide="+wide);
-                scans=archive.PathDemandSectionScans;archive.HasPaths(town);
-                check(archive.PathDemandSectionScans==scans,"repeated bucket/aspect selection reuses path demand");
+                check(archive.HasPaths(town)==wanted,"repeated bucket/aspect selection reuses path demand");
             }
         }
         check(changes>0&&changes<98,"camera and aspect sweep includes both visible-path and path-free draw sets");
@@ -332,7 +335,7 @@ internal static class TerrainResidencyChecks
         archive.Prepare(x,z,owner.Rows);
         check(archive.HasPaths(town),"rebaked archive selects paths again before geometry publication");
         while(!archive.TryDispose()){}
-        Console.WriteLine("Terrain paths: drawable-only demand, partial DMA, stationary edits, town/terrain/view/aspect/lifecycle invalidation; "+negativeScans+" section scans once, then zero scans/allocations across 10000 idle calls");
+        Console.WriteLine("Terrain paths: drawable-only demand, partial DMA, stationary edits, town/terrain/view/aspect/lifecycle invalidation; cached path demand across 10000 idle calls");
     }
     private static bool InTown(int section)
     {
@@ -352,8 +355,8 @@ internal static class TerrainResidencyChecks
     private static void MemoryAdmission(Action<bool,string> check,GameState state,TerrainRenderer owner,FloorStrips strips,byte[] data)
     {
         var memory=new VisualMemoryPressure();var archive=new TerrainArchive{Memory=memory};
-        Clock.Timestamp+=2000000;int free=TerrainArchive.ResetPeakBytes+VisualMemoryPressure.SafetyBytes+512*1024;
-        memory.Observe(free,0,0,Clock.Timestamp);
+        Clock.Timestamp+=2000000;int free=TerrainArchive.ResetPeakBytes+VisualMemoryPressure.ReserveBytes+512*1024;
+        memory.Observe(free,0,Clock.Timestamp);
         check(memory.TryReserve(700*1024,Clock.Timestamp,true,out int other),"concurrent model/building owner reserves its future allocation");
         int resets=NativeTerrain.ResetCalls;archive.Reset();
         check(NativeTerrain.ResetCalls==resets&&NativeTerrain.CacheBytes==0&&memory.ReservedBytes==700*1024,
@@ -361,39 +364,39 @@ internal static class TerrainResidencyChecks
         check(memory.UnderPressure&&memory.WaitingPeakBytes==TerrainArchive.ResetPeakBytes,
             "denied essential terrain startup requests global reclamation without inventing an allocator failure");
         owner.PumpBake(archive,state,strips,data);
-        check(owner.BuiltThisFrame==0&&NativeTerrain.ResetCalls==resets,
+        check(TerrainSection.Advances==0&&NativeTerrain.ResetCalls==resets,
             "production bake loop stops on denied admission without counting 256 nonexistent build stages");
         check(owner.WarmTerrainPrefetch,
             "production terrain keeps a bounded preparation margin for normal movement");
         memory.Cancel(other);owner.PumpBake(archive,state,strips,data);
-        check(owner.BuiltThisFrame==256&&!archive.Ready&&NativeTerrain.ResetCalls==resets+1,
+        check(TerrainSection.Advances==256&&!archive.Ready&&NativeTerrain.ResetCalls==resets+1,
             "reclaimed headroom resumes useful baking under the existing 256-stage frame limit");
         check(NativeTerrain.ResetCalls==resets+1&&memory.ReservedBytes==TerrainArchive.ResetPeakBytes,
             "startup completion keeps cache/staging charged until a fresh physical observation");
         check(!memory.TryReserve(900*1024,Clock.Timestamp,true,out _),"a stale pre-allocation snapshot cannot fund another large owner");
-        memory.Observe(free-TerrainArchive.ResetPeakBytes,0,0,Clock.Timestamp);
+        memory.Observe(free-TerrainArchive.ResetPeakBytes,0,Clock.Timestamp);
         check(memory.ReservedBytes==0,"physical observation retires the completed startup ticket exactly once");
-        archive.Dispose();memory.Observe(4*1024*1024,0,0,Clock.Timestamp);
-        NativeTerrain.FailReset=true;archive.Reset();
-        check(memory.ReservedBytes==0&&archive.ResidencyError==-2&&memory.UnderPressure,
+        archive.Dispose();memory.Observe(4*1024*1024,0,Clock.Timestamp);
+        resets=NativeTerrain.ResetCalls;NativeTerrain.FailReset=true;archive.Reset();
+        check(memory.ReservedBytes==0&&NativeTerrain.ResetCalls==resets+1&&memory.UnderPressure,
             "failed native terrain startup cancels its admission charge and requests pressure recovery");
         resets=NativeTerrain.ResetCalls;archive.Bake(state,owner,strips,data);
         check(NativeTerrain.ResetCalls==resets,"failed startup backs off instead of retrying its native allocation each bake stage");
         NativeTerrain.FailReset=false;Clock.Timestamp+=VisualMemoryPressure.FailureBackoffUs+1;
-        memory.Observe(4*1024*1024,0,0,Clock.Timestamp);
+        memory.Observe(4*1024*1024,0,Clock.Timestamp);
         while(!archive.Ready)archive.Bake(state,owner,strips,data);
-        memory.Observe(3*1024*1024,0,0,Clock.Timestamp);
+        memory.Observe(3*1024*1024,0,Clock.Timestamp);
         // Main's native reset retains the existing contiguous cache and borrows
         // staging from it. A rebuild must not require a second cache's headroom.
-        memory.Observe(VisualMemoryPressure.SafetyBytes+TerrainArchive.AllocationGuardBytes+4096,0,0,Clock.Timestamp);
+        memory.Observe(VisualMemoryPressure.ReserveBytes+TerrainArchive.AllocationGuardBytes+4096,0,Clock.Timestamp);
         resets=NativeTerrain.ResetCalls;
         check(archive.TryReset()&&NativeTerrain.ResetCalls==resets+1&&memory.ReservedBytes==TerrainArchive.AllocationGuardBytes,
             "warm archive reset reserves only new guard bytes and reuses the existing cache under pressure");
         while(!archive.Ready)archive.Bake(state,owner,strips,data);
-        memory.Observe(3*1024*1024,0,0,Clock.Timestamp);
+        memory.Observe(3*1024*1024,0,Clock.Timestamp);
         check(archive.Suspend()&&archive.CacheSuspended,"pressure admission fixture retains only its ARAM archive while cold");
-        free=TerrainArchive.CachePeakBytes+VisualMemoryPressure.SafetyBytes+512*1024;
-        memory.Observe(free,0,0,Clock.Timestamp);
+        free=TerrainArchive.CachePeakBytes+VisualMemoryPressure.ReserveBytes+512*1024;
+        memory.Observe(free,0,Clock.Timestamp);
         check(memory.TryReserve(700*1024,Clock.Timestamp,true,out other),"another owner may hold headroom while terrain stays cold");
         int resumes=NativeTerrain.ResumeCalls;
         check(!archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp+1000)&&archive.CacheSuspended&&NativeTerrain.ResumeCalls==resumes,
@@ -405,29 +408,29 @@ internal static class TerrainResidencyChecks
         archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp+1000);
         check(NativeTerrain.ResumeCalls==resumes,"global failure backoff suppresses repeated 512 KiB restoration attempts");
         NativeTerrain.FailResume=false;Clock.Timestamp+=VisualMemoryPressure.FailureBackoffUs+1;
-        memory.Observe(free,0,0,Clock.Timestamp);
+        memory.Observe(free,0,Clock.Timestamp);
         archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp+1000);
         check(memory.ReservedBytes==TerrainArchive.CachePeakBytes&&!archive.CacheSuspended,
             "successful cache restore remains charged until the allocator sample includes the new cache");
-        memory.Observe(free-TerrainArchive.CachePeakBytes,0,0,Clock.Timestamp);
+        memory.Observe(free-TerrainArchive.CachePeakBytes,0,Clock.Timestamp);
         check(memory.ReservedBytes==0&&Finish(archive,30,50,owner.Rows),"fresh headroom sampling allows bounded geometry restoration to complete");
         NativeTerrain.MinimumCache=768*1024;
-        memory.Observe(VisualMemoryPressure.SafetyBytes+128*1024,0,0,Clock.Timestamp);
-        for(int i=0;i<100&&archive.ResidencyError==0;i++)archive.PrepareAsync(80,50,owner.Rows,Clock.Timestamp+1000);
-        check(archive.ResidencyError==-2&&NativeTerrain.CacheBytes==512*1024&&memory.ReservedBytes==0&&
+        memory.Observe(VisualMemoryPressure.ReserveBytes+128*1024,0,Clock.Timestamp);
+        for(int i=0;i<100&&memory.WaitingPeakBytes==0;i++)archive.PrepareAsync(80,50,owner.Rows,Clock.Timestamp+1000);
+        check(NativeTerrain.CacheBytes==512*1024&&memory.ReservedBytes==0&&
             memory.WaitingPeakBytes==256*1024+TerrainArchive.AllocationGuardBytes,
             "cache growth waits for headroom without changing capacity or leaking an admission ticket");
         Clock.Timestamp+=250001;
-        memory.Observe(3*1024*1024,0,0,Clock.Timestamp);
+        memory.Observe(3*1024*1024,0,Clock.Timestamp);
         check(Finish(archive,80,50,owner.Rows)&&NativeTerrain.CacheBytes==768*1024&&
             memory.ReservedBytes==256*1024+TerrainArchive.AllocationGuardBytes,
             "a visible cache miss admits exactly one extra chunk and retries the transfer");
         NativeTerrain.MinimumCache=0;
-        memory.Observe(3*1024*1024,0,0,Clock.Timestamp);
+        memory.Observe(3*1024*1024,0,Clock.Timestamp);
+        resumes=NativeTerrain.ResumeCalls;
         check(archive.SuspendForSave(),"save path releases cache under the shared-pressure fixture");
-        resumes=NativeTerrain.ResumeCalls;archive.ResumeAfterSave();
         check(archive.CacheSuspended&&NativeTerrain.ResumeCalls==resumes,"save cleanup defers cache allocation to the same ticketed restore path");
-        memory.Observe(free,0,0,Clock.Timestamp);memory.TryReserve(700*1024,Clock.Timestamp,true,out other);
+        memory.Observe(free,0,Clock.Timestamp);memory.TryReserve(700*1024,Clock.Timestamp,true,out other);
         archive.PrepareAsync(30,50,owner.Rows,Clock.Timestamp+1000);
         check(NativeTerrain.ResumeCalls==resumes,"post-save cache restoration respects concurrent model/building tickets");
         memory.Cancel(other);NativeTerrain.ThrowResume=true;bool threw=false;
@@ -438,7 +441,7 @@ internal static class TerrainResidencyChecks
         while(!archive.TryDispose()){}
         check(reserved==TerrainArchive.CachePeakBytes&&memory.ReservedBytes==reserved,
             "disposal never prematurely releases a completed charge against an old allocator sample");
-        memory.Observe(free,0,0,Clock.Timestamp);
+        memory.Observe(free,0,Clock.Timestamp);
         check(memory.ReservedBytes==0&&NativeTerrain.CacheBytes==0,"post-disposal observation clears all archive charges without a ticket leak");
         Console.WriteLine("Terrain memory admission: concurrent owners, stale snapshots, startup/resume failure, backoff, save recovery and ticket cleanup passed");
     }

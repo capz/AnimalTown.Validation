@@ -25,7 +25,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/CardFixture.cs",
-      "sha256": "37d0557b05e74d69a480967be1f82746a0e471e21c925f3c29ed8a65b9792074"
+      "sha256": "40a9f46acec9dd1c58a54ca26706471bd31aaf89e5ea2ddcc6758895389e3c25"
     },
     {
       "path": "tests/AnimalTown.CardChecks/CardReferenceRoutingChecks.cs",
@@ -57,15 +57,15 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/packages.lock.json",
-      "sha256": "0fa76c6ec0a7a1e1b2caa29188002c579927118aee5a870b1ff2cc19a9555790"
+      "sha256": "9593b633dd8cef282a4037e196ed9c9fb4ace61f75c5b31effafc5895b9ef68b"
     },
     {
       "path": "tests/AnimalTown.CardChecks/Program.cs",
-      "sha256": "bd1405ec2bbca831199acf6fc008330bc7471ad89a741f2346cd8e9b5c06e84c"
+      "sha256": "6920256e9921f0d6f0d514de414608781d6d8df9bf32012a3b9f4d9a015610cf"
     },
     {
       "path": "tests/AnimalTown.CardChecks/VideoOptionsChecks.cs",
-      "sha256": "215a995a7c54f04947816fdfc0dcc081306712ff24ca07488201b5c1bd159556"
+      "sha256": "191894fe68409ff4df2207832f302aab420a67e6fcc0a07d49666cb36dff0a32"
     },
     {
       "path": "tests/AnimalTown.Checks/AnimalTown.Checks.csproj",
@@ -113,7 +113,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/DevConfigChecks.cs",
-      "sha256": "e7093200d6e279dffc2fdc6e506da19061391e0be3b2feb5a03ad443629f72ae"
+      "sha256": "a12e81fc494c4c797c286e0d31c06945e355e188804a863d522c205fc287101d"
     },
     {
       "path": "tests/AnimalTown.Checks/DialogueVoiceChecks.cs",
@@ -181,11 +181,11 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ImminentInstancePreparationChecks.cs",
-      "sha256": "355ec29d35a94891970acc9441fab3d80df4456cd54183dfef23692174f19563"
+      "sha256": "1f1d597e42a34ca0c0b2908d52c5b4cf3278765d22cea79b980e83935009e40c"
     },
     {
       "path": "tests/AnimalTown.Checks/IncrementalSaveChecks.cs",
-      "sha256": "11727aeabb2d57b08678a07e25631aaea4f1296cf2f9af6852bc4437ef5ff458"
+      "sha256": "3ccf11b286d2d8b7ae8b13670f3fc0247118e23821f767bb1a3ce54927eba092"
     },
     {
       "path": "tests/AnimalTown.Checks/JobFixture.cs",
@@ -229,7 +229,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ModelResidencyChecks.cs",
-      "sha256": "4d1c1a2b12689674f8360513b78b533d6f2e892cbf711136a6e5520a6fa65fd5"
+      "sha256": "4304c6f4f0f53eeb2cfe2c4223647d27a3df9a263bb6c4be32ba4a6ca77d2ae4"
     },
     {
       "path": "tests/AnimalTown.Checks/ModelResidencyDemandChecks.cs",
@@ -237,7 +237,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ModelTextureResidencyChecks.cs",
-      "sha256": "9e00a6a9bcd73494040820bc4f9a6f520f92a9b0f41b662efe506c43df0f4a33"
+      "sha256": "f892d9c52dfc1c5582d732aba19edf0d6204c3e14f3ed8e78db4b2e7d2410a46"
     },
     {
       "path": "tests/AnimalTown.Checks/NpcVisitChecks.cs",
@@ -269,7 +269,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/packages.lock.json",
-      "sha256": "0fa76c6ec0a7a1e1b2caa29188002c579927118aee5a870b1ff2cc19a9555790"
+      "sha256": "9593b633dd8cef282a4037e196ed9c9fb4ace61f75c5b31effafc5895b9ef68b"
     },
     {
       "path": "tests/AnimalTown.Checks/PathChecks.cs",
@@ -292,10 +292,6 @@
       "sha256": "ade241f5cb41bf8744939e20dddb761cfbcd73b6c9cf13cdf29bcf014bc006aa"
     },
     {
-      "path": "tests/AnimalTown.Checks/ProfileCaptureChecks.cs",
-      "sha256": "f410441bfaeb52d5138224c9047582fac57d1b689fe9f1c0e67688ffeae87da6"
-    },
-    {
       "path": "tests/AnimalTown.Checks/ProfileChecks.cs",
       "sha256": "d2c1a9c3f8da1b2c188e2a5ce97ac45b8ea28ac8df341d807598d73be043e04e"
     },
@@ -305,7 +301,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/Program.cs",
-      "sha256": "6c90db6e88f8506e06fcad1b0e72d90068e2d27053065ad066ed7519a09246b8"
+      "sha256": "4b141fdfd83a94de3285b1504d67e5b437eacba4a4096d4c53caa0df71378202"
     },
     {
       "path": "tests/AnimalTown.Checks/RenderDebugChecks.cs",
@@ -365,11 +361,11 @@
     },
     {
       "path": "tests/AnimalTown.Checks/TerrainRegionChecks.cs",
-      "sha256": "40f52f281588d2e1ac0ab5bf8ca2afa2d6f332c1b7c4d1759b49d3430460ae41"
+      "sha256": "ad220c61e9119aa59f48690d6cf7cb872f29ef2c018a034040d6f1a7c5ac2984"
     },
     {
       "path": "tests/AnimalTown.Checks/TerrainResidencyChecks.cs",
-      "sha256": "3407ca82226cabc28d3c25f81e48e1bce6607a0a71222b2028cfd910f4671909"
+      "sha256": "317f10c30f4681157946dc2da2fea0f2a5750821eb6efa1a41b6ccb880f6c4d8"
     },
     {
       "path": "tests/AnimalTown.Checks/TerrainStreamingChecks.cs",
@@ -381,7 +377,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/TownChatChecks.cs",
-      "sha256": "491a2edf83f261bfb4de7b2d4e59dcf0b8c37fcf84c9251d99531e2d830e7c65"
+      "sha256": "a933eee5a3263616931874fc64468ff3c71314e433ed98d47875adbfedce874b"
     },
     {
       "path": "tests/AnimalTown.Checks/TownDaylightChecks.cs",
@@ -437,7 +433,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/VillagerModelLodChecks.cs",
-      "sha256": "b5cc13098f06b7577135905f410a9ad39e9362d47daa016db0bcfb97e4bda790"
+      "sha256": "dcbb576a8b60b3e1cbdef575e79077a4ce286045e85775e027877b8f3f1ba08c"
     },
     {
       "path": "tests/AnimalTown.Checks/VillagerShadowChecks.cs",
@@ -445,7 +441,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/VillagerVisualSwapChecks.cs",
-      "sha256": "64538eae59dadb494e426f240795ae35e447ed2e3cb53f7fe61d01f27877942d"
+      "sha256": "9d98e0d8905fd360ad4b072f5a01f6d8d47f5958191d4c9db6a997501696cf3f"
     },
     {
       "path": "tests/AnimalTown.Checks/WaterBedChecks.cs",
@@ -477,11 +473,11 @@
     },
     {
       "path": "tests/AnimalTown.ContentSmoke/AnimalTown.ContentSmoke.csproj",
-      "sha256": "3601861d0e29125c792d7ea5e0372373d99a0e4b7035c3a05a16e66a5399a5a1"
+      "sha256": "8eafd32aee778676fa20e5ac048a11bbd6b5398027637d83977297b1c24ccfab"
     },
     {
       "path": "tests/AnimalTown.ContentSmoke/packages.lock.json",
-      "sha256": "6b68033c093a0c06dbd00e281a1a1aa96a6b41e9b6e999da3e0adb730d2068c7"
+      "sha256": "8694ca11c331c2ac852f2610749adb510d94be11008208e7c471f0509a796cf2"
     },
     {
       "path": "tests/AnimalTown.ContentSmoke/Program.cs",
@@ -497,11 +493,11 @@
     },
     {
       "path": "tests/AnimalTown.FloorResidencyChecks/Program.cs",
-      "sha256": "aba0f7447f5ac2da0349a72d7e2016aeb1535a30ce7c7c91fc9b60e5a55f23a6"
+      "sha256": "29accd6bd5ed5c7847325c4a8bce342429defff17707900a5a3f246f220894fd"
     },
     {
       "path": "tests/AnimalTown.JobSmoke/AnimalTown.JobSmoke.csproj",
-      "sha256": "696f894bfe32d004fa0b4fcf52ffc7f592f0636f78284c561a3e068a61c8ff45"
+      "sha256": "474ddbf5c91886698109554a0c4bc2bc7ec92337e9a2e5f06b8013356277da7d"
     },
     {
       "path": "tests/AnimalTown.JobSmoke/OnlineCheckpointSmoke.cs",
@@ -509,11 +505,11 @@
     },
     {
       "path": "tests/AnimalTown.JobSmoke/packages.lock.json",
-      "sha256": "6b68033c093a0c06dbd00e281a1a1aa96a6b41e9b6e999da3e0adb730d2068c7"
+      "sha256": "8694ca11c331c2ac852f2610749adb510d94be11008208e7c471f0509a796cf2"
     },
     {
       "path": "tests/AnimalTown.JobSmoke/Program.cs",
-      "sha256": "73f3965f7392238f646b301f2ff25200bb42a83f844067878b0ec4a3ba84d603"
+      "sha256": "99475b88b307b21888439ad5069a07916a8f258dc92d20de12c2dfad8059f45c"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/AnimalTown.MemoryChecks.csproj",
@@ -521,35 +517,35 @@
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/BuildingLookaheadChecks.cs",
-      "sha256": "60d946d95e6b625860039b6e363425fc1a12aa0416d93d010ed3c4175f5fa205"
+      "sha256": "9039449a2161295b47c4a1f4d1653d242ee48ccfbfe3a3d4b155f108ed163778"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/CompletedReservationChecks.cs",
-      "sha256": "7b3effec208d9c16b6afa109de1ad7b0c18de858c98b90f1c2e8a2ee73242628"
+      "sha256": "5bdc30b33a3b4b724e992f859192c1b8563a6a716b3a4a59144b88fbaadfe52e"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/Graphics.cs",
-      "sha256": "c3c1bccbd9e0f7d4fc56053d0a6d326ac91f070268d7522de2ad211319d3ae00"
+      "sha256": "3bb50ece947f9ab9946e3dd70c7b6207690d898d481395f0debba4a0051e4eaf"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/packages.lock.json",
-      "sha256": "0fa76c6ec0a7a1e1b2caa29188002c579927118aee5a870b1ff2cc19a9555790"
+      "sha256": "9593b633dd8cef282a4037e196ed9c9fb4ace61f75c5b31effafc5895b9ef68b"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/Program.cs",
-      "sha256": "69337645378fdeaeeaf79a6873dc86a4f7051eefadb783ab3dce1eb4a22a289b"
+      "sha256": "0c89750a5ac26f8ee57d9241e4fde43158437ed41dd3caae3026655e929511ff"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/TownLightsChecks.cs",
-      "sha256": "190f480632c3013872f722acb95ce4e4ba00662163065faaae4aba619a4bb68f"
+      "sha256": "ac0e765e7af467124a3d64f9e73866abc1b69917aa2beb59b559ff5d99f4a8ca"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/WaterOpticsChecks.cs",
-      "sha256": "a8f143c10a25ed7b805a4c4d54c8bc3b54796ff509ceb3685db9312401150091"
+      "sha256": "8dd0197cf052b43a6e3af63435eddc0dcab00bc6244261a7a605d75ca4305fdc"
     },
     {
       "path": "tests/AnimalTown.MemoryChecks/WaterOpticsNativeFixture.cs",
-      "sha256": "8b9c0fd9cb98492a80dd70bc00a474460a41d1de9716c2e81b62126fed44a87e"
+      "sha256": "cd3bb0d725b2e77b1a88c2f70d232e00bb4c40f5d26050be77e94287f5e5e716"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/AnimalTown.OnlineChecks.csproj",
@@ -649,7 +645,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/packages.lock.json",
-      "sha256": "a750f8ce9e736f2511a048aa6702000a22d6edc55671e194276f9625d80a280e"
+      "sha256": "3dc5118b7e32ce3e6e584efc61e3ff9936e1b1e080f847ae3eae0e589cef6d53"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/PairingFailureChecks.cs",
@@ -709,15 +705,11 @@
     },
     {
       "path": "tests/AnimalTown.OnlineSmoke/AnimalTown.OnlineSmoke.csproj",
-      "sha256": "7c03146c9265068566a42b8549437c4f91ab6c26823ae0cf07eddc20e167462e"
-    },
-    {
-      "path": "tests/AnimalTown.OnlineSmoke/NativeFrame.cs",
-      "sha256": "260c0bb1e7435f7c0136181a76426038b7f78ea421c978c2d22b371e4d90eb6d"
+      "sha256": "a57ee7ccc1413ea6afba5667590da57f21904b12e18bf7152859b5ef0cfb67b7"
     },
     {
       "path": "tests/AnimalTown.OnlineSmoke/packages.lock.json",
-      "sha256": "6b68033c093a0c06dbd00e281a1a1aa96a6b41e9b6e999da3e0adb730d2068c7"
+      "sha256": "8694ca11c331c2ac852f2610749adb510d94be11008208e7c471f0509a796cf2"
     },
     {
       "path": "tests/AnimalTown.OnlineSmoke/Program.cs",
@@ -729,7 +721,7 @@
     },
     {
       "path": "tests/AnimalTown.RenderingChecks/AnimalTown.RenderingChecks.csproj",
-      "sha256": "2b653b673c0b315415d52890270eae1004d14d7233670602ab36f2528e77024a"
+      "sha256": "ac79439794c1446cfcebb0eb2b814e989d2424c42739e38a5d9de8a94435cfdd"
     },
     {
       "path": "tests/AnimalTown.RenderingChecks/AttentionGeometryChecks.cs",
@@ -757,7 +749,7 @@
     },
     {
       "path": "tests/AnimalTown.RenderingChecks/packages.lock.json",
-      "sha256": "d584c0d5ed2bec008d28af030d7bca763c9d0c78fbc514943be08089be08c9d7"
+      "sha256": "5b289aefa163cde010f1fbfa4909dd4caeccb1471c8e0a6dde3757444408fabf"
     },
     {
       "path": "tests/AnimalTown.RenderingChecks/Program.cs",
@@ -817,7 +809,7 @@
     },
     {
       "path": "tests/AnimalTown.ServerChecks/packages.lock.json",
-      "sha256": "8159256857c5d161efb6f780a0e3f547542050386f78aaad1f92deda9fc8c511"
+      "sha256": "d867e3141af223c4bc9647ab5b47f86d7338c21baba99a58ffb47d90e8db4088"
     },
     {
       "path": "tests/AnimalTown.ServerChecks/Program.cs",
@@ -832,28 +824,24 @@
       "sha256": "0aa7a8201e9a4c1b2402dbd9cce45aa4f5817524a336be64b9bd610ad379375d"
     },
     {
-      "path": "tests/AnimalTown.SnowResidencyChecks/FrameProfile.cs",
-      "sha256": "1e73ef136ba94f7a60f4843969713adc94779614acaa93fa59ea7865259e12bc"
-    },
-    {
       "path": "tests/AnimalTown.SnowResidencyChecks/Graphics.cs",
       "sha256": "edda9c5c859659e092e088500fc8558b3bd9e91a443a432cca27c13fba9f3b98"
     },
     {
       "path": "tests/AnimalTown.SnowResidencyChecks/packages.lock.json",
-      "sha256": "0fa76c6ec0a7a1e1b2caa29188002c579927118aee5a870b1ff2cc19a9555790"
+      "sha256": "9593b633dd8cef282a4037e196ed9c9fb4ace61f75c5b31effafc5895b9ef68b"
     },
     {
       "path": "tests/AnimalTown.SnowResidencyChecks/Program.cs",
-      "sha256": "802b1f75bffcc837d60ad88c80c7edbfdab5bedd5a2e69077124bb240245dda4"
+      "sha256": "c8d092691173d1d1b2961c7b65744b214175b56489522840146065fd815d7e17"
     },
     {
       "path": "tests/AnimalTown.SnowResidencyChecks/SnowObservationChecks.cs",
-      "sha256": "67e2f5df0d5fff36d82f934543c5fb558617c20ab0d6e3c4663ae5334ee2acb6"
+      "sha256": "bfcec14a8ebc5e396ae952c81c60c9c1fe00e8edf72d50fb891e092d995c4389"
     },
     {
       "path": "tests/AnimalTown.SnowResidencyChecks/SnowStripDemandChecks.cs",
-      "sha256": "108232e8bb1d2fb2b7fca85c01030a57f0b5f8cc6c1f0b4e39a6c2783b7dca2e"
+      "sha256": "15263139044f0b1f845814647fa844c8fdb13abbc2d993df45094e62a77d596f"
     },
     {
       "path": "tests/AnimalTown.VisualAllocationChecks/AnimalTown.VisualAllocationChecks.csproj",
@@ -861,19 +849,19 @@
     },
     {
       "path": "tests/AnimalTown.VisualAllocationChecks/Graphics.cs",
-      "sha256": "862045694937ce8e1974ff38fd00a7be5b41d6896a000e0fb26b77685a306784"
+      "sha256": "ee614a863cf0d42ad5752f9d7e5a5dfd765ebc9f572aba344487efb68da9a690"
     },
     {
       "path": "tests/AnimalTown.VisualAllocationChecks/packages.lock.json",
-      "sha256": "0fa76c6ec0a7a1e1b2caa29188002c579927118aee5a870b1ff2cc19a9555790"
+      "sha256": "9593b633dd8cef282a4037e196ed9c9fb4ace61f75c5b31effafc5895b9ef68b"
     },
     {
       "path": "tests/AnimalTown.VisualAllocationChecks/Program.cs",
-      "sha256": "92f24d6f7ad7e7b83ccac6e483ad1449afac30e3668464422499abe39783e9dd"
+      "sha256": "79508587ae367c3f8d8a8dde91c4dbb4365fd37e2a927a05ed5e92f4e4e755dd"
     },
     {
       "path": "tests/AnimalTown.VisualAllocationChecks/SnowEdgeAllocationChecks.cs",
-      "sha256": "9eee9bd624afdba8c90199ce6044d002ea421cb244fe0d8f807e40b15ad25319"
+      "sha256": "c47ff038c0bd104f09b1d69cf291d6a3ca23b30a1596f8b2feea135ef50fc838"
     },
     {
       "path": "tests/building-closed-equivalence.py",
@@ -881,7 +869,7 @@
     },
     {
       "path": "tests/dolphin-network.py",
-      "sha256": "02c1cc8f7f75ade6d25af28b665fea6cbba65a80641bc966e95618c20a8e295e"
+      "sha256": "177246c9549f81dec6fe3a6821a4e96ec088f088fe0f48daba0e26875c4be93c"
     },
     {
       "path": "tests/dolphin-shutdown.py",
@@ -916,12 +904,8 @@
       "sha256": "3e46592fcb1be108f883f92ce2332ebeb2d6510af1e263a0382098ef89386c98"
     },
     {
-      "path": "tests/frame-profile-streaming.py",
-      "sha256": "bf535f5e7b1517f145d0c39e80043b532c0cef5d6e8ca95c644ff2e7402775f2"
-    },
-    {
       "path": "tests/guest-cases.py",
-      "sha256": "2e9c9b47cfe4380a657602b2e9d9311916cf9eed743800f5064f7e6c3a5d18b8"
+      "sha256": "83b8098ab608e59c296858ccb429a1213d26c19c6f417bb8be77a7b2ed87b4dd"
     },
     {
       "path": "tests/guest-preview.py",
@@ -933,7 +917,7 @@
     },
     {
       "path": "tests/managed-compile-policy.py",
-      "sha256": "bfba96c93ad4c6924ea2d063d4fbffaf0800a20721f76faca603175da514e02c"
+      "sha256": "76701b5e39bd45b90d85b05c2d44c6ddb645ddcb0bf1d58c561d120d761e40f5"
     },
     {
       "path": "tests/memory-pressure-sdk/malloc.h",
@@ -953,7 +937,7 @@
     },
     {
       "path": "tests/native-card-read.c",
-      "sha256": "a4351a25cb96820cbdd93f942ad89dcc24ce4620a9dc51f6336ca3a95ec8e879"
+      "sha256": "e2f30b8df2bb4f58cc05e6fa173c95e7c7344be7da9f49070571f6a495191d00"
     },
     {
       "path": "tests/native-content-startup.c",
@@ -977,15 +961,15 @@
     },
     {
       "path": "tests/native-job-card-growth.c",
-      "sha256": "0258c8ebe75c4c3dd443f4509d6e7d55f1a9bf4b5306cf00f3df1d1599ce1672"
+      "sha256": "92c1ae4c25c3d5d7622acb3bef5727769483c9a9ce723595dbeb5fbf7f63df0f"
     },
     {
       "path": "tests/native-jobs.c",
-      "sha256": "6e64bbb34155a2925959ec8c063cf6bbb88bf7e2474c389eb8f165c0e939fba0"
+      "sha256": "57b1a0acc0a9e4c490c2fd827acc15a3057dc5d6a077bb2fb26b97263f3102c9"
     },
     {
       "path": "tests/native-jobs.py",
-      "sha256": "45879811d44cfdfc9cce2979dc521b3b5904c9260a6d1af264ffcede22d398c2"
+      "sha256": "186bfc4b10336cd7fba7bdf1a29c821985e9f23c68a39d6e71ebbb84cfc08d09"
     },
     {
       "path": "tests/native-launch-arguments.c",
@@ -997,11 +981,11 @@
     },
     {
       "path": "tests/native-managed-allocator.c",
-      "sha256": "e93b1bdacd97c3177d977c8cd6c80b853d5139d0a97dd80f8859842c85e24471"
+      "sha256": "e83f1c8cef1cbf6d9333720e1ec049153d02225209a20a209e7607b3f61d167a"
     },
     {
       "path": "tests/native-memory-pressure.c",
-      "sha256": "396d9db2e189de0a48c0d0e4eeed06aba7b9ffda439019befaa9b0dae514f049"
+      "sha256": "76200446fd64f2c024a8034953ea27d1fc4bd89d57a178d297bf3bbf1d308c73"
     },
     {
       "path": "tests/native-memory-wrapping.c",
@@ -1009,7 +993,7 @@
     },
     {
       "path": "tests/native-mesh-allocation.c",
-      "sha256": "48dec69446bd774766ec7375a92d60b10664379a5792964417e3cc26f70566db"
+      "sha256": "7eb14cb1d54b7ac0a9a1713214e7ebf778a758eb4e04c4798b61bc0ea6493221"
     },
     {
       "path": "tests/native-model-io.c",
@@ -1028,14 +1012,6 @@
       "sha256": "8c956946400437268154a3f4e62a4df30e574519394dab0d0a6dac146389c39e"
     },
     {
-      "path": "tests/native-network-profile-tls.c",
-      "sha256": "7a12dbb57146c6a9753bf6b92730ba5e91dcc7e6d3346f92adf305bfd2e71700"
-    },
-    {
-      "path": "tests/native-network-profile.c",
-      "sha256": "55d273093ead4b7fc00801668028cfa09c202174a2abd97073cb966fec3f5e56"
-    },
-    {
       "path": "tests/native-online.c",
       "sha256": "00076ae4f1c920192ea36a0c0400b16b77189381e86f807d017ceb6b3e156403"
     },
@@ -1048,20 +1024,12 @@
       "sha256": "3a2e368d4d2b56134aff0b182c81d382fd3093b6ab68a8f6285f723f4c5e5e7b"
     },
     {
-      "path": "tests/native-profile.c",
-      "sha256": "7ec454b8ccc1a10e292362ebda074fd48007654e73a5534f47df70ae4d7c53d9"
-    },
-    {
-      "path": "tests/native-residency-trace.c",
-      "sha256": "042a817181d6792d8e9908cac974cc79511e1a79b59c610ba99dfd93650cdd89"
-    },
-    {
       "path": "tests/native-resident-models.c",
       "sha256": "8cd752b93d3e1271fd4a7cff7313433245c20034cbf87dffde4ebcabb648ced7"
     },
     {
       "path": "tests/native-resource-slots.c",
-      "sha256": "e92d2bba9e0c4466a660fd92fa46382a5821e0c3994a3bd33149991d40a2694a"
+      "sha256": "376577b744d3cb53d398ccea598d7137eea4f4312c38c1cfac754252a214e781"
     },
     {
       "path": "tests/native-shadow-cloud-reuse.inc",
@@ -1073,7 +1041,7 @@
     },
     {
       "path": "tests/native-shadow-lifecycle.c",
-      "sha256": "88440bc209d0dc77f394d3f79b0b950fddea65de6c235778dc98abb55ccf39ec"
+      "sha256": "3950bcbcb01621ada318e24baf350eb3b91f755dabe7ffac115ca682f5622207"
     },
     {
       "path": "tests/native-shadow-snow-block.inc",
@@ -1085,19 +1053,19 @@
     },
     {
       "path": "tests/native-shadow-union.c",
-      "sha256": "e5a89faa438fda0ea515c10529cffac4242bc56f49f4e1a8ba3e2475751be9b9"
+      "sha256": "51e6cf66d81563355091022457f5e31fbec967919ab72c4afda6ed1a5e7d20f4"
     },
     {
       "path": "tests/native-terrain-archive.c",
-      "sha256": "26df98d382ff6340f4bc9a54de091593a783c0d217ce4376f782d24855979e20"
+      "sha256": "cfd4815377a5850d0bcb5c8a0c97047abe55ab850fcff8aed1c65c9b04d5e916"
     },
     {
       "path": "tests/native-terrain-recycle.c",
-      "sha256": "7b67367b6fe367dc88647220a32ae597dd2184152f7d88358d48ac5ce4f6f81a"
+      "sha256": "2db937d6b1ef950cd7502d2e2f2f997c924b6f11db7c1aaba0d773075995ede8"
     },
     {
       "path": "tests/native-terrain-reset.c",
-      "sha256": "8d2074c61f24b6346339d447d3264d833fd673e3ea364ca6b6b4f3919f200f3a"
+      "sha256": "f94887065e63d87fdd2d6d7456c1cba205193e4aed019d7c7c178f1820d31dfa"
     },
     {
       "path": "tests/native-texture-pages.c",
@@ -1109,7 +1077,7 @@
     },
     {
       "path": "tests/native-ui-noise.c",
-      "sha256": "1e3ef5a69478320e0f221acd16a7593961930fa23ce852519abbfc4c7bcdebc5"
+      "sha256": "89eec77a33cfd2acca0b97ec300cd8094c2190e66177ad6dd5c7611002e37b30"
     },
     {
       "path": "tests/native-uv-topology.c",
@@ -1117,15 +1085,11 @@
     },
     {
       "path": "tests/native-water-optics.c",
-      "sha256": "1b84c4dae66afe44024d44c6cbf807e71602e383c554227579efc596e3bcc5c3"
-    },
-    {
-      "path": "tests/native-water-probe.c",
-      "sha256": "11d3581b2c8d3ce90f56b599f34d947ec7b94fec613b938f5fa846ba81235b69"
+      "sha256": "0c4ef21a5886d26de78183525891d30abf4e4f401ff4072257bdb63360e155c6"
     },
     {
       "path": "tests/online-play-report.py",
-      "sha256": "cfe8f36830e2a0af8eb78a9108c49c8aacae5a6308eaf369a61be85e06496ddb"
+      "sha256": "eb52e006fc86df38aae695dd7ef86f0a8830544bdd5cdbda6c0854127bafdfd1"
     },
     {
       "path": "tests/people-capture-bridge.ps1",
@@ -1133,7 +1097,7 @@
     },
     {
       "path": "tests/people-capture-export.py",
-      "sha256": "3428e6c019fb25473c3c24ffc9ff0876f4088250bef25354653c4dc7ee64d66d"
+      "sha256": "2ad1d38e4d459df66db1c64b9e3c3842b3035048fa0db591a275b68c4e8d8868"
     },
     {
       "path": "tests/people-capture.py",
@@ -1144,12 +1108,8 @@
       "sha256": "56c949da73ae5425e35cef636c08bf69cd1198ed163d5bb386b30f6e499c52fd"
     },
     {
-      "path": "tests/profile-capture-size.py",
-      "sha256": "9f19c1a420e08a40a3dde4bf9d392db3e80da9238ffe85e57837bc1157bd2009"
-    },
-    {
       "path": "tests/profile-qualification.py",
-      "sha256": "4f2b13f6458f616004e79de75c4ec2feaec6dde387abaff4f4264a90ae796085"
+      "sha256": "1040512cbbc3e2574d1600549ac215dd1e0882fde7a73391e1159052711d7e92"
     },
     {
       "path": "tests/release-bundle.py",
@@ -1169,19 +1129,19 @@
     },
     {
       "path": "tests/resource-joins.py",
-      "sha256": "4fb76dbcf2801507a1ff59df9e206fc78253caecdcdef41dedadcc286c5c6278"
+      "sha256": "1ebee9be6a6a81a7dd759e5199615f6cfa00fb5c21a2b5008baedaaa5fb88168"
     },
     {
       "path": "tests/resource-pilot-audit.py",
-      "sha256": "78190704481db5e5a2dd4619a6449741748c5a186b9b005bf888b2e036891931"
+      "sha256": "fa9068d9c24a14caed966904aff0342a241a150a857d992e4df081c94f98af22"
     },
     {
       "path": "tests/resource-pilot.py",
-      "sha256": "2cd3029a157b7fa988df7c71eeb62a99d18648e259d5efd2d52de72f04d9c607"
+      "sha256": "0ab5536542b2bcab7b6f6c2a94807baed84a077683fe52f869914684b12f041b"
     },
     {
       "path": "tests/resource-provenance.py",
-      "sha256": "1dd7cb8cc2f2aa293a4cad012d646df548059dfc6b2fa9a77a72af9108f5e190"
+      "sha256": "9be76c06940d3a5e0515c29596d9dc3d9956cce8538598d9a4bcc1c1ceb5066c"
     },
     {
       "path": "tests/resource-release-publish.py",
@@ -1189,27 +1149,31 @@
     },
     {
       "path": "tests/resource-release.py",
-      "sha256": "18050cec9d23323f88981a74a430cee51505ca9e8b4164e184aaff6e5ac7c7fe"
+      "sha256": "7536fe7c42cea5b2749090d49a952276e98b5df8ce3e46c66ce56c5b7b322953"
     },
     {
       "path": "tests/resource-session-graph.py",
-      "sha256": "39e70849b08b9f13251d5501e14c30ba493e350a63706aef93d5a6608e04f348"
+      "sha256": "c2e5008591583c39b37c03ff886cfb2fb30db6460564402515677b4610f6e333"
     },
     {
       "path": "tests/resource-sessions.py",
-      "sha256": "3e5bfea192a51cbaf3cd2511a2288417d7eb529e7afe6c29bed4922d89220907"
+      "sha256": "d4e7ab37e9221c2c95585b40f53b9b8027134a875398eb614ea10687eab4edea"
     },
     {
       "path": "tests/resource-target.py",
-      "sha256": "f9a4904fff1776a6db0cbfab8d2b278ec18947852d9e1fe9e96991a5c53b95f7"
+      "sha256": "ac9395e54926d6d4e7e05d3207f0695717a7242532a9cbfbc725216be65b6340"
     },
     {
       "path": "tests/resource-video.py",
-      "sha256": "bb53c8446bafe57946114c8c1dd889f9ca4addf821a1018bcce16342d4b2d219"
+      "sha256": "e059487c4bc3109588d6343a8a227229bb40aa5236da42d59d5be380ce93b331"
     },
     {
       "path": "tests/resource-windows.py",
-      "sha256": "8862ac7d12d787e439f4393d74607835e1ab8317ed7143798d8021841cad7865"
+      "sha256": "877ce0b71ceb8235b89474f7c28b654212d35a593ce2ede157c54884053757c9"
+    },
+    {
+      "path": "tests/runtime-policy.py",
+      "sha256": "7090e537742167ee3a85623dce17a4c95914ac2183d8d5abcf190b4f06aedc32"
     },
     {
       "path": "tests/server-integration.ps1",
@@ -1220,12 +1184,8 @@
       "sha256": "e8abac403f26d3146d07a28d5aee151caf3c1a00c1a22dd0f3b32891943e554c"
     },
     {
-      "path": "tests/test-network-profile-patch.py",
-      "sha256": "a9fb74715937281e5f0a95d70cf1c8cb928399b7fc8fd92a23d71b2ade73cb34"
-    },
-    {
       "path": "tests/validation-plan.ps1",
-      "sha256": "df6da62ca207a03daca9b958f4bd158ac7ccd35bd339bb3c60882126811d0746"
+      "sha256": "b8b692ee60dc1999585d412f0473036870c97488e0e367ac10a69341d96f024a"
     },
     {
       "path": "tests/validation-selection.ps1",
@@ -1237,11 +1197,11 @@
     },
     {
       "path": "tests/water-optics-smoke.py",
-      "sha256": "80ea87be99c40090ad6d3da7ff4bde30465fcdd60c0c88d634709eb3c9ac91f7"
+      "sha256": "2b286598f3c72b709edf15a9e0739087fb74b8d987ae16e8f3afcc91a8cd5fa5"
     },
     {
       "path": "tools/dolphin_debug.py",
-      "sha256": "b754203e56574dce3ade32c6eef17c5243467f04e96044c4bfd3da31ca1f8058"
+      "sha256": "75ba9d5f64cbb7bba20d062ee57ff4716c52dd40887e3de373e3e91d37b8f7fd"
     },
     {
       "path": "tools/dolphin_network.py",
@@ -1256,20 +1216,40 @@
       "sha256": "6ebd023b0952fb518f24b0b36ebecad5038f1e018fb39d14bf923d1d845d4146"
     },
     {
+      "path": "tools/external_observer.py",
+      "sha256": "8e75de1badf823435707e2f6b04ce60250f95df9e9a5caf380c8bca6e54d6f29"
+    },
+    {
       "path": "tools/guest_cases.py",
-      "sha256": "d0313eba72a72d9e606f4fbfe33fcca0a9f04c4d37dd4d3464e52c2f212f0f20"
+      "sha256": "59dfd8a73e97264679b1d819e79f0c825c538c60451efed248bb04bbbfb33e62"
+    },
+    {
+      "path": "tools/iso_evidence.py",
+      "sha256": "dbc17c1fb65532f4b74733b35b3bd75fa790b5adc80dc88509c3e63295bb4870"
     },
     {
       "path": "tools/iso-smoke.py",
-      "sha256": "4f61307c9ac7e886e37b997fac273eeb96ce7c9616c98b7bb0418ed8cfcd912d"
+      "sha256": "118139ff1c8d9059ff6fdb68f65a7105a3c5b67814a7a08da6690043196529ea"
     },
     {
       "path": "tools/jobs_smoke.py",
-      "sha256": "14b003f4e8700433a8837945dedb868e34e524d236a557aeb3fe7f4a59ad7478"
+      "sha256": "b5165eb9fad8c8dac0c5efc485ff29dbe7f4e06d91c3cd2638b2ae40f59535e4"
+    },
+    {
+      "path": "tools/mem1_handoff.py",
+      "sha256": "c3725308bedda24404c42c5e20dfbf26eb36bf1eb04f237a348f941c75070f5f"
+    },
+    {
+      "path": "tools/mem1_replay.py",
+      "sha256": "ed99dc417d0af3555d58856e17c33d916331f3e8ba101bf7db6b396e4278c85d"
+    },
+    {
+      "path": "tools/mem1-replay.md",
+      "sha256": "3786e1e201ad1304b77e654f14836ec86db55a41b88446bd9fc252dccf0c9df1"
     },
     {
       "path": "tools/online-play-smoke.py",
-      "sha256": "cafde59d4f372bfb763d9a9c65ebb87a4a62d2c04efd3e71b5e0d42e3abdf445"
+      "sha256": "16bc2aa7315e6674e7bda8fce0d4e6bad0df4a96773b13a7177feda76da202f9"
     },
     {
       "path": "tools/online-review-smoke.py",
@@ -1277,47 +1257,35 @@
     },
     {
       "path": "tools/path-study.py",
-      "sha256": "d4c1d05bdb099bbd8d8fa07916bc2e262f8e73465743992a03a5d98e71a7513a"
+      "sha256": "cae4c82619bc0d0d46114ffb2a33470d57c378bfc07067eb7c2a530a655863b0"
     },
     {
       "path": "tools/people_capture.py",
-      "sha256": "7e47324f3040b0d0011b3a20ab906649962d50f1414e7dbda5b9bcd1293b0bd2"
-    },
-    {
-      "path": "tools/profile_wire.py",
-      "sha256": "dc8980804a691871331b67864cd89a431acdef3518fb9b74cacf38f61fc12e7b"
+      "sha256": "744512f7462752a8231e5912597abfd064e86fa5b77247fcc544320c78eb8ef7"
     },
     {
       "path": "tools/profile-card-fixture.py",
       "sha256": "ff9958ed27f43eb678e9884d547a746f4a89ecc7417838b9664fc823793c82e1"
     },
     {
-      "path": "tools/read-frame-profile.py",
-      "sha256": "e063bc65afff420b3be4fda58766e2d9eb3eff29792b04852467c36300513028"
-    },
-    {
-      "path": "tools/read-profile-dump.py",
-      "sha256": "dd82c5082cc37fb7ab2a557eac3c9df7fbe1f0e8944a18dd2db7e871afad3397"
-    },
-    {
       "path": "tools/resource_capture.py",
-      "sha256": "8a3f23ab8d89c63446a071136e11f7ffcd43b1b99c3604c3b857309500786aa2"
+      "sha256": "31ecb376b214e08346372f56cce65991529b11a473e4f315ea2b75f2b45f8202"
     },
     {
       "path": "tools/resource_join.py",
-      "sha256": "1e46525375b01f1c69da2ee871034db5206a6896e618b3e2dcec9841f03c31f2"
+      "sha256": "bf904c402b36dc3a371ebab18d3f487e26191c66c034d50567f33e629ccf2b13"
     },
     {
       "path": "tools/resource_pilot_audit.py",
-      "sha256": "bd9c10bd3ea78d183a1acc4ca094cbc562b907d6db0fd57ec04ed72deb18e2a2"
+      "sha256": "d9dfbfe0b0d5e82c3745542205f4c4deda8b491240f6d044b1c4e15dae0dccd5"
     },
     {
       "path": "tools/resource_pilot.py",
-      "sha256": "a76270c53e96f33cb6fd20b6449efb44ea7892dc5076c1494cdb284282cda91d"
+      "sha256": "d5a2474159ef5d75ce72d1722412688f8411f7845442a1641528f6218d39e77d"
     },
     {
       "path": "tools/resource_provenance.py",
-      "sha256": "7c79112331f759f088a5400b168f69d43aed30caf06eadd37263225385bf5106"
+      "sha256": "197db257835c83d691f69fad2176533678bfd0ca14d79dc040269acaaec1daee"
     },
     {
       "path": "tools/resource_release.py",
@@ -1325,19 +1293,23 @@
     },
     {
       "path": "tools/resource_sessions.py",
-      "sha256": "f441d01fb4b3e1c8f7f852806f17acb4195f7593ba01657736dbfe9a3e3f8fb2"
+      "sha256": "f9f138014f24164f98dea5ec9ed414e2682a1d51aa9308fe4364b0312a8ad866"
     },
     {
       "path": "tools/resource_video.py",
-      "sha256": "419a9d0e769ba37128c6c00d4537fd1d18c1b157b3ec049137e3b2145a9bffd5"
+      "sha256": "a97672bf2788074df489153a326c3e6ccf3960d090d9d849711fefe042425385"
     },
     {
       "path": "tools/resource_windows.py",
-      "sha256": "23800d74ae09ffd3c3bdd321d6dcce910a43bc2d968fe99e6f9d82aed4e43893"
+      "sha256": "f3661bcbe830bb95a046c4f82968177e010fbcc45801781277f15f1dddf258ee"
     },
     {
       "path": "tools/resource-target-smoke.py",
-      "sha256": "3d28ee1455d2c64e5591b6730c11367c7db4ca43624dc2edcd5e1f4cdcaad5ba"
+      "sha256": "35b0da167f987e0127810cb646b3219eee93a52dfd82183028e1a71f92342899"
+    },
+    {
+      "path": "tools/test_mem1_replay.py",
+      "sha256": "7df301df6a5ed7ef817e53cad767d10688f97cf750ae8a3af525123ea68ae90d"
     },
     {
       "path": "tools/verify-online-guests.py",

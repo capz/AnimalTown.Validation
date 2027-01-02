@@ -14,9 +14,8 @@ internal static class OnlinePlay
 internal static class NativeCalendar
 {internal static int Read()=>1118;internal static int CardError()=>0;internal static int CardMountError()=>-3;internal static int CardRecoveryError()=>0;}
 internal static class RuntimeOptions {internal static int Mode;internal static void Apply(int mode){Mode=mode;}}
-internal static class FrameProfile {internal static bool Enabled;internal static void SetMode(int mode){Enabled=mode!=0;}}
 internal static class UiFont {internal static bool Batched;}
-namespace Dolphin.Diagnostics {internal static class DebugOverlay {internal static bool PerformanceVisible;internal static void WriteLine(string text){}}}
+namespace Dolphin.Diagnostics {internal static class DebugOverlay {internal static void WriteLine(string text){}}}
 
 namespace Dolphin.Storage
 {
@@ -115,6 +114,10 @@ internal static class CardBlockBridge
     internal static int Io(int device,string name,int op,int block,int identity,byte[] bytes)
     {
         if(!MemoryCard.Slots.TryGetValue(device,out var card))throw new IOException("Card removed");
+        if(op==5){
+            if(!card.Files.TryGetValue(name,out var original)||original.Length!=identity||block<0||block>=identity)return -19;
+            int n=Math.Min(identity-block,bytes.Length);Array.Copy(original,block,bytes,0,n);return n;
+        }
         if(op==0){card.RecordOpens++;return card.RecordPages.TryGetValue(name,out var existing)?existing.Length:0;}
         if(op==3)return card.CreateRecords(name,block,identity,bytes);
         if(op==4)return card.RecordIdentities[name];

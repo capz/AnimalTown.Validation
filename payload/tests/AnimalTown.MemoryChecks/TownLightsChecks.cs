@@ -30,24 +30,24 @@ internal static class TownLightsChecks
     {
         var state=State();var lights=new TownLights();NativeShadows.ResetLighting();
         lights.Prepare(state,0);
-        check(lights.Count>0&&NativeShadows.LayoutUploads==1&&NativeShadows.PointCalls==0&&lights.ProjectedSources==0,
+        check(lights.Count>0&&NativeShadows.LayoutUploads==1&&NativeShadows.PointCalls==0,
             "cold daylight still publishes static pools and lamp props without projecting or uploading disabled model lights");
         for(int frame=0;frame<120;frame++){state.X+=.01f;state.Z+=.01f;lights.Prepare(state,0);}
-        check(NativeShadows.LightCalls==121&&NativeShadows.Gain==0&&NativeShadows.LayoutUploads==1&&NativeShadows.PointCalls==0&&lights.ProjectedSources==0,
+        check(NativeShadows.LightCalls==121&&NativeShadows.Gain==0&&NativeShadows.LayoutUploads==1&&NativeShadows.PointCalls==0,
             "daylight camera movement preserves gain updates while avoiding every point transform and upload");
         lights.Prepare(state,123);int count=NativeShadows.SourceCount;
-        check(count>0&&count<=19&&NativeShadows.PointCalls==1&&lights.ProjectedSources==count,
+        check(count>0&&count<=19&&NativeShadows.PointCalls==1,
             "first lit frame prepares all current curved points before models can sample them");
         PointsMatch(state,check);
         int calls=NativeShadows.LightCalls;long allocated=GC.GetAllocatedBytesForCurrentThread();
         for(int frame=0;frame<120;frame++)lights.Prepare(state,frame%255+1);
         check(GC.GetAllocatedBytesForCurrentThread()==allocated,"unchanged lit frames allocate no managed memory");
-        check(NativeShadows.LightCalls==calls+120&&NativeShadows.Gain==120&&NativeShadows.LayoutUploads==1&&NativeShadows.PointCalls==1&&lights.ProjectedSources==count,
+        check(NativeShadows.LightCalls==calls+120&&NativeShadows.Gain==120&&NativeShadows.LayoutUploads==1&&NativeShadows.PointCalls==1,
             "120 stationary lit frames avoid 120 point uploads and two trigonometric calls per source per frame while gain keeps changing");
         state.X+=.125f;lights.Prepare(state,87);
-        check(NativeShadows.Gain==87&&NativeShadows.PointCalls==1&&lights.ProjectedSources==count,"east-west camera motion does not change cylinder light geometry");
+        check(NativeShadows.Gain==87&&NativeShadows.PointCalls==1,"east-west camera motion does not change cylinder light geometry");
         state.Z+=.25f;lights.Prepare(state,87);
-        check(NativeShadows.PointCalls==2&&lights.ProjectedSources==count*2,"north-south motion projects and uploads exactly one new point set");
+        check(NativeShadows.PointCalls==2,"north-south motion projects and uploads exactly one new point set");
         PointsMatch(state,check);
 
         int layouts=NativeShadows.LayoutUploads,points=NativeShadows.PointCalls;
@@ -80,10 +80,10 @@ internal static class TownLightsChecks
         check(NativeShadows.LayoutUploads==layouts+1&&NativeShadows.PointCalls==points+1,"building definition changes invalidate sockets even when origins and existence stay fixed");
         PointsMatch(state,check);
 
-        points=NativeShadows.PointCalls;int projected=lights.ProjectedSources;
+        points=NativeShadows.PointCalls;
         state.Space=1;state.X=state.Z=2;lights.Prepare(state,0);
         state.Town.HouseZ++;state.Town.NotifyTerrainChanged();lights.Prepare(state,0);
-        check(NativeShadows.PointCalls==points&&lights.ProjectedSources==projected&&NativeShadows.Gain==0,
+        check(NativeShadows.PointCalls==points&&NativeShadows.Gain==0,
             "indoor zero-gain views and geometry edits do no disabled point work");
         state.Space=0;state.Z=82.5f;lights.Prepare(state,91);
         check(NativeShadows.PointCalls==points+1,"zero-to-lit transition publishes current geometry before local lighting returns");

@@ -38,16 +38,16 @@ internal static class ImminentInstancePreparationChecks
         check(manager.InstanceActorsForLoad(state,1,1)==manager.RequiredActors,
             "a real drawable same-species cohort retains every required instance without an extra speculative copy");
         var memory=new VisualMemoryPressure();manager.Memory=memory;
-        memory.Observe(1400*1024,0,0,3);
+        memory.Observe(1400*1024,0,3);
         manager.VisibleActors=actual;manager.ImminentActors=actual|8|firstVisitor|secondVisitor;
         manager.Require(state,doors,3);
         const int instancePeak=128*1024+ModelMemoryPlan.LoadGuardBytes;
         check(ModelResidency.CanAdmitLookahead(memory,1,instancePeak,3)&&manager.InstanceActorsForLoad(state,1,1)==(actual|firstVisitor),
             "bounded imminent skin work can fit real headroom below the pressure watermark");
-        memory.Observe(VisualMemoryPressure.SafetyBytes+instancePeak-1,0,0,4);
+        memory.Observe(VisualMemoryPressure.ReserveBytes+instancePeak-1,0,4);
         check(!ModelResidency.CanAdmitLookahead(memory,1,instancePeak,4)&&memory.WaitingPeakBytes==0&&memory.ReservedBytes==0,
             "insufficient optional skin headroom skips preparation without reserving or requesting reclamation");
-        memory.Observe(1400*1024,0,0,5);
+        memory.Observe(1400*1024,0,5);
         check(!memory.TryReserve(2*1024*1024,5,true,out _),"skin fixture has a genuine foreground headroom wait");
         manager.Require(state,doors,5);
         check(manager.ImminentInstanceActors==actual&&manager.InstanceActorsForLoad(state,1,1)==actual&&

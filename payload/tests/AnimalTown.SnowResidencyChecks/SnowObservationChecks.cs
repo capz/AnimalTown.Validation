@@ -4,7 +4,7 @@ using Dolphin.Timing;
 
 internal static class SnowObservationChecks
 {
-    private const int PhysicalFree=506824,CompletedBytes=481680,InFlightBytes=8192,PagePeak=7840;
+    private const int PhysicalFree=VisualMemoryPressure.ReserveBytes+244680,CompletedBytes=481680,InFlightBytes=8192,PagePeak=7840;
     private sealed class Observer
     {
         internal readonly VisualMemoryPressure Memory;
@@ -14,15 +14,15 @@ internal static class SnowObservationChecks
         internal void Reconcile()
         {
             Reads++;
-            if(Success)Memory.Observe(Free-Mesh.Bytes,0,0,Clock.Timestamp);
+            if(Success)Memory.Observe(Free-Mesh.Bytes,0,Clock.Timestamp);
         }
     }
     private static VisualMemoryPressure Pending(out int inFlight)
     {
-        var memory=new VisualMemoryPressure();memory.Observe(2*1024*1024,0,0,Clock.Timestamp);
+        var memory=new VisualMemoryPressure();memory.Observe(2*1024*1024,0,Clock.Timestamp);
         if(!memory.TryReserve(CompletedBytes,Clock.Timestamp,true,out int completed)||
             !memory.TryReserve(InFlightBytes,Clock.Timestamp,true,out inFlight))throw new Exception("Snow observation fixture admission");
-        memory.Observe(PhysicalFree,0,0,Clock.Timestamp);memory.Complete(completed);
+        memory.Observe(PhysicalFree,0,Clock.Timestamp);memory.Complete(completed);
         return memory;
     }
     internal static void Run(Action<bool,string> check)
@@ -75,7 +75,7 @@ internal static class SnowObservationChecks
             "the same snow admission retries safely once a physical observation succeeds");
         memory.Cancel(owner);memory.Cancel(inFlight);
 
-        memory=Pending(out inFlight);observer=new Observer(memory){Free=VisualMemoryPressure.SafetyBytes+InFlightBytes+PagePeak-1};
+        memory=Pending(out inFlight);observer=new Observer(memory){Free=VisualMemoryPressure.ReserveBytes+InFlightBytes+PagePeak-1};
         var insufficient=new TerrainRenderer(state.Town){Memory=memory,ReconcileMemory=observer.Reconcile};
         check(!insufficient.ReserveOwner(PagePeak,out _)&&observer.Reads==1&&memory.ReservedBytes==InFlightBytes&&
             memory.WaitingPeakBytes==PagePeak&&memory.HasReservation(inFlight),

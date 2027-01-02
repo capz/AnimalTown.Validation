@@ -11,7 +11,6 @@ static void *resource_malloc(size_t bytes){return reject_at&&bytes>=reject_at?NU
 #include "draw_resources.c"
 #undef malloc
 
-TownFrameCounters town_frame_counters;
 static bool active;
 static int raw;
 int dnd_raw_depth(void){return raw;}

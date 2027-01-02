@@ -206,7 +206,7 @@ def owning(source, expected):
         require(original.is_file() and installed.is_file() and sha(original) == row['sha256'] == sha(installed),
                 'Pinned or installed People validation bytes changed')
         seen.add(row['path'])
-    require({'tools/resource_provenance.py', 'tools/profile_wire.py', 'tools/online-play-smoke.py',
+    require({'tools/resource_provenance.py', 'tools/online-play-smoke.py',
              'tools/people_capture.py'} <= seen, 'People verifier dependencies are missing from the pin')
     receipt = read_json(path_under(source, 'out/validation/validation-harness.json'))
     require(receipt == {'schema': 1, 'sourceCommit': expected['source'],
@@ -220,8 +220,6 @@ def owning(source, expected):
 def verified_module(harness, filename, expected):
     """Execute manifest-bound source, never ignored bytecode or local shadows.
 
-    These pinned modules have exactly one local dependency: profile_wire. Load
-    that dependency from its checked bytes too; leave no search-path/cache edit.
     The workflow uses isolated Python for the preceding stdlib-only preflight.
     """
     tools = harness / 'payload/tools'
@@ -240,15 +238,7 @@ def verified_module(harness, filename, expected):
         module.__file__ = str(path)
         exec(compile(data, str(path), 'exec'), module.__dict__)
         return module
-    original = sys.modules.get('profile_wire')
-    try:
-        sys.modules['profile_wire'] = compiled('profile_wire')
-        return compiled(filename)
-    finally:
-        if original is None:
-            sys.modules.pop('profile_wire', None)
-        else:
-            sys.modules['profile_wire'] = original
+    return compiled(filename)
 
 
 def build(source, harness, expected, builder):

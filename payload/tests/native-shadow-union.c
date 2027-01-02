@@ -511,8 +511,8 @@ int main(int argc,char **argv){
     CHECK(used==SU_CASTERS*4);CHECK(s->overflow==0);
     /* Static work stays bounded while dynamic coverage remains current. */
     reset();caster(0,0,rect,6,bounds);caster(32,4,rect,6,bounds);
-    su_prepare(s,0);CHECK(s->static_rasters==0);CHECK(pixel(4,4)==SU_OPACITY);
-    next();su_active(s,32,1,5,5);su_prepare(s,1);CHECK(s->static_rasters<=SU_STATIC);CHECK(pixel(5,5)==SU_OPACITY);
+    su_prepare(s,0);CHECK(s->static_page<0);CHECK(pixel(4,4)==SU_OPACITY);
+    next();su_active(s,32,1,5,5);su_prepare(s,1);CHECK(s->static_caster<=SU_STATIC);CHECK(pixel(5,5)==SU_OPACITY);
     next();su_prepare(s,1);CHECK(pixel(4,4)==SU_OPACITY);
     /* Hash collisions, deletion within a probe cluster, and slot recycling. */
     reset();int keys[3],found=0;unsigned hash=su_hash(0,0,0);
@@ -538,10 +538,11 @@ int main(int argc,char **argv){
     }
     /* Moving a circle reuses support; changing its receiver invalidates it. */
     reset();caster(32,4,rect,6,bounds);su_prepare(s,SU_PAGES);
+    unsigned previous_use=s->support_clock,revision=s->caster[32].revision;
     next();su_active(s,32,1,4.1f,4);su_prepare(s,SU_PAGES);
-    CHECK(s->support_builds==0&&s->support_hits>0);
+    CHECK(s->support_clock>previous_use&&s->caster[32].revision==revision);
     su_mesh(s,32,3,4,half,all);su_active(s,32,1,6,6);su_prepare(s,SU_PAGES);
-    CHECK(s->support_builds>0);CHECK(pixel(6,6)==0);
+    CHECK(s->caster[32].revision!=revision);CHECK(pixel(6,6)==0);
     /* Moving contact pages cannot blink when the optional field budget is
      * exhausted: current coverage publishes, and the old footprint clears. */
     reset();caster(32,4,rect,6,bounds);su_prepare(s,SU_PAGES);CHECK(pixel(4,4)==SU_OPACITY);

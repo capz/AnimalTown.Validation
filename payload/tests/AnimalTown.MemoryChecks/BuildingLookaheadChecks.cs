@@ -19,10 +19,10 @@ internal static class BuildingLookaheadChecks
     }
     internal static void Run(Action<bool,string> check)
     {
-        int originalBytes=Model.ModelBytes,originalFree=NativeMemory.FreeBytes;
+        int originalBytes=Model.ModelBytes,originalFree=NativeMemory.AvailableBytes;
         try{
             var state=Fixture();var doors=new PortalSystem();
-            var pressure=new VisualMemoryPressure();pressure.Observe(1024*1024,0,0,Clock.Timestamp);
+            var pressure=new VisualMemoryPressure();pressure.Observe(VisualMemoryPressure.ReserveBytes+512*1024,0,Clock.Timestamp);
             using(var renderer=new BuildingRenderer(new Transform()){Memory=pressure}){
                 renderer.PrepareDemand(state,doors,Clock.Timestamp,true);int loads=Model.Loads;
                 check(!renderer.RequiredWorkPending,"missing exterior guard art never blocks actual scene readiness");
@@ -39,7 +39,7 @@ internal static class BuildingLookaheadChecks
                 renderer.PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,true,allowOptional:false);
                 check(renderer.ResidentBytes==9216&&pressure.RequiresObservation&&Model.Loads==loads+1&&renderer.RequiredWorkPending,
                     "a completed exterior guard drains during newly required room work without starting another read or deadlocking its peak");
-                pressure.Observe(1024*1024-Model.Bytes,0,0,Clock.Timestamp);
+                pressure.Observe(1024*1024-Model.Bytes,0,Clock.Timestamp);
                 doors.Actors[0].Phase=DoorPhase.Idle;renderer.PrepareDemand(state,doors,Clock.Timestamp,true);
                 check(!renderer.RequiredWorkPending&&!renderer.ReleaseUnused(state,doors,Clock.Timestamp,true,true),
                     "near-view exterior guard ownership survives pressure without pinning unseen interiors");
@@ -49,12 +49,12 @@ internal static class BuildingLookaheadChecks
             }
             check(Model.Live==0&&ModelInstance.Live==0&&pressure.ReservedBytes==0,"drained lookahead owners have exact teardown");
 
-            state=Fixture();pressure=new VisualMemoryPressure();pressure.Observe(1024*1024,0,0,Clock.Timestamp);
+            state=Fixture();pressure=new VisualMemoryPressure();pressure.Observe(VisualMemoryPressure.ReserveBytes+512*1024,0,Clock.Timestamp);
             using(var renderer=new BuildingRenderer(new Transform()){Memory=pressure}){
                 renderer.PrepareDemand(state,doors,Clock.Timestamp,true);
                 renderer.PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,true,allowOptional:true);
                 renderer.PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,true,allowOptional:false);
-                pressure.Observe(VisualMemoryPressure.SafetyBytes+323*1024,0,0,Clock.Timestamp);
+                pressure.Observe(VisualMemoryPressure.ReserveBytes+323*1024,0,Clock.Timestamp);
                 pressure.TryReserve(433*1024,Clock.Timestamp,true,out _);
                 check(renderer.ResidentBytes>0&&renderer.ReleaseUnused(state,doors,Clock.Timestamp,true,true)&&renderer.ResidentBytes==0,
                     "an actual wait can reclaim an already prepared guard-only shell without camera movement");
@@ -70,7 +70,7 @@ internal static class BuildingLookaheadChecks
                 check(Model.Loads==loads&&pressure.ReservedBytes==0&&pressure.WaitingPeakBytes==0,
                     "exterior guard waits for actual physical headroom evidence without changing essential startup policy");
             }
-            pressure=new VisualMemoryPressure();pressure.Observe(1024*1024,0,0,Clock.Timestamp);
+            pressure=new VisualMemoryPressure();pressure.Observe(VisualMemoryPressure.ReserveBytes+512*1024,0,Clock.Timestamp);
             using(var renderer=new BuildingRenderer(new Transform()){Memory=pressure}){
                 renderer.PrepareDemand(state,doors,Clock.Timestamp,true);int loads=Model.Loads;
                 pressure.TryReserve(1024*1024,Clock.Timestamp,true,out _);int waiting=pressure.WaitingPeakBytes;
@@ -78,7 +78,7 @@ internal static class BuildingLookaheadChecks
                 check(Model.Loads==loads&&pressure.ReservedBytes==0&&pressure.WaitingPeakBytes==waiting,
                     "guard work yields to actual essential headroom demand without changing its request");
             }
-            pressure=new VisualMemoryPressure();pressure.Observe(VisualMemoryPressure.SafetyBytes+272*1024-1,0,0,Clock.Timestamp);
+            pressure=new VisualMemoryPressure();pressure.Observe(VisualMemoryPressure.ReserveBytes+272*1024-1,0,Clock.Timestamp);
             using(var renderer=new BuildingRenderer(new Transform()){Memory=pressure}){
                 renderer.PrepareDemand(state,doors,Clock.Timestamp,true);int loads=Model.Loads;
                 renderer.PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,true,allowOptional:true);
@@ -86,7 +86,7 @@ internal static class BuildingLookaheadChecks
                     "a guard with insufficient safety headroom skips without forcing reclamation or failure backoff");
             }
 
-            pressure=new VisualMemoryPressure();pressure.Observe(1024*1024,0,0,Clock.Timestamp);
+            pressure=new VisualMemoryPressure();pressure.Observe(VisualMemoryPressure.ReserveBytes+512*1024,0,Clock.Timestamp);
             using(var renderer=new BuildingRenderer(new Transform()){Memory=pressure}){
                 renderer.PrepareDemand(state,doors,Clock.Timestamp,true);Model.DeferNext=true;
                 renderer.PrepareResidency(state,doors,Clock.Timestamp,Clock.Timestamp+1000,true,allowOptional:true);
@@ -99,7 +99,7 @@ internal static class BuildingLookaheadChecks
             // Keep the koban pinned by a real door request while the cottage is
             // in the exterior guard. Leaving a room would retire its parts
             // before the optional read could exercise the component cap.
-            state=Fixture();Model.ModelBytes=100*1024;NativeMemory.FreeBytes=10*1024*1024;
+            state=Fixture();Model.ModelBytes=100*1024;NativeMemory.AvailableBytes=10*1024*1024;
             doors.Actors[0].Phase=DoorPhase.Waiting;
             doors.Actors[0].Source=new ActorLocation(0,state.X,state.Z,0);
             doors.Actors[0].Destination=new ActorLocation(KobanSite.Room,3,5,0);
@@ -118,6 +118,6 @@ internal static class BuildingLookaheadChecks
                 check(Model.Loads==loads+1,"the same guard starts a read once the canceled room releases its parts");
             }
             check(Model.Live==0&&ModelInstance.Live==0&&Model.Bytes==0,"all lookahead and component-cap fixtures release exact native ownership");
-        }finally{Model.ModelBytes=originalBytes;NativeMemory.FreeBytes=originalFree;Model.DeferNext=false;}
+        }finally{Model.ModelBytes=originalBytes;NativeMemory.AvailableBytes=originalFree;Model.DeferNext=false;}
     }
 }

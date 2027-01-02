@@ -346,7 +346,7 @@ class GuestControl:
 
 
 class GuestScenes:
-    """Use the existing B4 recorder for real source scene and frozen export data."""
+    """Join guest controls to the shared external observer and original AVI."""
     def __init__(self,c,report,inputs,clock,wait,status_snapshot,control,alive):
         import importlib.util
         path=Path(__file__).with_name('resource-target-smoke.py')
@@ -354,23 +354,29 @@ class GuestScenes:
         self.module=importlib.util.module_from_spec(spec);spec.loader.exec_module(self.module)
         self.c,self.root,self.report,self.inputs,self.clock=c,c['root'],report,inputs,clock
         self.wait,self.status_snapshot,self.control,self.alive=wait,status_snapshot,control,alive
-        self.last={};self.sample_id=0;self.current=None;self.action_at=0
+        from external_observer import Observer
+        self.observer=Observer(c)
+        self.current=None;self.action_at=0
         report['windows']=[]
 
     def persist(self):write_report(self.root/'online-play-report.json',self.report)
-    def prefix(self,button=None,release=False):return self.module.ResourceRun.prefix(self,button,release=release)
     def new_window(self,name):return self.module.ResourceRun.new_window(self,name)
-    def adopt_start(self,row,prior):return self.module.ResourceRun.adopt_start(self,row,prior)
     def start(self,name):return self.module.ResourceRun.start_window(self,name)
     def sample(self,room=None,fresh=None,seconds=180):return self.module.ResourceRun.sample(self,room,fresh,seconds=seconds)
-    def export_cycle(self,identity):return self.module.ResourceRun.export_cycle(self,identity)
     def finish(self):return self.module.ResourceRun.finish_window(self)
+
+    def preview(self,ack):
+        # Previews remain available to reviewers. Scene proof comes from the
+        # matched debugger frame, original video and controller journal.
+        name='guest-'+self.current['name']+'-'+ack['name']+'.png'
+        self.c['screenshot'](name)
+        ack['screenshot']=guest_file(self.root/name,self.root)
 
     def observed(self,name,goal,mask,fresh=None):
         def acceptable():
             ack=self.sample(goal['room'],fresh)
             world=ack['world']
-            if world['session']!=self.current['start_marker']['session']:raise AssertionError('Guest scene belongs to another capture')
+            if world['session']!=self.current['id']:raise AssertionError('Guest scene belongs to another capture')
             if world['local_slot']!=2 or world['roster_mask']!=7:raise AssertionError('Guest scene lost its three-human role')
             if world['remote_draw_mask']!=mask:return None
             if math.hypot(world['player_x']-goal['x'],world['player_z']-goal['z'])>.28:return None
@@ -388,6 +394,7 @@ class GuestScenes:
         ack,observed=self.wait(acceptable,'source-scene-'+name,180)
         _,reference=self.status_snapshot('scene-'+self.current['name']+'-'+name,observed)
         ack.update(name=name,goal=dict(goal),status=reference['reference'],control_ids=[row['request']['id'] for row in self.control.receipts])
+        self.preview(ack)
         return ack
 
     def pair(self,name,goal,mask):
@@ -408,6 +415,7 @@ class GuestScenes:
             ack.update(name=name+'-settled',goal=dict(goal),protocol_status=reference,
                        control_ids=[row['request']['id'] for row in self.control.receipts])
             ack['status']=ack.pop('protocol_status')['reference']
+            self.preview(ack)
             self.current['observations'].append(ack)
             self.current.setdefault('settles',[]).append({'entry':name+'-entry','exit':name+'-settled','min_scene_delta':100})
             self.persist();return entry
@@ -416,7 +424,7 @@ class GuestScenes:
         previous=None
         for _ in range(400):
             ack=self.sample(goal['room'],previous);world=ack['world'];previous=world['sequence']
-            if world['session']!=self.current['start_marker']['session'] or world['local_slot']!=2:
+            if world['session']!=self.current['id'] or world['local_slot']!=2:
                 raise AssertionError('Guest route lost its actual source session or seat')
             dx,dz=goal['x']-world['player_x'],goal['z']-world['player_z'];distance=math.hypot(dx,dz)
             if distance<=tolerance:return ack
@@ -553,8 +561,11 @@ def run_guest(c,fixture,mode,slot):
         shot('failure-'+label)
         raise TimeoutError('Console guest did not reach '+label)
     def world(count,label):
-        wait(lambda:c['runtime_log_text']().count('ANIMALTOWN READY ')>=count,label)
         def loaded():
+            frames=scenes.observer.frames()
+            if not frames:return False
+            world=frames[-1].get('world')
+            if not world or world.get('online') is not (count==2) or world.get('scene_kind') not in (0,1):return False
             c['screenshot']('online-play-guest-loading.png')
             return c['onboarding_signature'](c['rgb']('online-play-guest-loading.png'),'world')
         wait(loaded,label+'-rendered',180);shot(label)
@@ -613,8 +624,11 @@ def run_guest(c,fixture,mode,slot):
         if console.get('slot')!=2 or current.get('distinct_destination') is not True:
             raise AssertionError('The console did not join a different town as guest slot 2')
         world(2,'guest-town')
-        wait(lambda:all(re.search(r'ANIMALTOWN ONLINE ACTOR DRAW slot '+str(remote)+r' species ',c['runtime_log_text']()) for remote in (0,1)),
-             'owner-and-other-guest-rendered')
+        def both_guests():
+            world=scenes.observer.frames()[-1].get('world') or {}
+            return (world.get('local_slot')==2 and world.get('remote_draw_mask')==3 and
+                    world.get('roster_mask')==7 and world.get('roster_fresh') is True)
+        wait(both_guests,'owner-and-other-guest-rendered')
         report.update(local_slot=2,remote_slots_drawn=[0,1],remote_actors_drawn=True,distinct_destination=True,
                       sdk_https=True,sdk_wss=True,three_humans=True)
         shot('remote-owner-and-guest')
@@ -679,8 +693,10 @@ def run_guest(c,fixture,mode,slot):
         wait(lambda:ready_journal(c['options_card_files'](selected),revision),'selected-card-ready-after-ack',90)
         report['ready_after_ack']=True
         wait(lambda:c['runtime_log_text']().count('ANIMALTOWN ONLINE MENU READY')>=2,'returned-menu')
+        home={'name':'returned-private-home','id':len(report['windows'])+1,'recording_start':inputs.cursor()}
         press('B');world(3,'returned-private-home')
-        report['return_recording']={'recording_before':returning_before,'recording_after':inputs.cursor()}
+        home['recording_end']=inputs.cursor();scenes.observer.publish(home,alive)
+        report['return_recording']={'recording_before':returning_before,'recording_after':home['recording_end'],'home':home}
         report['card_sequence_after']=c['committed_card_sequence'](selected)
         if report['card_sequence_after']<=report['card_sequence_before']:
             raise AssertionError('Guest return did not publish its selected home')
@@ -724,6 +740,8 @@ def run(context):
     sys.path.insert(0,str(Path(c['__file__']).resolve().parents[1]/'docs/performance'))
     from avi_guest_clock import AviGuestClock
     clock=AviGuestClock(c['user']/'Dump/Frames',track_presentations=True)
+    from external_observer import Observer
+    observer=Observer(c)
     report={'scenario':'online-play','passed':False,'gameplay_passed':False,
             'shutdown_passed':False,'card_exported':False,'card_verification_passed':False,
             'target':'Dolphin / broadband adapter HLE',
@@ -757,7 +775,7 @@ def run(context):
         name='online-play-'+name+'.png';c['screenshot'](name);report['screenshots'].append(name)
     def setup_context():
         lines=c['runtime_log_text']().splitlines()
-        checkpoints=[line for line in lines if 'ANIMALTOWN ONLINE ' in line or 'ANIMALTOWN SAVE TOTAL:' in line or 'SAVE ERROR:' in line]
+        checkpoints=[line for line in lines if 'ANIMALTOWN ONLINE ' in line or 'SAVE ERROR:' in line]
         print('Online setup checkpoints:\n'+'\n'.join(checkpoints[-80:]),flush=True)
     def press(button):c['press_presented'](button,clock)
     def wait(predicate,label,seconds=240,activate=False):
@@ -775,7 +793,19 @@ def run(context):
         print('Online runtime context:\n'+'\n'.join(line for line in c['runtime_log_text']().splitlines() if 'ANIMALTOWN' in line)[-6000:],flush=True)
         raise AssertionError('Online target did not reach '+label)
     def world(count,label):
-        wait(lambda:c['runtime_log_text']().count('ANIMALTOWN READY ')>=count,label)
+        def rendered():
+            frames=observer.frames()
+            if not frames:return False
+            world=frames[-1].get('world')
+            if not world or world.get('online') is not (count in (2,3)) or world.get('scene_kind') not in (0,1):return False
+            if count in (2,3):
+                if (world.get('local_slot')!=0 or world.get('roster_mask')!=7 or
+                        world.get('roster_fresh') is not True or world.get('remote_draw_mask')!=6):return False
+                generation=world.get('connection_generation')
+                if type(generation) is not int or generation<=report.get('connection_generation',0):return False
+                report['connection_generation']=generation
+            return True
+        wait(rendered,label)
         # Required world assets and terrain can complete on separate frames.
         deadline=time.monotonic()+180
         while time.monotonic()<deadline:
@@ -797,10 +827,7 @@ def run(context):
         wait(lambda:status().get('gate',False),'gate-open',seconds=600,activate=True)
         wait(lambda:status().get('joined',False) and status().get('actors',0)==3,'three-humans')
         world(2,'three-humans')
-        wait(lambda:all(re.search(r'ANIMALTOWN ONLINE ACTOR DRAW slot '+str(slot)+r' species ',c['runtime_log_text']()) for slot in (1,2)),'both-remote-actors-drawn')
         report['remote_actors_drawn']=True
-        report['remote_actor_samples']=[dict(slot=int(slot),species=int(species),instance_bytes=int(size),sampled_mem1_free_bytes=int(free))
-            for slot,species,size,free in re.findall(r'ANIMALTOWN ONLINE ACTOR READY slot (\d+) species (\d+) instance bytes (\d+) sampled free (\d+)',c['runtime_log_text']())]
         shot('remote-actors-drawn')
         report['sdk_https']=True;report['sdk_wss']=True;report['three_humans']=True
         os.write(c['controller'],b'SET MAIN 0.5 0.1\n')
@@ -959,27 +986,17 @@ def write_guest_run(root,fixture,build_path):
         raise AssertionError('Owning guest build context changed during collection')
     final_status=guest_original(root,'online-guest-status-final.json',(fixture/'status.json').read_bytes())
     final_proof=guest_original(root,'online-guest-card-verification.json',proof_path.read_bytes())
-    originals=report['originals'];marker_text=(root/originals['native_markers']['file']).read_text()
+    originals=report['originals']
     captures=[]
-    from profile_wire import qualification_log_packet
     for window in report['windows']:
         if window.get('status')!='collected':raise AssertionError('An unfinished guest capture cannot be omitted')
-        start=window['start_marker'];session=start['session']
-        pattern='ANIMALTOWN QUALIFICATION START '+format(session,'08x')+' '
-        matching=[(sum(len(value.encode()) for value in marker_text.splitlines(keepends=True)[:i]),line.rstrip('\n'))
-                  for i,line in enumerate(marker_text.splitlines(keepends=True)) if line.startswith(pattern)]
-        if len(matching)!=1:raise AssertionError('Guest capture lacks its unique original source START')
-        offset,line=matching[0]
-        selected=[line for line in marker_text.splitlines() if (packet:=qualification_log_packet(line)) is not None and
-                  packet[2]|packet[3]<<16==session]
-        path=root/('online-guest-window-'+str(window['id'])+'-qualification.log')
-        with path.open('xb') as stream:stream.write(('\n'.join(selected)+'\n').encode())
-        capture={key:window[key] for key in ('recording_start','recording_end','export_cycle_begin',
-                 'export_cycle_end','export_cycle_observations','observations','settles')}
-        capture.update(label=window['name'],qualification_log=guest_file(path,root),
-                       start_marker={**{key:start[key] for key in ('session','sequence','clock_us')},
-                                     'line':line,'marker_stream_byte_offset':offset})
+        capture={key:window[key] for key in ('id','recording_start','recording_end','observation','observations','settles')}
+        capture['label']=window['name']
+        if guest_file(root/capture['observation']['file'],root)!=capture['observation']:
+            raise AssertionError('Guest debugger window changed before assembly')
         captures.append(guest_capture_references(root,capture))
+    home=report['return_recording']['home']['observation']
+    if guest_file(root/home['file'],root)!=home:raise AssertionError('Guest home observation changed before assembly')
     movement=report['movement']
     run={'schema':1,'kind':'animaltown-console-guest-run','run_id':report['fixture_run_id'],
          'mode':report['online_mode'],'slot':report['selected_card_slot'],'selected_profile':1,'local_slot':2,
