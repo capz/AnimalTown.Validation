@@ -1,4 +1,5 @@
 using AnimalTown;
+using Hypercube.GameCube;
 using Dolphin.Graphics;
 using Dolphin.Timing;
 
@@ -17,14 +18,43 @@ int warmBytes=GraphicsMemory.Bytes;attempts=GraphicsMemory.Allocations;
 memory.Observe(0,0,Clock.Timestamp);
 Check(trees.Prepare(0,false)&&trees.Prepare(2,false)&&GraphicsMemory.Allocations==attempts&&GraphicsMemory.Bytes==warmBytes,"warm tree draw/season updates preserve existing native owners with zero free headroom");
 trees.Dispose();Check(GraphicsMemory.Bytes==0,"tree teardown returns every native byte");
-var lazyTrees=new LowPolyTrees(new Transform()){Memory=memory};
+var optional=new VisualMemoryPressure();
+optional.Observe(4*1024*1024,0,Clock.Timestamp);
+var lazyTrees=new LowPolyTrees(new Transform()){Memory=optional};
+int prepared=MeshBatch.Prepared;
 attempts=GraphicsMemory.Allocations;
 Check(lazyTrees.Prepare(0,false,0)&&GraphicsMemory.Allocations==attempts,"a view with no trees creates neither shared texture nor geometry");
 Clock.Timestamp+=10000000;memory.Observe(4*1024*1024,0,Clock.Timestamp);
-Check(lazyTrees.Prepare(0,false,1)&&GraphicsMemory.Allocations==attempts+2,"one visible tree kind creates one texture and one mesh, leaving the other kinds cold");
-warmBytes=GraphicsMemory.Bytes;memory.Observe(4*1024*1024-warmBytes,0,Clock.Timestamp);
-Check(lazyTrees.Prepare(0,false,3)&&GraphicsMemory.Allocations==attempts+3,"revealing a second kind adds only its missing mesh and reuses the texture");
+Check(lazyTrees.Prepare(0,false,1)&&GraphicsMemory.Allocations==attempts+3&&MeshBatch.Prepared==prepared+1,"one visible tree kind prepares one texture, one mesh and one list");
+warmBytes=GraphicsMemory.Bytes;optional.Observe(4*1024*1024-warmBytes,0,Clock.Timestamp);
+Check(lazyTrees.Prepare(0,false,3)&&GraphicsMemory.Allocations==attempts+5&&MeshBatch.Prepared==prepared+2,"revealing a second kind adds only a mesh and list");
+warmBytes=GraphicsMemory.Bytes;
+Check(lazyTrees.Prepare(2,false,3)&&GraphicsMemory.Bytes==warmBytes&&MeshBatch.Prepared==prepared+2,"season changes reuse topology");
+optional.Observe(4*1024*1024-warmBytes,0,Clock.Timestamp);
+MeshBatch.Decline=true;
+Check(lazyTrees.Prepare(2,false,7)&&MeshBatch.Prepared==prepared+2&&optional.ReservedBytes==LowPolyTree.TriangleBudget*3*36+512,"an unavailable list cancels only optional storage");
+MeshBatch.Decline=false;
+optional.Observe(VisualMemoryPressure.ReserveBytes+LowPolyTree.TriangleBudget*3*36+512,0,Clock.Timestamp);
+Check(lazyTrees.Prepare(2,false,15)&&MeshBatch.Prepared==prepared+2,"last required tree loads without spending protected bytes");
 lazyTrees.Dispose();Check(GraphicsMemory.Bytes==0,"partially populated tree ownership tears down exactly once");
+
+using(var cube=DynamicMesh.Create(new VertexPositionColor[36])){
+    var boxes=new BoxBatch(new Renderer(),cube);
+    prepared=MeshBatch.Prepared;
+    boxes.PrepareInstances(optional,Clock.Timestamp);
+    Check(MeshBatch.Prepared==prepared,"low memory defers the optional box palette");
+    var boxMemory=new VisualMemoryPressure();
+    boxMemory.Observe(4*1024*1024,0,Clock.Timestamp);
+    boxes.PrepareInstances(boxMemory,Clock.Timestamp);
+    boxes.PrepareInstances(boxMemory,Clock.Timestamp);
+    Check(MeshBatch.Prepared==prepared+1&&boxMemory.ReservedBytes==1184+96,"the cube owns both lists and reserves allocator overhead only once");
+    MeshBatch.Decline=true;
+    boxMemory.Observe(4*1024*1024,0,Clock.Timestamp);
+    new BoxBatch(new Renderer(),cube).PrepareInstances(boxMemory,Clock.Timestamp);
+    MeshBatch.Decline=false;
+    Check(boxMemory.ReservedBytes==0,"a declined box palette leaves no reservation");
+}
+Check(GraphicsMemory.Bytes==0,"releasing the box mesh releases both lists");
 
 var state=new GameState(7319){X=30,Z=38,Space=0};Array.Fill(state.Town.Tiles,(byte)Terrain.Grass);Array.Clear(state.Town.Elevation);
 state.Town.GroundCount=1;var drop=state.Town.Ground[0];drop.Kind=0;drop.Item=5;drop.X=30;drop.Z=32;
