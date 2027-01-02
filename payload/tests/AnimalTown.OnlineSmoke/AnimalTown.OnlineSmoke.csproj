@@ -3,7 +3,7 @@
   <PropertyGroup Condition="'$(OnlineRootConnection)' == 'true'"><DefineConstants>$(DefineConstants);ONLINE_ROOT_CONNECTION</DefineConstants></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../shared/AnimalTown.Domain/AnimalTown.Domain.csproj" />
-    <PackageReference Include="DolphinDotNet.GameCube" Version="[0.4.0]" />
+    <PackageReference Include="DolphinDotNet.GameCube" Version="[0.6.0]" />
     <Compile Include="../../game/AnimalTown.GameCube/OnlineGameplayConnection.cs" Link="OnlineGameplayConnection.cs" />
   </ItemGroup>
 </Project>
