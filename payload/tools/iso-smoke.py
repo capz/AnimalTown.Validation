@@ -2205,7 +2205,7 @@ def committed_card_sequence(path, expected_day=None, details=False):
     import zlib
     if not path.exists():return 0
     card=path.read_bytes();sector=8192
-    town_versions=(4,6,7,8,9,10,11,12,13)
+    town_versions=(4,6,7,8,9,10,11,12,13,14,15,16,17)
     job_extension_bytes=4*(40+1) # TownJobState words plus the encoded word count.
     if len(card)%sector:raise AssertionError('Truncated emulator memory card')
     def be16(at):return struct.unpack_from('>H',card,at)[0]
@@ -2213,7 +2213,7 @@ def committed_card_sequence(path, expected_day=None, details=False):
         if len(payload)<32:raise ValueError('Short save record')
         magic,version,catalog,actual,sequence,seed,length=struct.unpack_from('<7I',payload)
         crc=struct.unpack_from('<I',payload,len(payload)-4)[0]
-        if magic!=0x50535441 or version<1 or version>13 or (version>=6 and kind!=0 and (version,kind)!=(6,4)) or actual!=kind or length!=len(payload) or zlib.crc32(payload[:-4])!=crc:
+        if magic!=0x50535441 or version<1 or version>17 or (version>=6 and kind!=0 and (version,kind)!=(6,4)) or actual!=kind or length!=len(payload) or zlib.crc32(payload[:-4])!=crc:
             raise ValueError('Invalid save record')
         return version,catalog,sequence,seed,crc
     def part_versions(index,legacy):
@@ -2238,30 +2238,35 @@ def committed_card_sequence(path, expected_day=None, details=False):
         if not 0<=active<=3 or any(not 0<=kind<=255 for kind in types):raise ValueError('Invalid v11 building state')
         npc_runtime=words(42)
         if runtime is not None and (active or any(npc_runtime)):raise ValueError('Noncanonical v11 town projection')
-        for size,paths in ((cells//4,True),(cells,False)):
-            marker,length=words(2)
-            if marker!=1 or length!=size or length>end-at:raise ValueError('Invalid v11 path or traffic extension')
-            if paths and any(value&0xaa for value in town[at:at+length]):raise ValueError('Invalid v11 path style')
-            at+=length
-        snow_count=words(1)[0]
-        if snow_count!=0 and not 4<=snow_count<=3+cells//2:raise ValueError('Invalid v11 snow checkpoint length')
-        snow=words(snow_count)
-        if snow:
-            day,ticks,tokens=snow[:3]
-            if day<0 or not 0<=ticks<30 or not 1<=tokens<=cells or snow_count!=3+(tokens+1)//2:
-                raise ValueError('Invalid v11 snow checkpoint header')
-            cell=0;has_wear=False
-            for i in range(tokens):
-                token=(snow[3+i//2]>>((i%2)*16))&65535
-                if cell>=cells or token==0:raise ValueError('Invalid v11 snow checkpoint tile')
-                if token&0x8000:
-                    run=token&0x7fff
-                    if run==0 or run>cells-cell:raise ValueError('Invalid v11 snow checkpoint run')
-                    cell+=run
-                else:
-                    if token>>4>=600 or token&15==0:raise ValueError('Invalid v11 snow checkpoint dent')
-                    cell+=1;has_wear=True
-            if cell!=cells or not has_wear:raise ValueError('Incomplete v11 snow checkpoint')
+        # Split v13 had both a full named preview and a compact menu
+        # layout. The latter and v15/v17 store paths and traffic separately.
+        schema=struct.unpack_from('<I',town,4)[0]
+        if schema==13 and struct.unpack_from('<2I',town,at)==(1,cells//4):schema=14
+        if schema not in (13,15,17):
+            for size,paths in ((cells//4,True),(cells,False)):
+                marker,length=words(2)
+                if marker!=1 or length!=size or length>end-at:raise ValueError('Invalid v11 path or traffic extension')
+                if paths and any(value&0xaa for value in town[at:at+length]):raise ValueError('Invalid v11 path style')
+                at+=length
+            snow_count=words(1)[0]
+            if snow_count!=0 and not 4<=snow_count<=3+cells//2:raise ValueError('Invalid v11 snow checkpoint length')
+            snow=words(snow_count)
+            if snow:
+                day,ticks,tokens=snow[:3]
+                if day<0 or not 0<=ticks<30 or not 1<=tokens<=cells or snow_count!=3+(tokens+1)//2:
+                    raise ValueError('Invalid v11 snow checkpoint header')
+                cell=0;has_wear=False
+                for i in range(tokens):
+                    token=(snow[3+i//2]>>((i%2)*16))&65535
+                    if cell>=cells or token==0:raise ValueError('Invalid v11 snow checkpoint tile')
+                    if token&0x8000:
+                        run=token&0x7fff
+                        if run==0 or run>cells-cell:raise ValueError('Invalid v11 snow checkpoint run')
+                        cell+=run
+                    else:
+                        if token>>4>=600 or token&15==0:raise ValueError('Invalid v11 snow checkpoint dent')
+                        cell+=1;has_wear=True
+                if cell!=cells or not has_wear:raise ValueError('Incomplete v11 snow checkpoint')
         daylight=words(1)[0]
         if not 0<=daylight<=26:raise ValueError('Invalid v11 daylight location')
         jobs=words(41)
@@ -2287,22 +2292,27 @@ def committed_card_sequence(path, expected_day=None, details=False):
             ground=struct.unpack_from('<6i',town,ground_at+index*24)
             if ground!=(item,x,z,custody_owner,day,4+8*wrapped):raise ValueError('Changed v11 custody item')
             indexes.add(index);ids.add(recovery_id)
-        schema=struct.unpack_from('<I',town,4)[0]
         town_name=None
-        bound=schema==12
-        if schema==13:
+        bound=schema in (12,13)
+        if schema>=14:
             length=words(1)[0]
-            if not 1<=length<=16:raise ValueError('Invalid destination length')
-            town_name=''.join(map(chr,words(length)))
-            if not town_name.strip() or town_name!=town_name.strip() or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .!?' for c in town_name):raise ValueError('Invalid destination')
+            if not (0 if schema>=16 else 1)<=length<=16:raise ValueError('Invalid destination length')
+            if length:
+                town_name=''.join(map(chr,words(length)))
+                if not town_name.strip() or town_name!=town_name.strip() or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .!?' for c in town_name):raise ValueError('Invalid destination')
             bound=words(1)[0]
-            if bound not in (0,1):raise ValueError('Invalid town binding flag')
+            if bound not in (0,1) or schema in (15,17) and not bound:raise ValueError('Invalid town binding flag')
         if bound:
             words(2)
             if words(1)[0]!=32 or any(c not in b'0123456789ABCDEF' for c in words(32)):raise ValueError('Invalid town binding')
             offline=words(1)[0]
             if offline not in (0,1):raise ValueError('Invalid offline binding')
             if offline:words(2)
+        if schema>=16:
+            zone=words(1)[0]
+            if not -1561<=zone<=26 or zone<0 and (-zone-721)%15:raise ValueError('Invalid calendar zone')
+            if any(not 0<=receipt<=50000 for receipt in words(80)):raise ValueError('Invalid calendar receipt')
+        if at<end and words(1)[0]&~65535!=0x4c540000:raise ValueError('Invalid room light mask')
         if at!=end:raise ValueError('Trailing town data')
         return daylight,town_name
     best=0;best_day=None;best_details=None
@@ -2491,7 +2501,7 @@ def testing_menu():
     wait_seconds=int(sys.argv[sys.argv.index('--manual-save-wait')+1]) if '--manual-save-wait' in sys.argv else 0
     if not 0<=wait_seconds<=600:raise ValueError('Manual save wait must be 0..600 seconds')
     # Keep the real simulation running past the old five-minute trigger.
-    # The optional RTC fixture also crosses the 06:00 daily rollover.
+    # The optional RTC fixture also crosses the 05:00 daily rollover.
     for second in range(wait_seconds):
         time.sleep(1)
         if p.poll() is not None:raise RuntimeError('Game exited during manual-save idle check')
@@ -2512,7 +2522,7 @@ def testing_menu():
     label('testing-save-returned-to-settings',0,testing=False)
     screenshot('testing-explicit-save.png')
     if '--rtc-rollover' in sys.argv:
-        expected_day=int((datetime(2027,month,15,6,tzinfo=timezone.utc).timestamp()-6*3600)//86400)
+        expected_day=int((datetime(2027,month,15,5,tzinfo=timezone.utc).timestamp()-5*3600)//86400)
         committed_card_sequence(card,expected_day=expected_day)
     saved=card_digest();press('B');press('START');press('B');time.sleep(5)
     if card_digest()!=saved:raise AssertionError('Closing/reopening Settings wrote another save')
@@ -3131,7 +3141,7 @@ if '--save-cards' in sys.argv:
 if '--season' in sys.argv:
     season=sys.argv[sys.argv.index('--season')+1]
     month={'spring':4,'summer':7,'fall':10,'winter':1}[season]
-    rtc=int(datetime(2027,month,15,5,59,30,tzinfo=timezone.utc).timestamp()) if '--rtc-rollover' in sys.argv else int(datetime(2027,month,15,12,tzinfo=timezone.utc).timestamp())
+    rtc=int(datetime(2027,month,15,4,59,30,tzinfo=timezone.utc).timestamp()) if '--rtc-rollover' in sys.argv else int(datetime(2027,month,15,12,tzinfo=timezone.utc).timestamp())
     config=user/'Config'/'Dolphin.ini'
     config.write_text(config.read_text().replace('SkipIPL = True\n',f'SkipIPL = True\nEnableCustomRTC = True\nCustomRTCValue = {rtc}\n'))
 if '--jobs' in sys.argv and sys.argv[sys.argv.index('--jobs')+1] in ('letter','letter-full'):
