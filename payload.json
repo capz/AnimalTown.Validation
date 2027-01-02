@@ -173,7 +173,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/HelipadFlightChecks.cs",
-      "sha256": "9d5aee56df056f2f61cfa58ffef5e7a19a58aca927e7caab3491a075f92dd085"
+      "sha256": "ae17395eaaa6f5b8749946f6c1025992c78b0c76843b02801f3a229cf8e53b74"
     },
     {
       "path": "tests/AnimalTown.Checks/HomePlotChecks.cs",
@@ -189,7 +189,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/JobFixture.cs",
-      "sha256": "0d09be536c98575462ca8f098347b031e07cbd03f03d0c4fdf80f9e339c5ab1d"
+      "sha256": "21b7237f8138fd0a95810fb40d133706371dc7c3d1c27f91d3e37d56a434884f"
     },
     {
       "path": "tests/AnimalTown.Checks/JobLetterChecks.cs",
@@ -313,7 +313,7 @@
     },
     {
       "path": "tests/AnimalTown.Checks/ResourceTownFixture.cs",
-      "sha256": "c4992cccaa766b893da861bd8e8e979915cdbe679a41f298aa2a2b9aba4cbaaa"
+      "sha256": "b5f2955bd1ed8049b6e9775151b045e5556fa8b0df58bd6a4a16acc3e6cbe3ec"
     },
     {
       "path": "tests/AnimalTown.Checks/RiverBankChecks.cs",
@@ -577,7 +577,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/DolphinTargetFixture.cs",
-      "sha256": "03b2d6abde4110c9e68c8ba2aa50ea5ea6aff60790d198a0904fa5d2d815af19"
+      "sha256": "3767c8a98827ad22d54f5d4a1fc20332d6c6136956737cb6c57a005860dc5cec"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/FixtureHttp.cs",
@@ -589,7 +589,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestDolphinTargetFixture.cs",
-      "sha256": "8923e07ac11520a5e0412bb957751179a28b20f90f2a5b418ed421d2f818440f"
+      "sha256": "beadd66323623750875f4ad88b8baf1d2914ee36c8e3a10bb91aa9b34a869f56"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestGameplayReturnChecks.cs",
@@ -609,7 +609,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestTargetInputs.cs",
-      "sha256": "11df961f140d82f934163989f31f07b72c627b0f6f3dc2ceaf75461e4b791dd3"
+      "sha256": "570c21077dafcc7d20afb71d13c6096fe7e2ea8205d1bd7e47293d930ddd64d1"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedClockChecks.cs",

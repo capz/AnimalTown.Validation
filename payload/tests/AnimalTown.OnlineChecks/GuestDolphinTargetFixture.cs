@@ -43,7 +43,7 @@ static partial class DolphinTargetFixture
     }
     internal static GuestPoint[] GuestPoints(GameState destination)
     {
-        var points=new List<GuestPoint>{new("outdoor-stage",0,HelipadSite.CenterX+.5f,HelipadSite.Z+HelipadSite.Depth+3.5f,-1)};
+        var points=new List<GuestPoint>{new("outdoor-stage",0,destination.Town.Helipad.CenterX+.5f,destination.Town.Helipad.Z+HelipadSite.Depth+3.5f,-1)};
         foreach(var entry in new[]{(0,"house"),(7,"shop")})
         {
             if(!BuildingWorld.Exists(destination,entry.Item1))throw new FormatException("guest-portal-unavailable");
@@ -135,7 +135,7 @@ static partial class DolphinTargetFixture
                 if(OnlineWire.ReadFrame(hello,0,count,out var header,out int consumed)!=OnlineFrameRead.Complete||consumed!=count||header.Type!=OnlineFrameType.Pong||header.Epoch==0||header.Sequence!=(uint)slot||socket.SubProtocol!="animaltown.v1"||(int)socket.HttpStatusCode!=101)throw new Exception("guest-peer-hello-contract");
                 player.Socket=socket;player.Client=new(socket,header.Epoch,0,(byte)slot);player.Client.ObservedPosition=p=>{if(p.Slot==2)Volatile.Write(ref consolePose,new(p.AcknowledgedInput,p.Room,p.X/65536f,p.Z/65536f));};player.Client.StartHeartbeat();await player.Client.Snapshot();
                 while(player.Client.Position.X==0){stop.Token.ThrowIfCancellationRequested();await player.Client.Receive();}
-                await player.Client.WalkToPoint(HelipadSite.CenterX+(slot==0?-1.5f:2.5f),HelipadSite.Z+HelipadSite.Depth+3.5f);
+                await player.Client.WalkToPoint(destination.Town.Helipad.CenterX+(slot==0?-1.5f:2.5f),destination.Town.Helipad.Z+HelipadSite.Depth+3.5f);
                 var actor=new ResourceCompanion(player,new((int)socket.HttpStatusCode,socket.SubProtocol,hello[0],header.Type.ToString(),header.Epoch,header.Sequence,Hash(player.Visit.ToByteArray()),1),slot);actor.Start();return actor;
             }
             catch{socket.Abort();socket.Dispose();player.Client?.Dispose();player.Client=null;player.Socket=null;throw;}
