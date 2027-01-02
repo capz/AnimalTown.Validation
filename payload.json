@@ -21,7 +21,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/AnimalTown.CardChecks.csproj",
-      "sha256": "e27bde5b07e8abf9676b86d39b5fe508a697ce82a861614148ffc1fb7d4f293d"
+      "sha256": "79e0420b9c57d044deaf248651183d42b8fa08d0c2459f3f680f4910213282df"
     },
     {
       "path": "tests/AnimalTown.CardChecks/CardFixture.cs",
@@ -65,7 +65,7 @@
     },
     {
       "path": "tests/AnimalTown.CardChecks/VideoOptionsChecks.cs",
-      "sha256": "191894fe68409ff4df2207832f302aab420a67e6fcc0a07d49666cb36dff0a32"
+      "sha256": "6527c0fcddf592d456b1f602bd8632aa33badb8aead65199e7894c69d8a0809a"
     },
     {
       "path": "tests/AnimalTown.Checks/AnimalTown.Checks.csproj",
@@ -577,7 +577,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/DolphinTargetFixture.cs",
-      "sha256": "4c464b6d3a3b919c97311a149666a9cf0b81d72ca8145b4fea966f13a3624b4e"
+      "sha256": "b755f1920115674ee26e505682cd4b2f085040a6700a31295e95a9fb6232d763"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/FixtureHttp.cs",
@@ -609,7 +609,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/GuestTargetInputs.cs",
-      "sha256": "570c21077dafcc7d20afb71d13c6096fe7e2ea8205d1bd7e47293d930ddd64d1"
+      "sha256": "b0954a48fa20eaeee98ce02162af46b82cb540985e007d97a5ea93693216c368"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedClockChecks.cs",
@@ -629,7 +629,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/HostedVisitChecks.cs",
-      "sha256": "0236909e387508b1aeb56d1c326a24983eab5b3484eebc3c8286bf6bbfe6fa0d"
+      "sha256": "94170cc6dc90b01ac6f97a3aca5f79e3c800a090d376ba76d7a859e7113c8f58"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/IdlePollingChecks.cs",
@@ -673,7 +673,7 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/ResidentReviewChecks.cs",
-      "sha256": "9ed9bfe81f02b99369bbebb93e8490c6112568b44c5433306f29fa56ee4903f5"
+      "sha256": "abc4390156c78a6ab2e878d3ef7a85b5cdeaf6405ac7d34f82bd7c187dac29e6"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/ResourceDolphinTargetFixture.cs",
@@ -701,11 +701,11 @@
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/UnattendedVisitChecks.cs",
-      "sha256": "14f628165a7a2d9f2018c8d51f73846ac3e20197be97e93e3a102b1acb6a9e5f"
+      "sha256": "48800689e5cd16aca6d160a6348dcdad7209de91702c8afe48ed8bf4b00ca53a"
     },
     {
       "path": "tests/AnimalTown.OnlineChecks/VisitChecks.cs",
-      "sha256": "a5458f92c54f1ab44301f39913272e767c1aebbcecdb9cc1b6481f4d0f4ed9fb"
+      "sha256": "d11a13972deab06e6e8770a3b3e8fe44b2cfac1a24ac7ffde165b597cd8ab59d"
     },
     {
       "path": "tests/AnimalTown.OnlineSmoke/AnimalTown.OnlineSmoke.csproj",

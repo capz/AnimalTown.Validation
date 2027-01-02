@@ -37,8 +37,9 @@ static class UnattendedVisitChecks
             string id=registered.GetProperty("id").GetString()!,account=registered.GetProperty("token").GetString()!;
             ulong town=BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8));if(town==0)town=1;
             var state=new GameState(seed){Name=name,Sequence=11,Wallet=4356,Savings=9021,Tutorial=7};
-            state.ResidentJobs.Enable(town,DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-            state.Rollover((int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds()/86400),DateTime.UtcNow.Year*12+DateTime.UtcNow.Month-1);
+            long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();state.ResidentJobs.Enable(town,now);
+            var calendar=CalendarMath.FromUtc(now,0);
+            state.Rollover(calendar.TownDay,calendar.TownMonth);
             state.Pockets[2]=Catalog.WritingPaper;
             if(host)
             {

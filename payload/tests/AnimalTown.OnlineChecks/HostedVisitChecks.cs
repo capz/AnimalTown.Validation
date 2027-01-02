@@ -294,13 +294,19 @@ static partial class HostedVisitChecks
         {
             if(!float.IsFinite(arrivalRadius)||arrivalRadius<=0||arrivalRadius>.4f)throw new ArgumentOutOfRangeException(nameof(arrivalRadius));
             float arrivalSquared=arrivalRadius==.4f?.16f:arrivalRadius*arrivalRadius;
-            var world=State.World!;long deadline=Environment.TickCount64+30000;
-            while(Environment.TickCount64<deadline)
+            // Bound stalls separately from total time. Real socket acks can
+            // take longer than a game tick on a loaded integration runner.
+            long deadline=Environment.TickCount64+180000,progressDeadline=Environment.TickCount64+30000;
+            float bestDistance=float.PositiveInfinity;
+            var world=State.World!;var route=new Stack<int>();
+            while(Environment.TickCount64<deadline&&Environment.TickCount64<progressDeadline)
             {
                 float x=Position.X/65536f,z=Position.Z/65536f;
                 float dx=targetX-x,dz=targetZ-z;
-                if(dx*dx+dz*dz<arrivalSquared){await Move(default);return;}
-                var step=NextStep(world,x,z,targetX,targetZ,Position.Room);dx=step.X-x;dz=step.Z-z;
+                float distanceSquared=dx*dx+dz*dz;
+                if(distanceSquared<arrivalSquared){await Move(default);return;}
+                if(distanceSquared<bestDistance){bestDistance=distanceSquared;progressDeadline=Environment.TickCount64+30000;}
+                var step=NextStep(world,x,z,targetX,targetZ,Position.Room,route);dx=step.X-x;dz=step.Z-z;
                 float scale=MathF.Max(.0001f,MathF.Sqrt(dx*dx+dz*dz));
                 await Move(new((sbyte)Math.Clamp((int)(dx/scale*127),-127,127),(sbyte)Math.Clamp((int)(dz/scale*127),-127,127),true));
             }
@@ -326,11 +332,19 @@ static partial class HostedVisitChecks
             }
             throw new Exception("Authoritative movement acknowledgment did not arrive");
         }
-        static (float X,float Z) NextStep(AnimalTown.GameState world,float x,float z,float targetX,float targetZ,int room=0)
+        static (float X,float Z) NextStep(AnimalTown.GameState world,float x,float z,float targetX,float targetZ,int room=0,Stack<int>? route=null)
         {
             if(AnimalTown.BuildingWorld.Segment(world,room,x,z,targetX,targetZ))return(targetX,targetZ);
             int width=AnimalTown.Town.Width,cells=AnimalTown.Town.Cells;
             int start=(int)z*width+(int)x,goal=(int)targetZ*width+(int)targetX;
+            // Guests can arrive on the far side of the island. Reuse this walk's
+            // route instead of flooding the island on each 30 Hz input sample.
+            // Recheck each segment as the host can change the terrain mid-walk.
+            route??=new Stack<int>();
+            if(route.TryPeek(out int waypoint)&&waypoint==start)route.Pop();
+            if(route.TryPeek(out waypoint)&&AnimalTown.BuildingWorld.Segment(world,room,x,z,waypoint%width+.5f,waypoint/width+.5f))
+                return(waypoint%width+.5f,waypoint/width+.5f);
+            route.Clear();
             var previous=new int[cells];Array.Fill(previous,-1);var queue=new int[cells];int read=0,write=1;queue[0]=start;previous[start]=start;
             int[] offsets={-1,1,-width,width};
             while(read<write&&previous[goal]<0)
@@ -345,8 +359,9 @@ static partial class HostedVisitChecks
                 }
             }
             if(previous[goal]<0)throw new Exception("Fixture has no legal route to its resident");
-            int at=goal;while(previous[at]!=start&&at!=start)at=previous[at];
-            return(at%width+.5f,at/width+.5f);
+            for(int at=goal;at!=start;at=previous[at])route.Push(at);
+            int nextCell=route.Count>0?route.Peek():start;
+            return(nextCell%width+.5f,nextCell/width+.5f);
         }
         public void Dispose()
         {

@@ -55,7 +55,8 @@ static partial class DolphinTargetFixture
             ulong town=BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8));if(town==0)town=1;
             var state=new GameState(seed){Name=name,Species=species,Tutorial=7,Wallet=4356,Savings=9021};
             long now=DateTimeOffset.UtcNow.ToUnixTimeSeconds();state.ResidentJobs.Enable(town,now);
-            state.Rollover((int)(now/86400),DateTime.UtcNow.Year*12+DateTime.UtcNow.Month-1);
+            var calendar=CalendarMath.FromUtc(now,0);
+            state.Rollover(calendar.TownDay,calendar.TownMonth);
             if(!upload&&!state.PlaceHouse(12,22,false,true))throw new Exception("Target fixture home plot blocked");
             state.Space=0;state.X=state.Town.Helipad.CenterX+.5f;state.Z=state.Town.Helipad.Z+HelipadSite.Depth+1.5f;state.Shirt=species==1?Catalog.BerryShirt:Catalog.StripedShirt;
             if(!upload&&(!HelipadSite.Exists(state.Town)||!state.Town.Helipad.AtGate((int)state.X,(int)state.Z)||!BuildingWorld.CanStand(state,0,state.X,state.Z,0,true)))
